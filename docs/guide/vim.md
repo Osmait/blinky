@@ -335,7 +335,7 @@ for (k; k < 4; k++) f();
 
 | When | What |
 | --- | --- |
-| The mouse, a server or another part of the app moves the cursor or changes the text | `blk_vim_window_follow`. The next key does it too, but the app may want to draw before |
+| The mouse, a server or another part of the app moves the cursor or changes the text | `blk_vim_window_follow`. The next key does it too, but the app may want to draw before. The screen goes to the cursor if the app moved it, and stays if only the text changed: who scrolled away is reading there |
 | The app pastes with `BLK_DO_PASTE` in Normal mode | `blk_vim_window_follow`, and then `BLK_DO_LEFT` if the text does not end in a line break and the cursor is still after it, and it again. In Vim the cursor is on the last letter that was pasted, and the module does not know that it was a paste |
 | `blk_vim_wait_until` gives a time | Calls `blk_vim_wait_end` then, if no key came: the start of a mapping may be a key by itself |
 | The state has `BLK_VIM_STATE_ALMOST_FULL` | Reserves, so that no key has to wait |

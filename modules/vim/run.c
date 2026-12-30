@@ -56,6 +56,12 @@ void bk_vim_run_start(bk_vim_window *window, uint64_t time_ms) {
 }
 
 blk_result bk_vim_run_end(bk_vim_window *window) {
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(window->editor != NULL);
+    return bk_vim_run_end_told(window, false);
+}
+
+blk_result bk_vim_run_end_told(bk_vim_window *window, bool is_still) {
     struct blk_vim *vim = window->vim;
     const bool was_full = vim->scratch.is_full;
     BK_ASSERT(window->buffer != NULL);
@@ -67,8 +73,8 @@ blk_result bk_vim_run_end(bk_vim_window *window) {
     bk_vim_insert_command_waits(window);
     bk_vim_show(window);
     // Vim does it after a command and again when it paints, and the second time may still move it.
-    if (window->mode != BK_VIM_COMMAND_LINE) bk_vim_screen_follow(window);
-    bk_vim_screen_reveal(window);
+    if (window->mode != BK_VIM_COMMAND_LINE && !is_still) bk_vim_screen_follow(window);
+    if (!is_still) bk_vim_screen_reveal(window);
     bk_vim_tell(window);
     // An edit here ends the question of another window.
     for (uint32_t index = 0; index < vim->windows_max; index += 1) {

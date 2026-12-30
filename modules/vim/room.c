@@ -106,6 +106,8 @@ static void room_restore(bk_vim_window *window) {
     before->jumps_count = window->jumps_count;
     before->jump_at = window->jump_at;
     before->jump_mark = window->jump_mark;
+    bk_memory_copy(before->selected_sides, window->selected_sides, sizeof(before->selected_sides));
+    before->has_sides = window->has_sides;
     if (room->has_said) {
         before->message = window->message;
         before->message_level = window->message_level;

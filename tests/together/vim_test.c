@@ -4,6 +4,7 @@
 #include "api/convert.h"
 #include "blinky.h"
 #include "blinky_together.h"
+#include "blinky_vim.h"
 
 #include "test.h"
 #include "text/app.h"
@@ -128,8 +129,8 @@ typedef struct both {
     other theirs;
 } both;
 
-static void both_open(both *self, const char *text, const char *keys) {
-    vim_world_open(&self->vim, vim_piece(text), 0, (vim_world_size){.columns = 0});
+static void both_open_in(both *self, const char *text, const char *keys, vim_world_size size) {
+    vim_world_open(&self->vim, vim_piece(text), 0, size);
     self->mine = together_of(&self->vim.memory, self->vim.document, 3, BLK_TOGETHER_STARTS);
     self->theirs = (other){.document = NULL};
     TEST_CHECK(blk_document_create(&(blk_document_options){.size = sizeof(blk_document_options),
@@ -139,6 +140,10 @@ static void both_open(both *self, const char *text, const char *keys) {
     self->theirs.together = together_of(&self->theirs.memory, self->theirs.document, 8, 0);
     together_gets(self->theirs.together, self->mine);
     TEST_CHECK(vim_world_keys(&self->vim, keys) == BLK_OK);
+}
+
+static void both_open(both *self, const char *text, const char *keys) {
+    both_open_in(self, text, keys, (vim_world_size){.columns = 0});
 }
 
 static void both_close(both *self) {
@@ -198,6 +203,39 @@ static void test_keys_do_not_take_what_others_write(void) {
     }
 }
 
+static uint64_t screen_top(const both *self) {
+    blk_view_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_view_info_get(self->vim.view, &info) == BLK_OK);
+    return info.scroll_top;
+}
+
+// Who scrolled away from the cursor to read stays there while somebody else writes, also where the
+// cursor is, and in several steps before the app says it.
+static void test_who_reads_stays_there(void) {
+    static const uint32_t places[] = {4, 0, 5, 9, 60}; // The cursor is at 4.
+    char text[256];
+    for (uint32_t at = 0; at < 255U; at += 1) text[at] = at % 4U == 3U ? '\n' : 'a';
+    text[255] = 0;
+    for (uint32_t steps = 1; steps <= sizeof(places) / sizeof(places[0]); steps += 1) {
+        both self;
+        both_open_in(
+            &self, text, steps % 2U == 0 ? "j" : "ji", (vim_world_size){.columns = 20, .rows = 4});
+        const blk_view_settings settings = vim_world_settings(20, 4);
+        const uint64_t away = 30U * (uint64_t)settings.row_height;
+        TEST_CHECK(blk_view_scroll_set(self.vim.view, away, 0) == BLK_OK);
+        for (uint32_t step = 0; step < steps; step += 1) {
+            other_puts(&self, places[step], step % 2U == 0 ? "b" : "b\n");
+            together_gets(self.mine, self.theirs.together);
+        }
+        const uint64_t top = screen_top(&self);
+        TEST_CHECK(blk_vim_window_follow(self.vim.vim, self.vim.window, 0) == BLK_OK);
+        TEST_CHECK(screen_top(&self) == top);
+        TEST_CHECK(vim_world_keys(&self.vim, "<Esc>") == BLK_OK);
+        TEST_CHECK(screen_top(&self) < top);
+        both_close(&self);
+    }
+}
+
 // Somebody else writes after a step, and undo gives the number of before the step to another text,
 // as it does after 4,294,967,296 edits. The places that the marks had then are not of this one.
 static void test_a_number_that_starts_again(void) {
@@ -230,6 +268,7 @@ static void test_a_number_that_starts_again(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(test_keys_do_not_take_what_others_write),
-        TEST_CASE(test_a_number_that_starts_again), TEST_CASE(test_others_write_between_the_keys)};
+        TEST_CASE(test_who_reads_stays_there), TEST_CASE(test_a_number_that_starts_again),
+        TEST_CASE(test_others_write_between_the_keys)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

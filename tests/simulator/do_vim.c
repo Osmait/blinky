@@ -15,6 +15,8 @@
 #define EVENTS_MAX 1000U
 #define MATCHES_MAX 32U
 #define DIGITS_MAX 4U
+#define EDITS_READING 3U // Before the app says it.
+#define ANCHORS_FEW 64U  // Of a document that may have no room for one more.
 
 /// What any call that goes on with a command may answer. What does not fit ends the command, and
 /// what it had already done stays.
@@ -502,6 +504,47 @@ void sim_do_vim_click_insert(sim *self) {
     if (self->has_ended || editor->of->may_forget) return;
     if ((vim_state(self, editor).flags & BLK_VIM_STATE_WAITING) != 0) return;
     TEST_CHECK(sim_hash(editor->of->model.text, editor->of->model.text_bytes) == before);
+}
+
+/// Where the screen starts, or UINT64_MAX if nobody knows it without the width of some letter.
+static uint64_t vim_screen(const sim_editor *editor) {
+    blk_view_info info = {.size = sizeof(info)};
+    const blk_result done = blk_view_info_get(editor->view, &info);
+    TEST_CHECK(done == BLK_OK || done == BLK_NEEDS_WIDTHS);
+    return done == BLK_OK ? info.scroll_top : UINT64_MAX;
+}
+
+/// Somebody scrolls away from the cursor to read, the app writes, and then it says it: what is read
+/// stays there. With few anchors, Vim may not know who moved the cursor.
+void sim_do_vim_reader(sim *self) {
+    sim_editor *editor = vim_any(self);
+    if (editor == NULL || editor->view == NULL) return;
+    if (sim_choose(self, 2) == 0) vim_type(self, editor, "<Esc>");
+    if (self->has_ended || editor->window == 0) return;
+    sim_vim_did(self, editor, "blk_vim_window_follow",
+        blk_vim_window_follow(self->vim, editor->window, 0), VIM_ALLOWED);
+    const blk_text *text = blk_document_text(editor->of->document);
+    const uint64_t top = 20ULL * sim_choose(self, (uint32_t)blk_text_end(text).line + 1U);
+    sim_did(self, "blk_view_scroll_set", blk_view_scroll_set(editor->view, top, 0),
+        SIM_BIT(BLK_NEEDS_WIDTHS));
+    const uint32_t count = sim_choose(self, EDITS_READING + 1U);
+    for (uint32_t index = 0; index < count && !self->has_ended; index += 1) {
+        const blk_range range = sim_range(self, editor->of);
+        const blk_piece words = sim_words(self);
+        const blk_edit edit = {.start = range.start,
+            .end = range.end,
+            .text = words.text,
+            .text_bytes = words.text_bytes};
+        sim_say(self, "  window %u: the app writes from %u to %u", editor->number,
+            (uint32_t)range.start, (uint32_t)range.end);
+        (void)sim_edit(self, editor->of, &edit, 1, 0);
+    }
+    if (self->has_ended) return;
+    const uint64_t before = vim_screen(editor);
+    const blk_result done = blk_vim_window_follow(self->vim, editor->window, 0);
+    const bool has_anchors = editor->of->anchors_max > ANCHORS_FEW;
+    TEST_CHECK(before == UINT64_MAX || !has_anchors || vim_screen(editor) == before);
+    sim_vim_did(self, editor, "blk_vim_window_follow", done, VIM_ALLOWED);
 }
 
 void sim_do_vim_time(sim *self) {

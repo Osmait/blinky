@@ -25,6 +25,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: a text of the clipboard that is larger than `text_bytes_max` ends the command that asked for it, and `blk_vim_answer` is
   BLK_LIMIT_REACHED. It was BLK_INVALID and the command went on waiting, so every key after it was BLK_BUSY.
   `blk_vim_register_set` with such a text is BLK_LIMIT_REACHED too.
+- **Vim**: `blk_vim_window_follow` leaves the screen where it is if only the text changed. Each letter of another person, and each
+  answer of a server, took who had scrolled away to read back to the cursor. After a selection of the app, or with `is_jump`, the
+  screen shows the cursor, as before. With a view, a window takes two more anchors of its document.
 - Adding, changing or removing a zone costs the same however many its line has. With 4,000 in one line, as the lenses of a text
   that was deleted, changing all of them took 3.8 s, and now 3 ms.
 - Undo and redo find the cursors of their step at once, however large `undo_groups_max` is. Undoing 100,000 steps went over all

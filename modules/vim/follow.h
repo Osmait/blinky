@@ -45,6 +45,13 @@ void bk_vim_follow_editor(bk_vim_window *window, const bk_vim_sides *sides);
 /// After the keys: the editor shows the cursor or the area.
 void bk_vim_show(bk_vim_window *window);
 
+/// Whether nobody moved the cursor of the editor since then, but the edits that took it along.
+/// Without room for its anchors, only if there were no edits.
+bool bk_vim_follow_is_still(const bk_vim_window *window);
+
+/// The window closes, or another cursor is shown.
+void bk_vim_follow_leave(bk_vim_window *window);
+
 /// The app is told if the mode, or something else of the state, is another one.
 void bk_vim_tell(bk_vim_window *window);
 

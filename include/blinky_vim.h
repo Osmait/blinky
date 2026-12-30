@@ -100,6 +100,8 @@ blk_result blk_vim_window_name(blk_vim *vim, uint32_t window_number, blk_piece n
 // selections of its places stay, and the keys that write do it in all of them: letters, Enter,
 // Backspace, Delete and CTRL-W. Tab and Shift+Tab go to another place.
 // With `is_jump`, CTRL-O comes back to where the cursor was.
+// The screen goes to the cursor if the app moved it, or with `is_jump`. If only the text took it
+// along, or nothing changed, the screen stays: somebody may have scrolled away to read.
 blk_result blk_vim_window_follow(blk_vim *vim, uint32_t window_number, uint32_t is_jump);
 
 // Keys --------------------------------------------------------------------------------------------

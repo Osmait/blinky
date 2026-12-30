@@ -19,6 +19,10 @@ void bk_vim_run(struct blk_vim *vim, bool is_late);
 /// Tells the editor and the app how it all is after a call, and says if there was room for it.
 blk_result bk_vim_run_end(bk_vim_window *window);
 
+/// The same when the app says that something changed. If the cursor `is_still` where the text took
+/// it, the screen stays too: who scrolled away is reading there.
+blk_result bk_vim_run_end_told(bk_vim_window *window, bool is_still);
+
 /// The next key of what goes on now, which stays there, or BK_VIM_NOWHERE.
 uint32_t bk_vim_run_next(const struct blk_vim *vim);
 

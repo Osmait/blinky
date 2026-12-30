@@ -54,7 +54,8 @@ the 37 commands of `docs/benchmarks/neovim.md` were refused over 3 MB of text. N
 the 20 that change all of the text was, `:%s/o/xy/g`, for its 1,200,000 edits were more than the steps of undo of the app.
 
 In a document, a buffer takes one anchor for each mark that is set, up to 66, and one for each change, up to
-100. A window takes one for the place before the last jump and one for each jump, up to 101.
+100. A window takes one for the place before the last jump and one for each jump, up to 101. With
+a view it takes two more, at the cursor that it shows.
 
 ## How each part works
 
@@ -137,6 +138,9 @@ In a document, a buffer takes one anchor for each mark that is set, up to 66, an
   Only who types goes on, and then the start of that insert cannot be undone.
 - **The changes of others.** Before each key, a window compares the version of the document with the one that it saw. The
   cursor, the marks and the places of an insert are moved with the list of changes, or with anchors.
+- **Who moved the cursor.** The document only knows its last change, so a window with a view has an anchor on each side of the
+  cursor that it shows. If the one of the editor is between them, only edits moved it, and `blk_vim_window_follow` leaves the
+  screen where it is. Without room for both anchors, the screen goes to the cursor after any edit, as after a key.
 - **A click.** `blk_vim_window_follow` changes no text for it, as the app may still have places of the text of before. The
   indentation that nobody typed after, in the line that the click left, goes away with the next key, before what the key
   does, and in the step of undo that wrote it. If the text changed meanwhile, or the mouse selects an area, it stays.

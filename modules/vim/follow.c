@@ -599,6 +599,63 @@ void bk_vim_follow_places(bk_vim_window *window) {
     BK_ASSERT(window->selected_count > 0);
 }
 
+void bk_vim_follow_leave(bk_vim_window *window) {
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(!window->has_sides || window->view != NULL);
+    if (!window->has_sides) return;
+    window->has_sides = false;
+    for (uint32_t side = 0; side < 2U; side += 1) {
+        const blk_result removed = blk_anchor_remove(
+            window->buffer->document, window->selected_sides[side]);
+        BK_ASSERT(removed == BLK_OK);
+    }
+}
+
+/// The two places where the edits took the cursor that was shown, as `bk_vim_sides` has them.
+static void follow_sides_now(const bk_vim_window *window, uint64_t places[2]) {
+    BK_ASSERT(window->has_sides);
+    for (uint32_t side = 0; side < 2U; side += 1) {
+        const blk_result found = blk_anchor_place(
+            window->buffer->document, window->selected_sides[side], &places[side]);
+        BK_ASSERT(found == BLK_OK);
+    }
+    BK_ASSERT(places[0] <= places[1]);
+}
+
+/// The document only knows its last change, and an app may do many before it says it.
+static void follow_sides_keep(bk_vim_window *window) {
+    static const uint32_t sides[2] = {BLK_SIDE_BEFORE, BLK_SIDE_AFTER};
+    blk_document *document = window->buffer->document;
+    const uint32_t cursor = window->selected_cursor;
+    BK_ASSERT(cursor <= bk_vim_size(window));
+    if (window->view == NULL) return;
+    if (window->has_sides) {
+        uint64_t places[2] = {0};
+        follow_sides_now(window, places);
+        if (places[0] == cursor && places[1] == cursor) return;
+    }
+    bk_vim_follow_leave(window);
+    blk_anchor *all = window->selected_sides;
+    if (blk_anchor_add(document, cursor, sides[0], &all[0]) != BLK_OK) return;
+    window->has_sides = blk_anchor_add(document, cursor, sides[1], &all[1]) == BLK_OK;
+    if (window->has_sides) return;
+    const blk_result removed = blk_anchor_remove(document, all[0]);
+    BK_ASSERT(removed == BLK_OK);
+}
+
+bool bk_vim_follow_is_still(const bk_vim_window *window) {
+    blk_selection main = {0};
+    const uint32_t count = blk_editor_selections(window->editor, &main, 1);
+    BK_ASSERT(count > 0);
+    BK_ASSERT(window->buffer != NULL);
+    if (!window->has_sides) {
+        return window->version == bk_vim_version(window) && main.cursor == window->selected_cursor;
+    }
+    uint64_t places[2] = {0};
+    follow_sides_now(window, places);
+    return main.cursor >= places[0] && main.cursor <= places[1];
+}
+
 void bk_vim_show(bk_vim_window *window) {
     BK_ASSERT(window->editor != NULL);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
@@ -620,6 +677,7 @@ void bk_vim_show(bk_vim_window *window) {
     window->selected_anchor = (uint32_t)now.anchor;
     window->selected_cursor = (uint32_t)now.cursor;
     window->version = bk_vim_version(window);
+    follow_sides_keep(window);
 }
 
 uint32_t bk_vim_state_flags(const bk_vim_window *window) {

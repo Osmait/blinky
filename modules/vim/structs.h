@@ -582,7 +582,9 @@ typedef struct bk_vim_window {
     uint32_t selected_cursor;
     uint32_t selected_anchor;
     uint32_t selected_count;
-    bool shows_places;     // It left the ones of a snippet the last time.
+    blk_anchor selected_sides[2]; // Of `selected_cursor`: before what is written there, and after.
+    bool has_sides;               // Only with a screen, and if the document had room for both.
+    bool shows_places;            // It left the ones of a snippet the last time.
     bool keeps_selections; // `bk_vim_show` leaves the ones of the editor, once: a snippet has them.
     bool wrote_places;     // The editor did the last key, and the window has to follow it.
     uint32_t change_depth;

@@ -15,6 +15,8 @@
 
 #define COLUMNS 80U
 #define ROWS 24U
+#define READ_LINES 200U
+#define READ_ROWS 10U
 
 /// Line `n` has `n * 37 % modulo` words. The last one has no line break.
 static const char *lines_of_words(uint32_t lines, uint32_t modulo) {
@@ -573,6 +575,95 @@ static void an_operator_by_rows_goes_to_the_end(void) {
     vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
 }
 
+static uint64_t screen_top(const vim_world *world) {
+    blk_view_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_view_info_get(world->view, &info) == BLK_OK);
+    return info.scroll_top;
+}
+
+/// Whether the line of a place is on the screen. No line of this text needs two rows.
+static bool is_read(const vim_world *world, uint64_t place) {
+    const uint64_t height = vim_world_settings(COLUMNS, READ_ROWS).row_height;
+    const uint64_t top = screen_top(world);
+    blk_place at = {0};
+    TEST_CHECK(blk_text_place(blk_document_text(world->document), place, &at) == BLK_OK);
+    return at.line * height >= top && (at.line + 1U) * height <= top + (READ_ROWS * height);
+}
+
+/// Somebody types some keys in the third line, and then goes with the wheel to read the line 100.
+static void open_reader(vim_world *world, const char *keys) {
+    char text[READ_LINES * 8U];
+    uint32_t size = 0;
+    for (uint32_t line = 0; line < READ_LINES; line += 1) {
+        (void)memcpy(text + size, "one two\n", 8);
+        size += 8;
+    }
+    text[size - 1U] = 0;
+    vim_world_open(
+        world, vim_piece(text), 18, (vim_world_size){.columns = COLUMNS, .rows = READ_ROWS});
+    const blk_result done = vim_world_keys(world, keys);
+    TEST_CHECK(done == BLK_OK);
+    const uint64_t height = vim_world_settings(COLUMNS, READ_ROWS).row_height;
+    TEST_CHECK(blk_view_scroll_set(world->view, 100U * height, 0) == BLK_OK);
+}
+
+static const char *const reader_keys[] = {"l", "i", "R", "v", "Vj", "<C-v>j", "d", ":s/o", "iab"};
+#define READER_KEYS (sizeof(reader_keys) / sizeof(reader_keys[0]))
+
+/// #768. What others write takes the cursor along, and leaves the screen where somebody reads. It
+/// may be more than one edit before the app says it, and in the place of the cursor too.
+static void who_reads_stays_there_when_the_text_changes(void) {
+    static const struct {
+        uint64_t start;
+        uint64_t end;
+        const char *text;
+    } edits[] = {{1500, 1500, "x"}, {820, 823, "x\ny"}, {0, 0, "a line\n"}, {18, 18, "x"},
+        {19, 19, "x"}, {21, 21, "xy"}, {8, 40, ""}, {8, 40, "x"}, {17, 18, "abc"}};
+    const uint32_t count = sizeof(edits) / sizeof(edits[0]);
+    for (uint32_t run = 0; run < READER_KEYS * (count + 1U) * (count + 1U); run += 1) {
+        const char *keys = reader_keys[run % READER_KEYS];
+        const uint32_t both[] = {
+            run / READER_KEYS % (count + 1U), run / READER_KEYS / (count + 1U)};
+        vim_world world;
+        open_reader(&world, keys);
+        for (uint32_t index = 0; index < 2U; index += 1) {
+            if (both[index] == count) continue; // Nothing.
+            vim_world_edit(
+                &world, edits[both[index]].start, edits[both[index]].end, edits[both[index]].text);
+        }
+        const uint64_t top = screen_top(&world);
+        TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 0) == BLK_OK);
+        if (screen_top(&world) != top) {
+            (void)fprintf(stderr, "%s and the edits %u and %u\n", keys, both[0], both[1]);
+        }
+        TEST_CHECK(screen_top(&world) == top);
+        // The next key is of the person, and shows where it is.
+        TEST_CHECK(vim_world_keys(&world, "<Esc>") == BLK_OK);
+        TEST_CHECK(is_read(&world, vim_world_state(&world).cursor));
+        vim_world_close(&world);
+    }
+}
+
+/// What the app selects is seen, also after some edits. With a jump, the place of before too.
+static void what_the_app_selects_is_seen(void) {
+    for (uint32_t run = 0; run < READER_KEYS * 3U * 2U; run += 1) {
+        const uint32_t edits = run / READER_KEYS % 3U;
+        const uint32_t is_jump = run / READER_KEYS / 3U;
+        vim_world world;
+        open_reader(&world, reader_keys[run % READER_KEYS]);
+        for (uint32_t index = 0; index < edits; index += 1) vim_world_edit(&world, 0, 0, "a\n");
+        vim_world_select(&world, 1200, 1200);
+        TEST_CHECK(!is_read(&world, 1200));
+        TEST_CHECK(blk_vim_window_follow(world.vim, world.window, is_jump) == BLK_OK);
+        TEST_CHECK(is_read(&world, 1200));
+        const uint64_t height = vim_world_settings(COLUMNS, READ_ROWS).row_height;
+        TEST_CHECK(blk_view_scroll_set(world.view, 100U * height, 0) == BLK_OK);
+        TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 1) == BLK_OK);
+        TEST_CHECK(is_read(&world, 1200));
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(rows_that_nobody_measured_are_right_too),
         TEST_CASE(another_width_leaves_the_rows_right),
@@ -587,6 +678,8 @@ int main(void) {
         TEST_CASE(the_end_of_some_rows_stays_the_end), TEST_CASE(shift_and_an_arrow_go_a_page),
         TEST_CASE(half_a_page_is_the_same_near_the_ends),
         TEST_CASE(an_area_by_rows_has_the_line_break),
-        TEST_CASE(an_operator_by_rows_goes_to_the_end)};
+        TEST_CASE(an_operator_by_rows_goes_to_the_end),
+        TEST_CASE(who_reads_stays_there_when_the_text_changes),
+        TEST_CASE(what_the_app_selects_is_seen)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
