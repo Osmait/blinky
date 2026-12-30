@@ -32,10 +32,15 @@ typedef struct vim_world {
     bool has_marks;
     bool has_moved_lines; // `:m` was typed. A cursor goes with its line, and no mark does.
     bool has_click;       // One that the module was not told, so its cursor is still the old one.
+    bool has_one_key;     // No call may give it more of them than one.
 } vim_world;
 
 /// What a refusal says that `waiting.c` makes up: there is nothing to reserve.
 #define WORLD_BYTES_NOT_MISSING 12345U
+
+// Of `least`.
+#define VIM_WORLD_LEAST_KEYS 1U   // `keys_max`.
+#define VIM_WORLD_LEAST_TEXT 512U // `text_bytes_max`: the registers.
 
 /// `columns` and `rows` are of the window, or zero for one without a view.
 typedef struct vim_world_size {
@@ -44,6 +49,8 @@ typedef struct vim_world_size {
     uint32_t document_bytes;    // The limit of the document. Zero is a usual one.
     uint32_t undo_steps;        // The same.
     uint32_t work_bytes;        // The room of one key. The same.
+    uint32_t repeat_keys;       // Of a macro, and of what `.` repeats. The same.
+    uint32_t least;             // A bit for each limit of the module that is its least one.
     const blk_grammar *grammar; // The language of the editor, or NULL.
     uint32_t flags;             // Of the module.
     uint32_t bidi_bytes;        // Of the view, for lines from right to left.

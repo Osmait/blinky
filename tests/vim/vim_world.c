@@ -95,8 +95,25 @@ static void world_editor(vim_world *self, blk_editor **editor) {
     TEST_CHECK(blk_editor_create(&options, editor) == BLK_OK);
 }
 
+/// Each bit puts one limit at the least value that `blk_vim_create` takes. The tests know
+/// some by a name, as VIM_WORLD_LEAST_KEYS.
+static void world_least(blk_vim_options *options, uint32_t least) {
+    const struct {
+        uint32_t *limit;
+        uint32_t value;
+    } all[] = {{&options->keys_max, 1}, {&options->repeat_keys_max, 1}, {&options->mappings_max, 1},
+        {&options->mapping_keys_max, 1}, {&options->insert_bytes_max, 16},
+        {&options->block_rows_max, 1}, {&options->events_max, 1}, {&options->event_bytes_max, 1024},
+        {&options->history_bytes_max, 2048}, {&options->text_bytes_max, 1},
+        {&options->work_bytes_max, 1U << 16U}, {&options->actions_max, 1},
+        {&options->commands_max, 1}};
+    for (uint32_t index = 0; index < sizeof(all) / sizeof(all[0]); index += 1) {
+        if ((least >> index & 1U) != 0) *all[index].limit = all[index].value;
+    }
+}
+
 void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_size size) {
-    *self = (vim_world){.time = 1000};
+    *self = (vim_world){.time = 1000, .has_one_key = (size.least & VIM_WORLD_LEAST_KEYS) != 0};
     const blk_document_options document = {.size = sizeof(document),
         .allocator = app_allocator(&self->memory),
         .text = text.text,
@@ -110,11 +127,11 @@ void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_
     TEST_CHECK(blk_editor_select(self->editor, &at, 1, NULL) == BLK_OK);
     if (size.grammar != NULL) world_language(self, size.grammar);
     if (size.rows > 0) world_view(self, size);
-    const blk_vim_options options = {.size = sizeof(options),
+    blk_vim_options options = {.size = sizeof(options),
         .work_bytes_max = size.work_bytes > 0 ? size.work_bytes : 1U << 19U,
         .text_bytes_max = 1U << 18U,
         .keys_max = 4096,
-        .repeat_keys_max = 4096,
+        .repeat_keys_max = size.repeat_keys > 0 ? size.repeat_keys : 4096U,
         .mappings_max = 64,
         .mapping_keys_max = 1024,
         .insert_bytes_max = 1U << 14U,
@@ -127,6 +144,7 @@ void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_
         .history_bytes_max = 1U << 14U,
         .flags = size.flags,
         .allocator = app_allocator(&self->memory)};
+    world_least(&options, size.least);
     TEST_CHECK(blk_vim_create(&options, &self->vim) == BLK_OK);
     TEST_CHECK(blk_vim_window_open(
                    self->vim, self->document, self->editor, self->view, &self->window) == BLK_OK);

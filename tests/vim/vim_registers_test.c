@@ -544,6 +544,29 @@ static void a_macro_is_what_was_typed(void) {
     }
 }
 
+/// A command that waited for it ends, and the next key is a key again.
+static void a_text_larger_than_the_registers_is_refused(void) {
+    const blk_piece large = vim_piece("from\nafar");
+    vim_world world = {0};
+    vim_world_open(&world, vim_piece("ab"), 0, (vim_world_size){.least = VIM_WORLD_LEAST_TEXT});
+    TEST_CHECK(blk_vim_register_set(world.vim, 'a', large, BLK_VIM_CHARS) == BLK_LIMIT_REACHED);
+    TEST_CHECK(blk_vim_register_set(world.vim, '+', large, BLK_VIM_CHARS) == BLK_LIMIT_REACHED);
+    TEST_CHECK(vim_world_keys(&world, "\"+p") == BLK_OK);
+    blk_vim_event event = {.size = sizeof(event)};
+    while (event.kind != BLK_VIM_EVENT_REQUEST) {
+        TEST_CHECK(blk_vim_event_next(world.vim, &event) == BLK_OK);
+    }
+    TEST_CHECK(event.request == BLK_VIM_REQUEST_CLIPBOARD_READ);
+    const blk_vim_reply reply = {.size = sizeof(reply), .text = large};
+    const blk_result done = blk_vim_answer(world.vim, event.request_number, &reply, world.time);
+    TEST_CHECK(done == BLK_LIMIT_REACHED);
+    TEST_CHECK(vim_world_state(&world).message.text_bytes > 0);
+    vim_world_check(&world, "ab", 0);
+    TEST_CHECK(vim_world_keys(&world, "~") == BLK_OK);
+    vim_world_check(&world, "Ab", 1);
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(the_registers_are_the_ones_of_a_model),
         TEST_CASE(a_delete_goes_to_the_clipboard), TEST_CASE(a_macro_is_what_was_typed),
@@ -551,6 +574,7 @@ int main(void) {
         TEST_CASE(blocks_and_nothing_are_kept_as_in_vim),
         TEST_CASE(a_block_is_as_wide_after_the_clipboard),
         TEST_CASE(a_copy_is_as_large_as_a_register), TEST_CASE(one_write_waits_for_each_clipboard),
-        TEST_CASE(the_app_writes_the_register_without_a_name)};
+        TEST_CASE(the_app_writes_the_register_without_a_name),
+        TEST_CASE(a_text_larger_than_the_registers_is_refused)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -246,6 +246,7 @@ blk_result blk_vim_register_set(blk_vim *vim, uint32_t name, blk_piece text, uin
     BK_ASSERT(vim != NULL);
     if (!bk_vim_register_is_writable(name)) return BLK_INVALID;
     if (text_kind > BLK_VIM_BLOCK) return BLK_UNSUPPORTED;
+    if (text.text_bytes > vim->registers.room) return BLK_LIMIT_REACHED;
     if (!bk_vim_call_text(text, vim->registers.room, &own)) return BLK_INVALID;
     // The ones of the clipboard have a text. In another one a `\r` may be the Enter of a macro.
     const bk_vim_scratch before = answers_scratch(vim);

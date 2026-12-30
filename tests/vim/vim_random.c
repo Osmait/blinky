@@ -618,9 +618,12 @@ static uint32_t random_part_bytes(const uint8_t *data) {
     return (uint32_t)strlen(random_part(data));
 }
 
-static void random_map(vim_world *world) {
+/// With the least limits some of them do not fit.
+static void random_map(vim_world *world, bool fits) {
     for (uint32_t index = 0; index < sizeof(random_maps) / sizeof(random_maps[0]); index += 1) {
-        TEST_CHECK(vim_world_command(world, random_maps[index]) == BLK_OK);
+        const blk_result done = vim_world_command(world, random_maps[index]);
+        const bool is_refused = done == BLK_LIMIT_REACHED || done == BLK_UNSUPPORTED;
+        TEST_CHECK(done == BLK_OK || (!fits && is_refused));
     }
 }
 
@@ -675,7 +678,7 @@ static void random_do(vim_world *world, uint32_t choice, const uint8_t *phrase) 
     if (choice >= RANDOM_KEYS) {
         const blk_result done = random_type(world, random_keys[choice - RANDOM_KEYS]);
         const blk_vim_state state = vim_world_state(world);
-        TEST_CHECK(done != BLK_LIMIT_REACHED || state.message.text_bytes > 0);
+        TEST_CHECK(done != BLK_LIMIT_REACHED || state.message.text_bytes > 0 || world->has_one_key);
     } else if (choice == RANDOM_PHRASE) {
         random_phrase(world, phrase);
     } else if (choice < RANDOM_APP) {
@@ -707,29 +710,15 @@ static uint32_t random_choice(const uint8_t *data, uint32_t size, uint32_t *at) 
     return choice < RANDOM_COUNT ? choice : RANDOM_STEP;
 }
 
-/// The lines do not always fit in the room of a key. What is refused says so, no key ends the
-/// program, and the text is right.
-static void random_run_starved(const uint8_t *data, uint32_t size) {
-    static char text[STARVED_WORK_BYTES * 2U];
+/// Only one document, for what is refused because of a limit would be done in another one. What is
+/// refused says so, no key ends the program, and the text is right.
+static void random_run_alone(
+    const uint8_t *data, uint32_t size, blk_piece piece, uint64_t cursor, vim_world_size window) {
     static char now[TEXT_MAX * 2U];
-    const blk_piece piece = {
-        .text = (const uint8_t *)text, .text_bytes = random_long_text(text, sizeof(text), data)};
-    vim_world_size window = {.document_bytes = STARVED_DOCUMENT_BYTES,
-        .work_bytes = STARVED_WORK_BYTES,
-        .grammar = random_grammar(data[1]),
-        .flags = random_flags(data[1])};
-    if (data[2] % 4U == 0) {
-        window.columns = 10U + data[2];
-        window.rows = 1U + (data[2] / 4U % 8U);
-    }
     vim_world world;
-    // In the first line, or in some part of the long one.
-    const uint64_t cursor = data[2] % 2U == 0
-                                ? 0U
-                                : LONG_START + (data[2] * 8U * random_part_bytes(data));
     vim_world_open(&world, piece, cursor, window);
     world.rooms_max = STARVED_ROOMS;
-    random_map(&world);
+    random_map(&world, window.least == 0);
     vim_world_split(&world);
     for (uint32_t at = 3; at < size && at < KEYS_MAX; at += 1) {
         const uint32_t choice = random_choice(data, size, &at);
@@ -742,6 +731,42 @@ static void random_run_starved(const uint8_t *data, uint32_t size) {
     }
     if (random_size(&world) <= TEXT_MAX) random_undo_all(&world, piece);
     vim_world_close(&world);
+}
+
+/// The lines do not always fit in the room of a key.
+static void random_run_starved(const uint8_t *data, uint32_t size) {
+    static char text[STARVED_WORK_BYTES * 2U];
+    const blk_piece piece = {
+        .text = (const uint8_t *)text, .text_bytes = random_long_text(text, sizeof(text), data)};
+    vim_world_size window = {.document_bytes = STARVED_DOCUMENT_BYTES,
+        .work_bytes = STARVED_WORK_BYTES,
+        .grammar = random_grammar(data[1]),
+        .flags = random_flags(data[1])};
+    if (data[2] % 4U == 0) {
+        window.columns = 10U + data[2];
+        window.rows = 1U + (data[2] / 4U % 8U);
+    }
+    // In the first line, or in some part of the long one.
+    const uint64_t cursor = data[2] % 2U == 0
+                                ? 0U
+                                : LONG_START + (data[2] * 8U * random_part_bytes(data));
+    random_run_alone(data, size, piece, cursor, window);
+}
+
+/// Some limits of the module at their least value, and the others as usual. The one of the keys
+/// that `.` types is of a few of them, for what is cut in the middle of a command.
+static void random_run_least(const uint8_t *data, uint32_t size, blk_piece text) {
+    // Nearly everything is refused with room for one key, so it is one of four.
+    const uint32_t least = data[1] + (data[2] * 256U);
+    const uint32_t without = data[0] / 2U % 4U == 0 ? 0U : VIM_WORLD_LEAST_KEYS;
+    const vim_world_size window = {.document_bytes = STARVED_DOCUMENT_BYTES,
+        .grammar = random_grammar(data[1]),
+        .flags = random_flags(data[1]),
+        .columns = data[0] % 2U == 0 ? 20U : 0U,
+        .rows = data[0] % 2U == 0 ? 6U : 0U,
+        .repeat_keys = 1U + (data[1] % 9U),
+        .least = least & ~without};
+    random_run_alone(data, size, text, 0, window);
 }
 
 /// Lines of 0 to 13 times ten letters, some of them empty.
@@ -772,8 +797,8 @@ static void random_run_both(
     static char given[ROWS_BYTES_MAX]; // The text as the document has it, without a `\r`.
     const blk_piece first = {.text = (const uint8_t *)given,
         .text_bytes = vim_world_text(&little, given, sizeof(given))};
-    random_map(&little);
-    random_map(&plenty);
+    random_map(&little, true);
+    random_map(&plenty, true);
     vim_world_split(&little);
     vim_world_split(&plenty);
     for (uint32_t at = 3; at < size && at < KEYS_MAX; at += 1) {
@@ -803,6 +828,10 @@ void vim_random_run(const uint8_t *data, uint32_t size) {
     const bool has_rows = data[0] >= VIM_RANDOM_ROWS;
     blk_piece text = vim_piece(
         random_texts[data[0] % (sizeof(random_texts) / sizeof(random_texts[0]))]);
+    if (data[0] >= VIM_RANDOM_LEAST && data[0] < VIM_RANDOM_ODD) {
+        random_run_least(data, size, text);
+        return;
+    }
     // Below the rows, some of what `odd_texts.h` has.
     if (!has_rows && data[0] >= VIM_RANDOM_ODD) {
         test_random odd = {.state = 1U + (data[0] * 256U) + data[1]};

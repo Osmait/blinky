@@ -20,6 +20,11 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `%` on the `#` of `#define X(a)` goes to the `)`. It only stayed there if the line was not a condition as `#if`.
 - Vim: until the first jump, ``` `` ``` and `''` are the first line, as in Vim, and not `E20`. So ``` *``cgn ```, which many people map to
   a key, works in a file that was just opened. Before, what was typed after it ran as commands.
+- **Vim**: a selection made with as many keys as `repeat_keys_max`, and then a command of two keys as `gU`, **stopped the program**.
+  With the usual limit it took 16,382 keys, and with 64, `V`, `j` 62 times and `gU`. Now `.` after it is over an area of that size.
+- **Vim**: a text of the clipboard that is larger than `text_bytes_max` ends the command that asked for it, and `blk_vim_answer` is
+  BLK_LIMIT_REACHED. It was BLK_INVALID and the command went on waiting, so every key after it was BLK_BUSY.
+  `blk_vim_register_set` with such a text is BLK_LIMIT_REACHED too.
 - Adding, changing or removing a zone costs the same however many its line has. With 4,000 in one line, as the lenses of a text
   that was deleted, changing all of them took 3.8 s, and now 3 ms.
 - Undo and redo find the cursors of their step at once, however large `undo_groups_max` is. Undoing 100,000 steps went over all

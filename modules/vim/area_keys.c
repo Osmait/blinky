@@ -90,7 +90,12 @@ static void area_keep(bk_vim_window *window) {
     bk_vim_area_keys *area = &window->vim->area_keys;
     bk_vim_repeat *record = &area->record;
     BK_ASSERT(area->kept <= record->count);
-    if (area->is_lost || record->is_full || record->count == area->kept) return;
+    if (area->is_lost) return;
+    if (record->is_full) { // Some keys are missing, also if the first ones of this command fit.
+        bk_vim_area_lose(window);
+        return;
+    }
+    if (record->count == area->kept) return;
     const uint32_t command = area_command(record, area->kept);
     const uint32_t key = record->keys[command];
     if (area_is_lost(record, command)) {

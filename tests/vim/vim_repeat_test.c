@@ -372,6 +372,54 @@ static void a_zero_of_a_count_has_no_mapping(void) {
     vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
 }
 
+/// What the keys leave with room for so many of them, and what `.` leaves after it.
+static void limit_type(uint32_t repeat_keys, const char *keys, char after[2][TEXT_BYTES]) {
+    static const char text[] = "a\nb\nc\nd\ne\nf\ng\nh";
+    vim_world world;
+    vim_world_open(&world, vim_piece(text), 0, (vim_world_size){.repeat_keys = repeat_keys});
+    TEST_CHECK(vim_world_keys(&world, keys) == BLK_OK);
+    (void)vim_world_text(&world, after[0], TEXT_BYTES);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+    (void)vim_world_keys(&world, ".");
+    (void)vim_world_text(&world, after[1], TEXT_BYTES);
+    vim_world_close(&world);
+}
+
+/// The command is done as with room for all of its keys. Then `.` does the same too, over as many
+/// lines, or nothing if its own command did not fit either.
+static void limit_check(uint32_t repeat_keys, const char *keys) {
+    static char want[2][TEXT_BYTES];
+    static char got[2][TEXT_BYTES];
+    limit_type(4096, keys, want);
+    limit_type(repeat_keys, keys, got);
+    const bool is_right = strcmp(got[0], want[0]) == 0;
+    const bool is_again = strcmp(got[1], want[1]) == 0 || strcmp(got[1], got[0]) == 0;
+    if (!is_right || !is_again) (void)fprintf(stderr, "%s with room for %u\n", keys, repeat_keys);
+    TEST_CHECK(is_right);
+    TEST_CHECK(is_again);
+}
+
+/// #771. Any of the keys may be the one that does not fit, also between the two of a command.
+static void a_selection_may_have_more_keys_than_fit(void) {
+    static const char *const ends[] = {"g~", "3jg~", "j3jg~", "kjg~", "og~", "iwg~", "3kjg~"};
+    static const char *const others[] = {
+        "dd", ">>", "cwX<Esc>", "gUiw", "3dd", "\"add", "/c<CR>dd", "v/c<CR>>", "gvd", "qaq@add"};
+    char keys[256];
+    for (uint32_t most = 1; most <= 64U; most += 1) {
+        for (uint32_t row = 0; row < 5U * (sizeof(ends) / sizeof(ends[0])); row += 1) {
+            uint32_t size = 1;
+            keys[0] = 'V';
+            for (; size + 4U < most + (row % 5U); size += 1) keys[size] = "kj"[size % 2U];
+            keys[size] = 0;
+            test_text_add(keys, sizeof(keys), ends[row / 5U]);
+            limit_check(most, keys);
+        }
+        for (uint32_t index = 0; index < sizeof(others) / sizeof(others[0]); index += 1) {
+            limit_check(most, others[index]);
+        }
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(an_area_is_typed_again),
@@ -391,6 +439,7 @@ int main(void) {
         TEST_CASE(the_last_line_is_one_that_ended),
         TEST_CASE(the_last_insert_may_be_commands),
         TEST_CASE(a_zero_of_a_count_has_no_mapping),
+        TEST_CASE(a_selection_may_have_more_keys_than_fit),
         TEST_CASE(a_join_of_nothing_is_done_again),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

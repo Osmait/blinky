@@ -287,7 +287,9 @@ blk_result blk_vim_answer(
     if (known != BLK_OK) return known;
     if (own.reserved != 0) return BLK_UNSUPPORTED;
     if (own.text_kind > BLK_VIM_BLOCK) return BLK_UNSUPPORTED;
-    if (!bk_vim_call_text(own.text, vim->registers.room, &text)) return BLK_INVALID;
+    // One that does not fit ends what waits for it, as if it were too large for the command.
+    const bool fits = own.text.text_bytes <= vim->registers.room;
+    if (fits && !bk_vim_call_text(own.text, vim->registers.room, &text)) return BLK_INVALID;
     if (!bk_vim_call_text(own.message, vim->scratch.size, &message)) return BLK_INVALID;
     const bk_vim_blocked blocked = vim->blocked;
     const uint32_t level = own.is_failed != 0 ? BK_VIM_FAILS : BK_VIM_SAYS;
@@ -321,7 +323,7 @@ blk_result blk_vim_answer(
             bk_vim_text_is(now.text, kept.text)) {
             kept.width = now.width;
         }
-        if (!bk_vim_register_write(&vim->registers, blocked.reg, &kept)) {
+        if (!fits || !bk_vim_register_write(&vim->registers, blocked.reg, &kept)) {
             vim->scratch.is_full = true;
         }
         vim->clipboard_is_fresh = true;
