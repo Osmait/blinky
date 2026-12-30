@@ -13,6 +13,7 @@
 
 #include "known.h"
 #include "test.h"
+#include "vim/edits.h"
 #include "vim/lines.h"
 #include "vim/registers.h"
 #include "vim/structs.h"
@@ -355,7 +356,12 @@ static void replay_run(replay_file *file, replay_case *one, replay_report *repor
         if (rest != NULL) *rest++ = 0;
         (void)vim_world_command(&world, line);
     }
-    if (strcmp(one->fields[0], "night") != 0) replay_want(&world);
+    if (strcmp(one->fields[0], "night") != 0) {
+        replay_want(&world);
+        // Its text was written over another one, so the line of `''` was gone.
+        bk_vim_window *own = &world.vim->windows[world.window - 1U];
+        bk_vim_mark_clear(own, &own->jump_mark);
+    }
     for (uint32_t index = 6; index + 1U < one->want; index += 1) {
         const blk_result done = vim_world_keys(&world, one->fields[index]);
         if (done != BLK_OK) replay_say(report, "answer", "BLK_OK", "another one");

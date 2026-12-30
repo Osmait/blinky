@@ -97,11 +97,8 @@ void bk_vim_jump_check(bk_vim_window *window, uint32_t place, uint32_t mark) {
     BK_ASSERT(place <= bk_vim_size(window));
     BK_ASSERT(window->buffer != NULL);
     if (window->cursor != place || bk_vim_ex_in_global(window)) return;
-    if (mark == BK_VIM_NOWHERE) {
-        bk_vim_mark_clear(window, &window->jump_mark);
-    } else {
-        bk_vim_mark_set(window, &window->jump_mark, mark);
-    }
+    // If the line of the one before was deleted, the new one stays.
+    if (mark != BK_VIM_NOWHERE) bk_vim_mark_set(window, &window->jump_mark, mark);
 }
 
 bool bk_vim_jump_go(bk_vim_window *window, uint32_t count, bool is_back) {

@@ -342,6 +342,8 @@ blk_result blk_vim_window_open(blk_vim *vim, blk_document *document, blk_editor 
     window->selected_anchor = (uint32_t)main.cursor;
     window->selected_cursor = (uint32_t)main.cursor;
     window->cursor = (uint32_t)main.cursor;
+    // Until the first jump, the place before is the first line, and it goes with it as any mark.
+    bk_vim_mark_set(window, &window->jump_mark, 0);
     bk_vim_follow(window, (bk_vim_told){0});
     *window_number = window->id;
     return bk_vim_call_end(window);

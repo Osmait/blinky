@@ -690,9 +690,9 @@ static void a_substitution_is_a_jump(void) {
     static const commands_row rows[] = {
         {"a\nb\nc", "jj:1s/a/x/<CR>''rZ", "x\nb\nZ", 4, ""},
         {"a\nb\nc", "jj:1s/a/x/<CR>``rZ", "x\nb\nZ", 4, ""},
-        {"a\nb\nc", "jj:1s/z/x/<CR>''rZ", "a\nb\nZ", 4, "E20"},
-        {"a\nb\nc", "jj:1s/z/x/e<CR>''rZ", "a\nb\nZ", 4, "E20"},
-        {"a\nb\nc", "jj:1s/a/x/n<CR>''rZ", "a\nb\nZ", 4, "E20"},
+        {"a\nb\nc", "jj:1s/z/x/<CR>''rZ", "Z\nb\nc", 0, NULL},
+        {"a\nb\nc", "jj:1s/z/x/e<CR>''rZ", "Z\nb\nc", 0, ""},
+        {"a\nb\nc", "jj:1s/a/x/n<CR>''rZ", "Z\nb\nc", 0, NULL},
         {"a\nb\nc", "jj:s/c/x/<CR>k''rZ", "a\nb\nZ", 4, ""},
         {"aa\nb\nc", "l:s/a/x/<CR>''rZ", "Za\nb\nc", 0, ""},
         {"aa\nb\ncc", "jjl:g/a/s/a/x/<CR>``rZ", "xa\nb\ncZ", 6, ""},
@@ -724,7 +724,7 @@ static void a_substitution_is_a_jump(void) {
         {"abcde", "2<Del>:s/a/b/<CR>", "bbcde", 0, ""},
         {"abcde", "2g<Del>x", "bcde", 0, ""},
         {"aa\nba\ncc", "jjl:g/a/d<CR>``rZ", "cZ", 1, ""},
-        {"aa\nba\ncc", "jjl:g/z/d<CR>``rZ", "aa\nba\ncZ", 7, "E20"},
+        {"aa\nba\ncc", "jjl:g/z/d<CR>``rZ", "Za\nba\ncc", 0, NULL},
         {"aa\nba\ncc", "jjl:g/a/normal x<CR>``rZ", "a\na\ncZ", 5, ""},
         {"aa\nba\ncc", "jjl:g/b/normal Gx<CR>``rZ", "aa\nba\nZ", 6, ""},
         // `j` wants the column where the `:normal` of the line before left the cursor.
@@ -749,7 +749,7 @@ static void a_global_is_one_jump(void) {
         {"aa\nba\ncc", "jjl:%s/a\\|c/x/c<CR>y<Esc>``rZ", "xa\nba\ncZ", 7, ""},
         {"aa\nba\ncc", "jjl:%s/a/x\\r/<CR>``rZ", "x\na\nbx\n\ncZ", 9, ""},
         {"aa\nba\ncc", "l:2,3s/c/x\\r/<CR>``rZ", "aZ\nba\nx\nc", 1, ""},
-        {"aa\nba\ncc", "jjl:1,2s/\\n//<CR>``rZ", "aabaZc", 4, "E20"},
+        {"aa\nba\ncc", "jjl:1,2s/\\n//<CR>``rZ", "Zabacc", 0, ""},
     };
     CHECK_ROWS(rows);
 }

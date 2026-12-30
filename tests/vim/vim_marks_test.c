@@ -185,6 +185,7 @@ typedef struct model {
     uint32_t next; // For numbers.
     uint32_t taken[LINES_MAX];
     uint32_t taken_count;
+    uint32_t first; // The line of `''` in a window that never jumps, or zero. Undo gives none back.
 } model;
 
 static model_state *model_now(model *self) {
@@ -222,6 +223,7 @@ static void model_take(model *self, model_state *state, uint32_t row, uint32_t c
     self->taken_count = count;
     for (uint32_t index = 0; index < count; index += 1) {
         self->taken[index] = state->lines[row + index].text;
+        if (self->first == state->lines[row + index].id) self->first = 0;
         for (uint32_t mark = 0; mark < LETTERS; mark += 1) {
             if (state->marks[mark].id == state->lines[row + index].id) state->marks[mark].id = 0;
         }
@@ -255,6 +257,7 @@ static void model_go(model *self, uint32_t to) {
         if (!is_same && model_has(state, mark->id)) state->marks[index] = *mark;
         state->marks[index].stamp = mark->stamp;
     }
+    if (!model_has(state, self->first)) self->first = 0;
 }
 
 // Both of them -----------------------------------------------------------------------------------
@@ -264,8 +267,10 @@ static void both_check(vim_world *world, model *self, const char *keys) {
     static char want[TEXT_MAX];
     const model_state *state = model_now(self);
     const bk_vim_window *window = &world->vim->windows[world->window - 1U];
+    const bk_vim_window *still = &world->vim->windows[world->other_window - 1U];
     uint32_t places[LETTERS];
     for (uint32_t index = 0; index < LETTERS; index += 1) places[index] = BK_VIM_NOWHERE;
+    uint32_t first = BK_VIM_NOWHERE;
     want[0] = 0;
     for (uint32_t row = 0; row < state->count; row += 1) {
         char line[32];
@@ -279,6 +284,9 @@ static void both_check(vim_world *world, model *self, const char *keys) {
             places[index] = (uint32_t)strlen(want) + (row == 0 ? 0U : 1U) +
                             (column < size ? column : size);
         }
+        if (state->lines[row].id == self->first) {
+            first = (uint32_t)strlen(want) + (row == 0 ? 0U : 1U);
+        }
         test_text_add(want, sizeof(want), line);
     }
     (void)vim_world_text(world, text, sizeof(text));
@@ -288,6 +296,11 @@ static void both_check(vim_world *world, model *self, const char *keys) {
         if (place == places[index]) continue;
         (void)fprintf(
             stderr, "'%c is at %u and not at %u\n", (char)('a' + index), place, places[index]);
+        is_right = false;
+    }
+    if (bk_vim_letter_mark(still, '\'') != first) {
+        (void)fprintf(
+            stderr, "'' is at %u and not at %u\n", bk_vim_letter_mark(still, '\''), first);
         is_right = false;
     }
     if (!is_right) (void)fprintf(stderr, "after %s\n[%s]\n[%s]\n", keys, text, want);
@@ -346,10 +359,12 @@ static void both_move(model *self, char *keys, uint32_t row, uint32_t number) {
         const uint32_t first = self->taken[0];
         model_mark marks[LETTERS];
         (void)memcpy(marks, state->marks, sizeof(marks));
+        const uint32_t first_line = self->first;
         model_take(self, state, row, 1);
         model_put(self, state, to, &line.text, 1);
         state->lines[to].id = line.id;
         (void)memcpy(state->marks, marks, sizeof(marks));
+        self->first = first_line;
         self->taken_count = taken;
         self->taken[0] = first;
         if (to != row) return;
@@ -417,7 +432,7 @@ static void each_mark_is_as_in_a_list_of_lines(void) {
     static model self;
     test_random random = {.state = 434};
     for (uint32_t run = 0; run < RUNS; run += 1) {
-        self = (model){.next = 6};
+        self = (model){.next = 6, .first = 1};
         self.states[0].count = 6;
         for (uint32_t row = 0; row < 6U; row += 1) {
             self.states[0].lines[row] = (model_line){.id = row + 1U, .text = row + 1U};
@@ -425,6 +440,7 @@ static void each_mark_is_as_in_a_list_of_lines(void) {
         vim_world world;
         vim_world_open(&world, vim_piece("L1\nL2\nL3\nL4\nL5\nL6"), 0, (vim_world_size){0});
         TEST_CHECK(vim_world_keys(&world, ":set noautoindent<CR>") == BLK_OK);
+        vim_world_split(&world);
         static char all[TEXT_MAX]; // The keys of this run.
         all[0] = 0;
         for (uint32_t step = 0; step < 60U; step += 1) {
@@ -469,8 +485,51 @@ static void a_mark_of_a_line_is_in_its_first_letter(void) {
     vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
 }
 
+/// Until the first jump, `''` is the first line. A mark as the others, that goes with it.
+static void the_place_before_is_the_first_line(void) {
+#define THREE "foo bar\nbaz qux\nend of it"
+    static const struct {
+        vim_row row;
+        bool is_forgotten;
+    } rows[] = {
+        {{THREE, ":nnoremap <lt>silent> cn *``cgn<CR>cnNEW dd<Esc>",
+             "NEW dd bar\nbaz qux\nend of it", 5},
+            false},
+        {{THREE, "jw/\\<lt><C-r><C-w>\\>\\C<CR>``cgnZ<Esc>", "foo bar\nbaz Z\nend of it", 12},
+            false},
+        {{THREE, "jw``x", "oo bar\nbaz qux\nend of it", 0}, false},
+        {{THREE, "jwd``", "qux\nend of it", 0}, false},
+        {{THREE, "j:'',.d<CR>", "end of it", 0}, false},
+        {{THREE, "jw````x", "foo bar\nbaz ux\nend of it", 12}, false},
+        {{THREE, "jwi<C-o>``Z<Esc>", "Zfoo bar\nbaz qux\nend of it", 0}, false},
+        {{"  foo\nbaz", "jl''x", "  oo\nbaz", 2}, false},
+        {{"", "``ix<Esc>", "x", 0}, false},
+        {{THREE, "ggOnew<Esc>jj``x", "new\noo bar\nbaz qux\nend of it", 4}, false},
+        {{THREE, "j:1m$<CR>``x", "baz qux\nend of it\noo bar", 18}, false},
+        // Its line went away.
+        {{THREE, "ddj``x", "baz qux\nnd of it", 8}, true},
+        {{THREE, "ddPj``x", "foo bar\naz qux\nend of it", 8}, true},
+        // There was no place before, so a search that comes back leaves the one that it had.
+        {{THREE, "ddw*``x", "baz ux\nend of it", 4}, false},
+        {{THREE, "ddw*G``x", "baz ux\nend of it", 4}, false},
+    };
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        const vim_row *row = &rows[index].row;
+        vim_world world;
+        vim_world_open(&world, vim_piece(row->text), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, row->keys) == BLK_OK);
+        vim_world_check(&world, row->after, row->cursor);
+        if (marks_says_e20(&world) != rows[index].is_forgotten) {
+            (void)fprintf(stderr, "E20 after %s\n", row->keys);
+            TEST_CHECK(false);
+        }
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
-    static const test_case cases[] = {TEST_CASE(a_mark_of_a_line_is_in_its_first_letter),
+    static const test_case cases[] = {TEST_CASE(the_place_before_is_the_first_line),
+        TEST_CASE(a_mark_of_a_line_is_in_its_first_letter),
         TEST_CASE(a_mark_goes_away_with_its_line), TEST_CASE(a_mark_keeps_its_column),
         TEST_CASE(each_mark_is_as_in_a_list_of_lines), TEST_CASE(an_old_step_leaves_the_marks)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

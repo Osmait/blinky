@@ -236,7 +236,6 @@ another way since 0.13 have the answer of 0.13.0. A test fails if one of them st
 | `register-lines` | `A<C-r>a`, where `a` has two whole lines | 0.13 puts them above the line of the insert and goes on at its start: `x y` is after what is typed next. `".` has the CTRL-R itself | They go where the cursor is, one after another, and `".` has the text, as in Vim 9.2 | What is typed goes where the cursor is |
 | `letter-repeat` | `r👍🏽l.` | `.`, the register `".` and `r` over an area only have the first code point of the letter: `👍` | They have the whole letter | It is what the person typed, and what the command wrote the first time |
 | `side-shift` | `>>` in a line from right to left | With `'rightleft'`, `>` and `<` change places, and a macro with `h` goes to the other side when it is played | `>` indents, and a macro goes where it went when it was typed | Indentation is at the start of the text on both sides, and a macro does what the person did |
-| `place-before` | ``` `` ``` before any jump | It goes to the first line | Nothing happens | There is no place before, and the cases of `vim.tsv` say so |
 
 What nobody has recorded, and is not as Vim either:
 

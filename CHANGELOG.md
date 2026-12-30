@@ -18,6 +18,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:9|d` in a text of five lines is E16, as in Vim. It deleted **the last line**. `:9` alone goes to the last line.
 - **Vim**: `:2`, `:t.`, `:m0` and `:p` from a selection leave the cursor in the column of its end that moved.
 - **Vim**: `%` on the `#` of `#define X(a)` goes to the `)`. It only stayed there if the line was not a condition as `#if`.
+- Vim: until the first jump, ``` `` ``` and `''` are the first line, as in Vim, and not `E20`. So ``` *``cgn ```, which many people map to
+  a key, works in a file that was just opened. Before, what was typed after it ran as commands.
 - Adding, changing or removing a zone costs the same however many its line has. With 4,000 in one line, as the lenses of a text
   that was deleted, changing all of them took 3.8 s, and now 3 ms.
 - Undo and redo find the cursors of their step at once, however large `undo_groups_max` is. Undoing 100,000 steps went over all

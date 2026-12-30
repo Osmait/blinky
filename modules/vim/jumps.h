@@ -9,11 +9,11 @@
 /// CTRL-O and `''` come back to this place.
 void bk_vim_jump_add(bk_vim_window *window, uint32_t place);
 
-/// CTRL-O and CTRL-I. False if there are not so many.
 /// The cursor was at `place`, before a jump that was added. If it is still there, `''` is what it
-/// was before: `mark`.
+/// was before: `mark`. If that was nowhere, for its line was deleted, it stays here, as in Vim.
 void bk_vim_jump_check(bk_vim_window *window, uint32_t place, uint32_t mark);
 
+/// CTRL-O and CTRL-I. False if there are not so many.
 bool bk_vim_jump_go(bk_vim_window *window, uint32_t count, bool is_back);
 
 /// What a unit that starts again did to them goes away.
