@@ -67,7 +67,7 @@ uint32_t bk_vim_screen_part(const bk_vim_screen *screen, bk_vim_place place);
 bool bk_vim_screen_still(
     const bk_vim_screen *screen, bk_vim_place place, uint32_t part, uint32_t *turns);
 
-/// The bytes of a line that are in one of its rows.
+/// The letters of a line that start in one of its rows. A mark may be in the row after its letter.
 typedef struct bk_vim_screen_letters {
     uint32_t start;
     uint32_t end;
@@ -84,6 +84,12 @@ uint32_t bk_vim_screen_column(
 /// The same in the row where a place is.
 uint32_t bk_vim_screen_column_by(const bk_vim_screen *screen, bk_vim_place place, uint32_t column);
 
+typedef struct bk_vim_screen_rows_move {
+    uint32_t count;
+    bool is_down;
+    bool is_each; // Each row is a step of the cursor, so one where it may not stay is not counted.
+} bk_vim_screen_rows_move;
+
 /// Moves the cursor some rows, with the column that was wanted. False if there are not so many, and
 /// it is as far as it gets.
-bool bk_vim_screen_go(bk_vim_window *window, uint32_t count, bool is_down);
+bool bk_vim_screen_go(bk_vim_window *window, bk_vim_screen_rows_move move);

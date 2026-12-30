@@ -1339,6 +1339,7 @@ const growth_row growth_rows[] = {
     RUN("Vim: } with a count", BLANK, START, AS_MUCH, HARDLY, vim, .letters = "#}",
         .is_still = true),
     RUN("Vim: ( with a count", CODE, END, AS_MUCH, HARDLY, vim, .letters = "#(", .is_still = true),
+    RUN("Vim: gj with a count", LONG, START, HARDLY, HARDLY, vim, .letters = "100gj"),
     RUN("Vim: % of all", NEST, START, AS_MUCH, HARDLY, vim, .letters = "$%"),
     RUN("Vim: f to no letter that is seen", CODE, MIDDLE, HARDLY, HARDLY, vim, .letters = "f~",
         .prepare = prepare_finds, .is_still = true),

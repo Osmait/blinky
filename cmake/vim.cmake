@@ -111,6 +111,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   blinky_vim_test(vim_near_test tests/vim/near_test.c tests/vim/vim_world.c tests/text/app.c)
   blinky_vim_test_parts(vim_screen_test 3 tests/vim/vim_screen_test.c tests/vim/vim_world.c
     tests/text/app.c)
+  blinky_vim_test(vim_rows_random tests/vim/vim_rows_random.c tests/vim/vim_world.c
+    tests/text/app.c tests/odd.c)
   blinky_program(vim_random_test tests/vim/vim_random_test.c tests/vim/vim_random.c tests/vim/vim_phrases.c
     tests/vim/vim_world.c tests/text/app.c tests/odd.c tests/test.c)
   target_include_directories(vim_random_test PRIVATE modules)

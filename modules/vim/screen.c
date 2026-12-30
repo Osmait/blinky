@@ -39,7 +39,8 @@ static bool screen_find_row(bk_vim_window *window, const bk_vim_move *move, bk_v
     const uint32_t count = move->count == 0 ? 1U : move->count;
     BK_ASSERT(move->motion <= BK_VIM_MOTION_SCREEN_UP);
     const bool is_down = move->motion == BK_VIM_MOTION_SCREEN_DOWN;
-    const bool is_done = bk_vim_screen_go(window, count, is_down);
+    const bool is_done = bk_vim_screen_go(
+        window, (bk_vim_screen_rows_move){.count = count, .is_down = is_down, .is_each = true});
     target->place = screen_place(window, bk_vim_place_of(window, window->cursor));
     if (!is_done) {
         window->cursor = bk_vim_byte_of(window, target->place);
@@ -80,7 +81,8 @@ static bool screen_find_end(
     const uint32_t before = window->cursor;
     BK_ASSERT(count > 0);
     // Where it cannot go so far down it fails, but the cursor goes to the last one that it can.
-    const bool is_done = count == 1 || bk_vim_screen_go(window, count - 1U, true);
+    const bk_vim_screen_rows_move under = {.count = count - 1U, .is_down = true, .is_each = true};
+    const bool is_done = count == 1 || bk_vim_screen_go(window, under);
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     window->cursor = before;
     target->place.row = at.row;
@@ -320,7 +322,9 @@ static bool screen_half(
     turns -= rows;
     if (rows > 0) turns += screen_scroll_rows(screen, is_down, rows);
     bk_vim_screen_set(screen, screen->top);
-    if (turns > 0) (void)bk_vim_screen_go(window, turns, is_down);
+    // As many rows as the text went, whatever they have.
+    const bk_vim_screen_rows_move move = {.count = turns, .is_down = is_down};
+    if (turns > 0) (void)bk_vim_screen_go(window, move);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return screen->top != top;
 }

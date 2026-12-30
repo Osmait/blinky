@@ -16,6 +16,8 @@
 
 /// With more rows than these to go, all of the text is measured.
 #define SCREEN_ROWS_NEAR 1024U
+/// Up to how many rows to go it looks for a letter in each one, which costs some 0.1 ms.
+#define SCREEN_ROWS_EACH 128U
 /// How many times the rows of a line are counted at most. Each one leaves more of it counted.
 #define SCREEN_ROWS_TURNS 64U
 
@@ -334,7 +336,7 @@ static uint32_t screen_rows_byte(const bk_vim_screen *screen, uint32_t line, uin
     uint32_t high = text.size;
     if (part == 0) return 0;
     while (low < high) {
-        uint32_t middle = bk_vim_near_start(&text, low + ((high - low) / 2U));
+        uint32_t middle = bk_vim_near_grapheme(&text, low + ((high - low) / 2U));
         if (middle < low) middle = low;
         BK_ASSERT(middle < high);
         blk_view_box box;
@@ -342,8 +344,7 @@ static uint32_t screen_rows_byte(const bk_vim_screen *screen, uint32_t line, uin
         if (is_known && box.row >= wanted) {
             high = middle;
         } else {
-            low = middle + 1U;
-            while (low < high && (bk_vim_near_byte(&text, low) & 0xC0U) == 0x80U) low += 1;
+            low = bk_vim_near_after(&text, middle); // Its marks may be in this row, but not it.
         }
     }
     BK_ASSERT(high <= text.size);
@@ -364,6 +365,14 @@ bk_vim_screen_letters bk_vim_screen_letters_of(
         .start = start, .end = end > start ? end : start, .is_last = is_last};
 }
 
+/// The last place of a line where the cursor may stay: its last letter, or the one after it.
+static uint32_t screen_rows_place_last(const bk_vim_window *window, uint32_t line) {
+    BK_ASSERT(line < bk_vim_rows(window));
+    BK_ASSERT(window->view != NULL);
+    if (window->insert.one_command != 0) return bk_vim_line_size(window, line);
+    return bk_vim_row_column(window, line, BK_VIM_COLUMN_MAX);
+}
+
 uint32_t bk_vim_screen_column(
     const bk_vim_screen *screen, uint32_t line, uint32_t part, uint32_t column) {
     const bk_vim_window *window = screen->window;
@@ -380,9 +389,7 @@ uint32_t bk_vim_screen_column(
         if (column < columns) return at;
         at = next;
     }
-    const bool past_end = letters.is_last &&
-                          (window->insert.one_command != 0 ||
-                              bk_vim_row_column(window, line, BK_VIM_COLUMN_MAX) == text.size);
+    const bool past_end = letters.is_last && screen_rows_place_last(window, line) == text.size;
     BK_ASSERT(at <= text.size);
     if (past_end || at == letters.start) return at;
     return bk_vim_near_before(&text, at);
@@ -429,7 +436,96 @@ static screen_rows_walk screen_rows_start(const bk_vim_screen *screen, uint32_t 
     return walk;
 }
 
-bool bk_vim_screen_go(bk_vim_window *window, uint32_t count, bool is_down) {
+/// A place where the cursor may stay, and its row.
+typedef struct screen_rows_place {
+    uint32_t line;
+    uint32_t byte;
+    uint32_t part;
+} screen_rows_place;
+
+static screen_rows_place screen_rows_place_of(
+    const bk_vim_screen *screen, uint32_t line, uint32_t byte) {
+    BK_ASSERT(line < screen->lines);
+    BK_ASSERT(byte <= bk_vim_line_size(screen->window, line));
+    const uint32_t part = bk_vim_screen_part(screen, (bk_vim_place){.row = line, .column = byte});
+    return (screen_rows_place){.line = line, .byte = byte, .part = part};
+}
+
+/// A place in the next row of the line that has any: a row that only has a part of a hint, or marks
+/// of a letter of the row before, has none. It looks near the place, so a step costs the same in a
+/// line of any size. False if there is none.
+static bool screen_rows_beside(
+    const bk_vim_screen *screen, screen_rows_place *place, bool is_down) {
+    bk_vim_near text = bk_vim_near_open(screen->window, place->line);
+    const uint32_t last = screen_rows_place_last(screen->window, place->line);
+    screen_rows_place here = *place;
+    screen_rows_place there = *place;
+    uint32_t reach = screen->columns;
+    BK_ASSERT(place->byte <= last);
+    BK_ASSERT(reach > 0);
+    while (is_down ? there.part <= place->part : there.part >= place->part) {
+        if (there.byte == (is_down ? last : 0U)) return false;
+        here = there;
+        const uint32_t left = is_down ? last - here.byte : here.byte;
+        const uint32_t step = left < reach ? left : reach;
+        uint32_t byte = bk_vim_near_grapheme(&text, is_down ? here.byte + step : here.byte - step);
+        if (byte == here.byte) byte = bk_vim_near_after(&text, here.byte); // It is a long one.
+        there = screen_rows_place_of(screen, place->line, byte);
+        reach *= 2U;
+    }
+    while (is_down ? there.part > place->part + 1U : there.part + 1U < place->part) {
+        const uint32_t low = is_down ? here.byte : there.byte;
+        const uint32_t high = is_down ? there.byte : here.byte;
+        uint32_t byte = bk_vim_near_grapheme(&text, low + ((high - low) / 2U));
+        if (byte == low) byte = bk_vim_near_after(&text, low);
+        if (byte >= high) break; // There is none between them.
+        const screen_rows_place middle = screen_rows_place_of(screen, place->line, byte);
+        const bool is_past = is_down ? middle.part > place->part : middle.part < place->part;
+        if (is_past) there = middle;
+        if (!is_past) here = middle;
+    }
+    *place = there;
+    return true;
+}
+
+/// The same, and then in the lines after it. False, and the same place, if the text ends before.
+static bool screen_rows_next(const bk_vim_screen *screen, screen_rows_place *place, bool is_down) {
+    const uint32_t last = screen_rows_seen(screen, place->line) - 1U;
+    BK_ASSERT(place->line < screen->lines);
+    BK_ASSERT(screen->wraps);
+    const bool has_more = is_down ? place->part < last : place->part > 0;
+    if (has_more && screen_rows_beside(screen, place, is_down)) return true;
+    bk_vim_screen_spot spot = {.line = place->line, .part = is_down ? last : 0U};
+    if (!bk_vim_screen_walk(screen, &spot, 1, is_down)) return false;
+    const uint32_t byte = is_down ? 0U : screen_rows_place_last(screen->window, spot.line);
+    *place = screen_rows_place_of(screen, spot.line, byte);
+    return true;
+}
+
+/// Goes some rows, and stays where the cursor may be. With `is_each` the rows where it may not are
+/// not counted, but in a walk so long that it does not look at each one. Then it is all of them.
+static bool screen_rows_walk_places(
+    const bk_vim_screen *screen, bk_vim_screen_spot *spot, bk_vim_screen_rows_move move) {
+    const bool is_each = move.is_each && move.count <= SCREEN_ROWS_EACH;
+    BK_ASSERT(spot->line < screen->lines);
+    BK_ASSERT(move.count > 0);
+    if (!screen->wraps) return bk_vim_screen_walk(screen, spot, move.count, move.is_down);
+    // Without any, it only leaves a fold.
+    const bool is_done = bk_vim_screen_walk(screen, spot, is_each ? 0U : move.count, move.is_down);
+    const uint32_t start = bk_vim_screen_letters_of(screen, spot->line, spot->part).start;
+    const uint32_t last = screen_rows_place_last(screen->window, spot->line);
+    screen_rows_place place = screen_rows_place_of(screen, spot->line, start < last ? start : last);
+    const bool is_behind = move.is_down ? place.part < spot->part : place.part > spot->part;
+    const uint32_t turns = is_each ? move.count : (is_behind ? 1U : 0U);
+    bool is_there = true;
+    for (uint32_t turn = 0; is_there && turn < turns; turn += 1) {
+        is_there = screen_rows_next(screen, &place, move.is_down);
+    }
+    *spot = (bk_vim_screen_spot){.line = place.line, .part = place.part};
+    return is_done && is_there;
+}
+
+bool bk_vim_screen_go(bk_vim_window *window, bk_vim_screen_rows_move move) {
     bk_vim_screen screen = {0};
     if (!bk_vim_screen_get(window, &screen)) return false;
     const uint32_t want = bk_vim_want(window);
@@ -442,7 +538,7 @@ bool bk_vim_screen_go(bk_vim_window *window, uint32_t count, bool is_down) {
     while (!is_still) {
         walk = screen_rows_start(&screen, want);
         const uint32_t part = walk.spot.part;
-        is_done = bk_vim_screen_walk(&screen, &walk.spot, count, is_down);
+        is_done = screen_rows_walk_places(&screen, &walk.spot, move);
         BK_ASSERT(walk.spot.line < screen.lines);
         column = bk_vim_screen_column(&screen, walk.spot.line, walk.spot.part, walk.column);
         is_still = bk_vim_screen_still(&screen, from, part, &turns);
