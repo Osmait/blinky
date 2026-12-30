@@ -1,5 +1,6 @@
 // Whether what one person wrote in one step is still in the text, when somebody else writes in
-// between: a snippet that is open, and a proposal whose other edits come late.
+// between: a snippet that is open, and a proposal whose other edits come late. And whether what the
+// other person wrote is there after a proposal is accepted.
 #pragma once
 
 #define BLK_UNSTABLE
@@ -10,10 +11,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/// Two people, and the first one has proposals. Both have the same text.
+/// Two people, and the first one has proposals, and a language that closes its pairs. Both have the
+/// same text.
 typedef struct steps {
     desk mine;
     desk other;
+    blk_languages *languages;
     blk_picks *picks;
     blk_completion *completion;
 } steps;
@@ -21,6 +24,8 @@ typedef struct steps {
 void steps_open(steps *self, const char *text);
 void steps_close(steps *self);
 
+/// The answer to the last time that they were asked.
+blk_result steps_answer(const steps *self, const blk_proposal *proposals, uint32_t count);
 /// Asks for proposals, gets these and accepts the first one that is shown, or answers what it was
 /// refused with.
 blk_result steps_accept(

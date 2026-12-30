@@ -4,6 +4,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Several people**: accepting a proposal leaves what another person wrote at the cursor while the list was open, and only takes the
+  rest of the word if nobody else changed it. It **deleted their text for everybody**. When they move the word itself, with text
+  before it in its line, the list closes, also if a letter comes before the app says anything: it wrote over other letters.
 - **Guide**: a new page, [Places, views and files](docs/guide/places.md): going to a line that may be in a closed fold, opening a
   file as it was left, a text that nobody writes, selecting a rectangle, and one file in two parts of the window.
 - **Vim**: with a snippet open, a key that is not for its places, as `<C-k>a:`, and another one after it in the same call wrote the

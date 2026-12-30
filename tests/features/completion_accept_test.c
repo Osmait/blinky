@@ -619,7 +619,7 @@ static void instead_that_does_not_fit_after_an_undo(void) {
     undo();
     completion_world_text(&world, "foo bar");
     const uint32_t places = world.document->anchors.count_used;
-    TEST_CHECK(session->suffix.has_anchor);
+    TEST_CHECK(session->suffix.has_anchors);
     for (uint32_t turn = 0; turn < 3; turn += 1) {
         TEST_CHECK(bk_completion_has_others(session));
         const bk_done done = accept_with((bk_completion_accept){.at = 1, .is_instead = true});

@@ -207,8 +207,9 @@ p50), undoing one is 3.2 µs more (3.9 µs), and a key of another person takes 2
   at any moment. A number of the text is always of the same text, both end equal, and so does somebody who comes at the
   end. In others, one selects and another one writes: what is selected are the letters of before that are still there. In
   others (`steps.c`), one writes snippets and accepts proposals, and undoes them: a snippet is open only while its text is
-  there, and the late edits of a proposal go in only while the proposal is. `together_editors_fuzz` does the same with what
-  libFuzzer says.
+  there, and the late edits of a proposal go in only while the proposal is. In a third of those the other person writes at the
+  cursor before the answer, before a letter and before accepting, also the ends of pairs, and all of it is there after a
+  proposal is accepted. `together_editors_fuzz` does the same with what libFuzzer says.
 - **The same undo**: two editors get the same commands, one with the module and one without. Text, cursors, `can_undo`
   and every step of undo are equal.
 - **Small limits**: the same sessions with room for almost nothing, that reserves when it is asked to.

@@ -1,0 +1,183 @@
+// What accepting a proposal leaves of what another person wrote while the list was open. The random
+// sessions of it are in `steps.c`.
+#include "together/steps.h"
+
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "test.h"
+#include "together/desk.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+// When the other person writes, while there are proposals.
+#define BEFORE_THE_ANSWER 1U
+#define BEFORE_TYPING 2U
+#define BEFORE_ACCEPTING 4U
+#define AT_ANY_MOMENT 7U
+
+typedef struct beside {
+    const char *text; // `|` is the cursor.
+    const char *typed;
+    const char *written; // By the other person.
+    const char *expected;
+    uint32_t moments;
+    int32_t skipped; // From the cursor of then to where the other person writes.
+    uint32_t deleted;
+    uint32_t flags;
+} beside;
+
+static void beside_other(const steps *self, const beside *row) {
+    TEST_CHECK(desk_gets(&self->other, &self->mine));
+    blk_selection now = {.anchor = 0};
+    TEST_CHECK(blk_editor_selections(self->mine.editor, &now, 1) == 1);
+    const uint64_t start = (uint64_t)((int64_t)now.cursor + row->skipped);
+    steps_other(self, start, start + row->deleted, row->written);
+}
+
+// Whether the list was still there to accept its proposal. With `is_full` there is no room for one
+// more place.
+static bool beside_run(const beside *row, uint32_t moment, bool is_full) {
+    static char text[64];
+    const size_t at = strcspn(row->text, "|");
+    TEST_CHECK(strlen(row->text) < sizeof(text));
+    memcpy(text, row->text, at);
+    memcpy(&text[at], &row->text[at + 1U], strlen(row->text) - at);
+    steps self;
+    steps_open(&self, text);
+    const blk_selection cursor = {.anchor = at, .cursor = at};
+    TEST_CHECK(blk_editor_select(self.mine.editor, &cursor, 1, NULL) == BLK_OK);
+    blk_anchor place = {.index = 0};
+    while (is_full && blk_anchor_add(self.mine.document, 0, 0, &place) == BLK_OK) {
+    }
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    if (moment == BEFORE_THE_ANSWER) beside_other(&self, row);
+    const bool is_call = row->typed[0] == '(';
+    const blk_piece insert = {
+        .text = (const uint8_t *)(is_call ? "f(o)" : "foo"), .text_bytes = is_call ? 4 : 3};
+    const blk_proposal one = {.label = insert, .insert = insert, .id = 1};
+    TEST_CHECK(steps_answer(&self, &one, 1) == BLK_OK);
+    if (moment == BEFORE_TYPING) beside_other(&self, row);
+    desk_types(&self.mine, row->typed);
+    blk_completion_follow(self.completion);
+    if (moment == BEFORE_ACCEPTING) beside_other(&self, row);
+    const blk_completion_accept accept = {.size = sizeof(accept), .flags = row->flags};
+    const blk_result done = blk_completion_accept_one(self.completion, &accept, NULL);
+    TEST_CHECK(done == BLK_OK || done == BLK_INVALID);
+    desk_text_is(&self.mine, row->expected);
+    steps_close(&self);
+    return done == BLK_OK;
+}
+
+// What another person writes or deletes at the cursor while there are proposals is still so after
+// one of them is accepted (#767).
+static void test_accepting_beside_others(void) {
+    static const beside rows[] = {
+        // Without anybody else, what the editor closed goes out, and the word too if it says so.
+        {"x f| y", "o", "", "x foo y", AT_ANY_MOMENT, 0, 0, 0},
+        {"x f|", "(", "", "x f(o)", AT_ANY_MOMENT, 0, 0, 0},
+        {"x f| y", "(", "", "x f(o) y", AT_ANY_MOMENT, 0, 0, 0},
+        {"x f|ar y", "", "", "x foo y", AT_ANY_MOMENT, 0, 0, BLK_ACCEPT_OTHER_MODE},
+        {"x f|ar y", "o", "", "x foo y", AT_ANY_MOMENT, 0, 0, BLK_ACCEPT_OTHER_MODE},
+        {"x | y", "", "other text ", "x fooother text  y", AT_ANY_MOMENT, 0, 0, 0},
+        {"x f| y", "", " zz", "x foo zz y", AT_ANY_MOMENT, 0, 0, 0},
+        {"x f| y", "o", " zz", "x foo zz y", AT_ANY_MOMENT, 0, 0, 0},
+        {"|", "", "int a;\n", "fooint a;\n", AT_ANY_MOMENT, 0, 0, 0},
+        {"x f|", "", "zz", "x foozz", AT_ANY_MOMENT, 0, 0, 0},
+        {"x f|", "o", "zz", "x foozz", AT_ANY_MOMENT, 0, 0, BLK_ACCEPT_OTHER_MODE},
+        // The word, if the other person changed it, and not if it was after it.
+        {"x f|ar y", "", "zz", "x foozzar y", AT_ANY_MOMENT, 0, 0, BLK_ACCEPT_OTHER_MODE},
+        {"x f|ar y", "", "zz", "x fooazzr y", AT_ANY_MOMENT, 1, 0, BLK_ACCEPT_OTHER_MODE},
+        {"x f|ar y", "", "", "x foo y", AT_ANY_MOMENT, 0, 2, BLK_ACCEPT_OTHER_MODE},
+        {"x f|ar y", "", "ar", "x fooar y", AT_ANY_MOMENT, 0, 2, BLK_ACCEPT_OTHER_MODE},
+        {"x f|ar y", "", "zz", "x foozz", AT_ANY_MOMENT, 2, 2, BLK_ACCEPT_OTHER_MODE},
+        // An end of a pair that the other person writes is not the one that the editor wrote.
+        {"x f| y", "", ")", "x foo) y", AT_ANY_MOMENT, 0, 0, 0},
+        {"x f|", "", "}\n", "x foo}\n", AT_ANY_MOMENT, 0, 0, 0},
+        {"x f|", "(", ")", "x f(o))", BEFORE_TYPING, 0, 0, 0},
+        {"x f|", "(", "zz", "x f(o)zz)", BEFORE_ACCEPTING, 0, 0, 0},
+        {"x f|", "(", ")", "x f(o)))", BEFORE_ACCEPTING, 0, 0, 0},
+        {"x f|", "(", " ", "x f(o) )", BEFORE_ACCEPTING, 0, 0, 0},
+        {"x f|", "(", ")", "x f(o))", BEFORE_ACCEPTING, 1, 0, 0},
+    };
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        for (uint32_t moment = 1; moment < AT_ANY_MOMENT; moment *= 2U) {
+            if ((rows[row].moments & moment) == 0) continue;
+            TEST_CHECK(beside_run(&rows[row], moment, false));
+        }
+    }
+}
+
+// What another person changes before the word, with the next letter of this one and no call in
+// between: the ranges of the proposals are of other letters, and the list closes.
+static void test_another_one_moves_the_word(void) {
+    static const struct {
+        beside row;
+        bool is_open;
+    } rows[] = {
+        {{"ab cd f|", "o", "", "b cd fo", BEFORE_TYPING, -7, 1, 0}, false},
+        {{"ab cd f|", "o", "zz ", "zz ab cd fo", BEFORE_TYPING, -7, 0, 0}, false},
+        {{"ab .f|", "o", " ", "ab . fo", BEFORE_TYPING, -1, 0, 0}, false},
+        {{"ab cd f|", "o", "\n", "ab\ncd fo", BEFORE_TYPING, -5, 1, 0}, false},
+        {{"a\nb f|", "o", "", "ab fo", BEFORE_TYPING, -4, 1, 0}, false},
+        {{"ab cd f|", "o", "z", "zb cd foo", BEFORE_TYPING, -7, 1, 0}, true},
+        {{"a\nb f|", "o", "zz", "zza\nb foo", BEFORE_TYPING, -5, 0, 0}, true},
+    };
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        TEST_CHECK(beside_run(&rows[row].row, BEFORE_TYPING, false) == rows[row].is_open);
+    }
+}
+
+// What another person wrote before the proposals were asked goes out with the word, as any other
+// text, also when they are asked again by the one that was accepted.
+static void test_others_wrote_before_asking(void) {
+    const blk_piece text = {.text = (const uint8_t *)"foo", .text_bytes = 3};
+    const blk_proposal foo = {.label = text, .insert = text, .id = 1};
+    steps self;
+    steps_open(&self, "x f");
+    const blk_selection cursor = {.anchor = 3, .cursor = 3};
+    TEST_CHECK(blk_editor_select(self.mine.editor, &cursor, 1, NULL) == BLK_OK);
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    steps_other(&self, 3, 3, "zz");
+    TEST_CHECK(steps_answer(&self, &foo, 1) == BLK_OK);
+    blk_completion_accept accept = {.size = sizeof(accept), .flags = BLK_ACCEPT_ASKS};
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+    desk_text_is(&self.mine, "x foozz");
+    TEST_CHECK(steps_answer(&self, &foo, 1) == BLK_OK);
+    accept.flags = BLK_ACCEPT_OTHER_MODE;
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+    desk_text_is(&self.mine, "x foo");
+    steps_close(&self);
+}
+
+// Without room to know where the cursor was, the list closes when somebody else writes.
+static void test_accepting_beside_others_without_places(void) {
+    static const beside alone[] = {
+        {"x f|", "(", "", "x f(o)", AT_ANY_MOMENT, 0, 0, 0},
+        {"x f|ar y", "", "", "x foo y", AT_ANY_MOMENT, 0, 0, BLK_ACCEPT_OTHER_MODE},
+    };
+    static const beside both[] = {
+        {"x | y", "", "zz ", "x zz  y", BEFORE_ACCEPTING, 0, 0, 0},
+        {"x f|", "", "zz", "x fzz", BEFORE_ACCEPTING, 0, 0, 0},
+        {"x f|ar y", "", "zz", "x fzzar y", BEFORE_ACCEPTING, 0, 0, BLK_ACCEPT_OTHER_MODE},
+    };
+    for (uint32_t row = 0; row < sizeof(alone) / sizeof(alone[0]); row += 1) {
+        TEST_CHECK(beside_run(&alone[row], BEFORE_ACCEPTING, true));
+    }
+    for (uint32_t row = 0; row < sizeof(both) / sizeof(both[0]); row += 1) {
+        TEST_CHECK(!beside_run(&both[row], BEFORE_ACCEPTING, true));
+    }
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(test_accepting_beside_others),
+        TEST_CASE(test_another_one_moves_the_word),
+        TEST_CASE(test_others_wrote_before_asking),
+        TEST_CASE(test_accepting_beside_others_without_places),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

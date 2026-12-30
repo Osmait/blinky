@@ -18,6 +18,7 @@
 #include "features/completion_typed.h"
 #include "rules/names.h"
 #include "text/anchors.h"
+#include "text/change.h"
 #include "text/edit.h"
 
 #include <stdbool.h>
@@ -134,13 +135,27 @@ typedef struct bk_completion_letter {
     uint64_t sources;
 } bk_completion_letter;
 
-/// `LineSuffix`: what there was after the cursor when the proposals were asked.
+/// `LineSuffix`: what there was after the cursor when the proposals were asked. What this person
+/// types since then is between both anchors, with the ends of the pairs that the editor closed.
 typedef struct bk_completion_suffix {
-    bk_anchor anchor;
+    bk_anchor asked; // Where the cursor was.
+    bk_anchor after; // Where that text starts. What another person writes there is after it.
     bk_line line;
+    // How many units of what comes after are as they were: up to the first change of another
+    // person.
+    uint32_t units_kept;
     bool is_on;
-    bool has_anchor; // Else it was the end of the line.
+    bool is_end;         // It was the end of the line, and it is the one of now.
+    bool has_anchors;    // Not if there was no room for them.
+    bool has_others;     // Another person changed something between both.
+    bool may_have_moved; // They changed something before that, and nobody has looked at it yet.
 } bk_completion_suffix;
+
+/// Where both anchors are, for they do not come back with a text that undo takes out.
+typedef struct bk_completion_suffix_place {
+    bk_byte asked;
+    bk_byte after;
+} bk_completion_suffix_place;
 
 /// The other edits of the last one that was accepted, which may come later.
 typedef struct bk_completion_late {
@@ -164,7 +179,7 @@ typedef struct bk_completion_others {
     // What there was after the cursor then: an anchor inside of a text that goes and comes back is
     // at one end of it.
     bk_completion_suffix suffix;
-    bk_byte suffix_place;
+    bk_completion_suffix_place suffix_place;
     bool is_on;
     bool is_other_mode;
 } bk_completion_others;
@@ -304,6 +319,18 @@ void bk_completion_start(bk_completion *self);
 
 /// In the middle of accepting: only where the cursors are now.
 void bk_completion_follow(bk_completion *self);
+
+/// Both are zero without anchors.
+bk_completion_suffix_place bk_completion_suffix_at(const bk_completion *self);
+/// Puts the anchors again in the places where they were. The ones of before were taken away.
+void bk_completion_suffix_put(bk_completion *self, bk_completion_suffix_place place);
+/// Before each change of the document.
+void bk_completion_suffix_leave(bk_completion *self, const bk_change *change);
+/// How many units after the cursor go out, if the range of a proposal ends `units` after where it
+/// was asked. Nothing that another person wrote there since then.
+int64_t bk_completion_suffix_units(const bk_completion *self, int64_t units);
+/// Takes the anchors away.
+void bk_completion_suffix_end(bk_completion *self);
 
 /// The last letter of a text that has some.
 uint32_t bk_completion_last_letter(bk_name text);

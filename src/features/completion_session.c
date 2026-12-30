@@ -3,6 +3,7 @@
 #include "base/assert.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "base/utf8.h"
@@ -26,6 +27,7 @@
 #include "rules/pattern_set.h"
 #include "text/anchors.h"
 #include "text/blocks.h"
+#include "text/change.h"
 #include "text/document.h"
 #include "text/positions.h"
 #include "text/reader.h"
@@ -35,6 +37,7 @@
 #include <stdint.h>
 
 #define SESSION_ALL UINT64_MAX
+#define SUFFIX_ALL UINT32_MAX
 #define SESSION_CHOICES (1ULL << BK_COMPLETION_SOURCE_CHOICES)
 
 bk_completion_settings bk_completion_settings_usual(void) {
@@ -117,27 +120,124 @@ static bool session_has_letters(const bk_completion_place *place) {
 
 // What there is after the cursor -----------------------------------------------------------------
 
-static void session_suffix_end(bk_completion *self) {
+void bk_completion_suffix_end(bk_completion *self) {
     BK_ASSERT(self->editor != NULL);
-    BK_ASSERT(self->suffix.is_on || !self->suffix.has_anchor);
-    if (self->suffix.has_anchor) bk_anchor_remove(self->editor->document, self->suffix.anchor);
+    BK_ASSERT(self->suffix.is_on || !self->suffix.has_anchors);
+    if (self->suffix.has_anchors) {
+        bk_anchor_remove(self->editor->document, self->suffix.after);
+        bk_anchor_remove(self->editor->document, self->suffix.asked);
+    }
     self->suffix = (bk_completion_suffix){.is_on = false};
 }
 
-static void session_suffix_start(bk_completion *self, const bk_completion_place *place) {
+bk_completion_suffix_place bk_completion_suffix_at(const bk_completion *self) {
+    const bk_document *document = self->editor->document;
+    BK_ASSERT(self->suffix.is_on || !self->suffix.has_anchors);
+    if (!self->suffix.has_anchors) return (bk_completion_suffix_place){.asked = {0}};
+    const bk_completion_suffix_place place = {
+        .asked = bk_anchor_place(document, self->suffix.asked),
+        .after = bk_anchor_place(document, self->suffix.after)};
+    BK_ASSERT(place.asked.at <= place.after.at);
+    return place;
+}
+
+void bk_completion_suffix_put(bk_completion *self, bk_completion_suffix_place place) {
     bk_document *document = self->editor->document;
-    BK_ASSERT(place->column <= place->line_units);
-    session_suffix_end(self);
-    self->suffix = (bk_completion_suffix){.is_on = true, .line = place->line};
-    if (place->column == place->line_units) return;
+    bk_completion_suffix *suffix = &self->suffix;
+    BK_ASSERT(suffix->is_on);
+    BK_ASSERT(place.asked.at <= place.after.at);
+    suffix->has_anchors = false;
+    if (bk_anchor_add(document, place.asked.at, BK_SIDE_BEFORE, &suffix->asked) != BK_OK) return;
+    suffix->has_anchors = bk_anchor_add_apart(document, place.after.at, BK_SIDE_AFTER,
+                              BK_SIDE_BEFORE, &suffix->after) == BK_OK;
+    if (!suffix->has_anchors) bk_anchor_remove(document, suffix->asked);
+}
+
+void bk_completion_suffix_leave(bk_completion *self, const bk_change *change) {
+    const bk_document *document = self->editor->document;
+    bk_completion_suffix *suffix = &self->suffix;
+    BK_ASSERT(suffix->is_on || !suffix->has_anchors);
+    if (!suffix->is_on || !document->authorship.is_of_others) return;
+    if (!suffix->has_anchors) {
+        suffix->may_have_moved = true;
+        return;
+    }
     const bk_reader reader = bk_document_reader(document);
+    const bk_completion_suffix_place place = bk_completion_suffix_at(self);
+    const uint32_t start = change->start.of[BK_SUM_BYTES];
+    const uint32_t end = change->end_old.of[BK_SUM_BYTES];
+    BK_ASSERT(start <= end);
+    if (start >= place.after.at) {
+        const uint32_t units = change->start.of[BK_SUM_UNITS] -
+                               bk_reader_place(&reader, place.after).of[BK_SUM_UNITS];
+        if (units < suffix->units_kept) suffix->units_kept = units;
+        return;
+    }
+    if (start >= place.asked.at || end > place.asked.at) suffix->has_others = true;
+    if (start < place.asked.at) suffix->may_have_moved = true;
+}
+
+// Whether another person moved the place where the proposals were asked. Their ranges are of the
+// line as it was, so they are of no use then.
+static bool session_has_moved(bk_completion *self) {
+    const bk_reader reader = bk_document_reader(self->editor->document);
+    BK_ASSERT(self->has_context);
+    if (!self->suffix.may_have_moved) return false;
+    if (!self->suffix.has_anchors) return true; // Nobody knows where it is.
+    self->suffix.may_have_moved = false;
+    const bk_spot spot = bk_spot_at(&reader, bk_completion_suffix_at(self).asked.at);
+    BK_ASSERT(self->suffix.is_on);
+    return spot.line.at != self->context.line.at ||
+           bk_spot_in_units(&reader, spot).column != self->context.column;
+}
+
+int64_t bk_completion_suffix_units(const bk_completion *self, int64_t units) {
+    const bk_completion_suffix *suffix = &self->suffix;
+    const bk_reader reader = bk_document_reader(self->editor->document);
+    const bk_spot spot = self->editor->cursors.cursors[0].place;
+    if (!suffix->is_on || suffix->line.at != spot.line.at) return units;
+    const bool is_kept = !suffix->has_others && units <= (int64_t)suffix->units_kept;
+    if (!is_kept) BK_SEEN(ACCEPT_WITH_OTHERS);
+    // Where another person wrote among the letters of this one, all of them stay.
+    if (suffix->has_others) return 0;
+    const bk_byte now = {(uint32_t)bk_spot_byte(&reader, spot)};
+    bk_byte end = suffix->has_anchors ? bk_completion_suffix_at(self).after : now;
+    if (suffix->is_end && suffix->units_kept > 0) end.at = bk_reader_line(&reader, spot.line).end;
+    BK_ASSERT(end.at <= bk_reader_end(&reader).of[BK_SUM_BYTES]);
+    BK_ASSERT(now.at <= bk_reader_end(&reader).of[BK_SUM_BYTES]);
+    return (is_kept ? units : 0) + (int64_t)bk_reader_place(&reader, end).of[BK_SUM_UNITS] -
+           (int64_t)bk_reader_place(&reader, now).of[BK_SUM_UNITS];
+}
+
+// How much is still as it was after the cursor, for the proposals of before.
+static uint32_t session_suffix_kept(const bk_completion *self, bk_byte now) {
+    const bk_completion_suffix *suffix = &self->suffix;
+    const bk_reader reader = bk_document_reader(self->editor->document);
+    BK_ASSERT(now.at <= bk_reader_end(&reader).of[BK_SUM_BYTES]);
+    BK_ASSERT(suffix->is_on || !suffix->has_anchors);
+    if (!suffix->is_on || (!suffix->has_others && suffix->units_kept == SUFFIX_ALL)) {
+        return SUFFIX_ALL;
+    }
+    const bk_byte after = bk_completion_suffix_at(self).after;
+    if (suffix->has_others || after.at < now.at) return 0;
+    return suffix->units_kept + bk_reader_place(&reader, after).of[BK_SUM_UNITS] -
+           bk_reader_place(&reader, now).of[BK_SUM_UNITS];
+}
+
+static void session_suffix_start(
+    bk_completion *self, const bk_completion_place *place, bool has_older) {
+    BK_ASSERT(place->column <= place->line_units);
+    const bk_reader reader = bk_document_reader(self->editor->document);
     const bk_line_bytes line = bk_reader_line(&reader, place->line);
-    const uint64_t at = line.start + self->editor->cursors.cursors[0].place.column;
-    BK_ASSERT(at < line.end);
-    // Without a place for it, it is as if there was nothing after the cursor.
-    self->suffix.has_anchor = bk_anchor_add(document, at, BK_SIDE_AFTER, &self->suffix.anchor) ==
-                              BK_OK;
-    self->suffix.is_on = self->suffix.has_anchor;
+    const bk_byte at = {(uint32_t)(line.start + self->editor->cursors.cursors[0].place.column)};
+    BK_ASSERT(at.at <= line.end);
+    const uint32_t kept = has_older ? session_suffix_kept(self, at) : SUFFIX_ALL;
+    bk_completion_suffix_end(self);
+    self->suffix = (bk_completion_suffix){.is_on = true,
+        .is_end = place->column == place->line_units,
+        .line = place->line,
+        .units_kept = kept};
+    bk_completion_suffix_put(self, (bk_completion_suffix_place){.asked = at, .after = at});
 }
 
 // Opening and closing ----------------------------------------------------------------------------
@@ -185,6 +285,8 @@ static void session_ask_for(bk_completion *self, const session_ask *ask) {
     BK_ASSERT(ask->is_again || ask->kept == 0);
     bk_completion_place place = session_cursor_place(self);
     bk_completion_place_blanks(self->editor, &place);
+    // The ones of before are seen until the next ones come, and some stay with them.
+    const bool has_older = ask->is_again && self->mode != BK_COMPLETION_IDLE;
     bk_completion_end(self, ask->is_again);
     if (!ask->is_again) {
         self->requested = ask->sources;
@@ -192,7 +294,7 @@ static void session_ask_for(bk_completion *self, const session_ask *ask) {
     }
     self->mode = ask->is_auto ? BK_COMPLETION_AUTO : BK_COMPLETION_MANUAL;
     self->typed.is_locked = true;
-    session_suffix_start(self, &place);
+    session_suffix_start(self, &place, has_older);
     self->context = place;
     // Its texts are of the room, which changes.
     self->context.text = (bk_name){.text = NULL};
@@ -464,6 +566,12 @@ static void session_look(bk_completion *self, bool is_filter, bool has_changed) 
     const bool has_letters = session_has_letters(&place);
     BK_ASSERT(self->mode != BK_COMPLETION_IDLE);
     BK_ASSERT(has_changed || !is_filter || self->has_context);
+    if (session_has_moved(self)) {
+        // Alone, that change closes them too. Here a letter of this person may have come after it.
+        BK_SEEN(PROPOSALS_MOVED);
+        bk_completion_end(self, false);
+        return;
+    }
     if (place.line.at != context->line.at || place.blanks_bytes != context->blanks_bytes ||
         place.blanks_hash != context->blanks_hash) {
         bk_completion_end(self, false);

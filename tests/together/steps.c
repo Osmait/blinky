@@ -2,6 +2,7 @@
 
 #define BLK_UNSTABLE
 #include "blinky.h"
+#include "blinky_grammars.h"
 
 #include "test.h"
 #include "text/app.h"
@@ -13,6 +14,7 @@
 #include <string.h>
 
 #define PROPOSALS_MAX 26U
+#define WRITTEN_MAX 4U // By the other person, while some proposals are open.
 
 static blk_piece piece(const char *text) {
     return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
@@ -22,13 +24,16 @@ void steps_open(steps *self, const char *text) {
     desk_open(&self->mine, text, 5);
     desk_open(&self->other, "", 9);
     TEST_CHECK(desk_gets(&self->other, &self->mine));
-    const blk_picks_options picks = {.size = sizeof(picks),
-        .selection = BLK_PICKS_RECENT,
-        .allocator = app_allocator(&self->mine.memory)};
+    const blk_allocator allocator = app_allocator(&self->mine.memory);
+    const blk_grammar *grammar = blk_grammar_c();
+    TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &self->languages) == BLK_OK);
+    TEST_CHECK(blk_editor_language_set(self->mine.editor, self->languages, 0) == BLK_OK);
+    const blk_picks_options picks = {
+        .size = sizeof(picks), .selection = BLK_PICKS_RECENT, .allocator = allocator};
     TEST_CHECK(blk_picks_create(&picks, &self->picks) == BLK_OK);
     const blk_completion_options options = {.size = sizeof(options),
         .items_max = 4,
-        .allocator = app_allocator(&self->mine.memory),
+        .allocator = allocator,
         .editor = self->mine.editor,
         .picks = self->picks};
     TEST_CHECK(blk_completion_create(&options, &self->completion) == BLK_OK);
@@ -39,19 +44,33 @@ void steps_open(steps *self, const char *text) {
 void steps_close(steps *self) {
     blk_completion_destroy(self->completion);
     blk_picks_destroy(self->picks);
+    TEST_CHECK(blk_editor_language_set(self->mine.editor, NULL, 0) == BLK_OK);
+    blk_languages_destroy(self->languages);
     desk_close(&self->mine);
     desk_close(&self->other);
+}
+
+// Of the text of now: without a call after another person wrote, it says that nothing is seen.
+static blk_completion_state proposals_state(const steps *self) {
+    blk_completion_state state = {.size = sizeof(state)};
+    blk_completion_follow(self->completion);
+    TEST_CHECK(blk_completion_state_get(self->completion, &state) == BLK_OK);
+    return state;
+}
+
+blk_result steps_answer(const steps *self, const blk_proposal *proposals, uint32_t count) {
+    const blk_completion_list list = {.proposals = proposals, .count = count};
+    const blk_completion_answer all = {.size = sizeof(all),
+        .request = proposals_state(self).request,
+        .lists = &list,
+        .lists_count = 1};
+    return blk_completion_answer_give(self->completion, &all);
 }
 
 blk_result steps_accept(
     const steps *self, const blk_proposal *proposals, uint32_t count, uint32_t flags) {
     TEST_CHECK(blk_completion_ask(self->completion, 0) == BLK_OK);
-    blk_completion_state state = {.size = sizeof(state)};
-    TEST_CHECK(blk_completion_state_get(self->completion, &state) == BLK_OK);
-    const blk_completion_list list = {.proposals = proposals, .count = count};
-    const blk_completion_answer all = {
-        .size = sizeof(all), .request = state.request, .lists = &list, .lists_count = 1};
-    TEST_CHECK(blk_completion_answer_give(self->completion, &all) == BLK_OK);
+    TEST_CHECK(steps_answer(self, proposals, count) == BLK_OK);
     const blk_completion_accept accept = {.size = sizeof(accept), .flags = flags};
     return blk_completion_accept_one(self->completion, &accept, NULL);
 }
@@ -102,6 +121,9 @@ typedef struct session {
     uint32_t at;
     uint32_t proposals;
     char late; // The proposal whose other edits did not come yet, or zero.
+    // What the other person wrote while the last ones are open: both ends, in their own document.
+    blk_anchor written[WRITTEN_MAX][2];
+    uint32_t written_count;
 } session;
 
 static uint32_t next(session *self) {
@@ -136,11 +158,25 @@ static uint64_t some_place(session *self, const desk *of) {
     return next(self) % (blk_text_end(blk_document_text(of->document)).byte + 1U);
 }
 
+// Typing over a place of a snippet, or another snippet there, may take out the proposal that is in
+// it. That is not undo, so its other edits still go in.
+static void writes_over(session *self, bool is_snippet) {
+    const bool was_there = self->late != 0 && text_has(self, self->late);
+    if (is_snippet) {
+        (void)steps_snippet(&self->steps);
+    } else {
+        desk_types(&self->steps.mine, "a");
+    }
+    if (!was_there || text_has(self, self->late)) return;
+    TEST_CHECK(steps_edits_come(&self->steps) == BLK_OK);
+    self->late = 0;
+}
+
 static void mine_does(session *self) {
     const desk *mine = &self->steps.mine;
     const uint32_t what = next(self) % 12U;
     if (what == 0) {
-        (void)steps_snippet(&self->steps);
+        writes_over(self, true);
     } else if (what == 1) {
         accepts_proposal(self);
     } else if (what == 2) {
@@ -159,14 +195,123 @@ static void mine_does(session *self) {
     } else if (what == 9) {
         (void)desk_does(mine, BLK_DO_REDO);
     } else {
-        desk_types(mine, "a");
+        writes_over(self, false);
     }
     if (next(self) % 2U == 0) blk_completion_follow(self->steps.completion);
+}
+
+// How much there is of all that the other person wrote while these proposals are open.
+static uint64_t written_bytes(const session *self) {
+    const blk_document *document = self->steps.other.document;
+    TEST_CHECK(desk_gets(&self->steps.other, &self->steps.mine));
+    uint64_t bytes = 0;
+    for (uint32_t at = 0; at < self->written_count; at += 1) {
+        uint64_t start = 0;
+        uint64_t end = 0;
+        TEST_CHECK(blk_anchor_place(document, self->written[at][0], &start) == BLK_OK);
+        TEST_CHECK(blk_anchor_place(document, self->written[at][1], &end) == BLK_OK);
+        TEST_CHECK(start <= end);
+        bytes += end - start;
+    }
+    return bytes;
+}
+
+static void written_forget(session *self) {
+    for (uint32_t at = 0; at < self->written_count; at += 1) {
+        for (uint32_t end = 0; end < 2; end += 1) {
+            TEST_CHECK(
+                blk_anchor_remove(self->steps.other.document, self->written[at][end]) == BLK_OK);
+        }
+    }
+    self->written_count = 0;
+}
+
+// The other person writes where the first one has the cursor, or one letter after it, or anywhere.
+// Also the ends of pairs, which are not the ones that the editor of the first one wrote.
+static void other_writes_there(session *self) {
+    static const char *const texts[] = {"z", "z z", "z\n", "\nz", ")", " ", "foo", "}\n"};
+    const desk *mine = &self->steps.mine;
+    blk_document *others = self->steps.other.document;
+    if (next(self) % 2U == 0 || self->written_count == WRITTEN_MAX) return;
+    TEST_CHECK(desk_gets(mine, &self->steps.other));
+    TEST_CHECK(desk_gets(&self->steps.other, mine));
+    blk_selection now = {.anchor = 0};
+    TEST_CHECK(blk_editor_selections(mine->editor, &now, 1) >= 1);
+    const uint64_t size = blk_text_end(blk_document_text(others)).byte;
+    const uint32_t where = next(self) % 8U;
+    uint64_t place = now.cursor + (where == 6U ? 1U : 0U);
+    if (where == 7U) place = some_place(self, &self->steps.other);
+    if (place > size) place = size;
+    const char *text = texts[next(self) % 8U];
+    steps_other(&self->steps, place, place, text);
+    blk_anchor *ends = self->written[self->written_count];
+    self->written_count += 1;
+    TEST_CHECK(blk_anchor_add(others, place, BLK_SIDE_AFTER, &ends[0]) == BLK_OK);
+    TEST_CHECK(blk_anchor_add(others, place + strlen(text), BLK_SIDE_BEFORE, &ends[1]) == BLK_OK);
+}
+
+// Accepting deletes what this person typed, and what was after it, and nothing of the other one
+// (#767).
+static void accepts_with_company(session *self) {
+    static const char *const typed[] = {".", ".f", "(", "f", ".fo", " "};
+    static const char *const after[] = {"", "f", "o", "("};
+    const steps *all = &self->steps;
+    const blk_proposal words[] = {{.label = piece("foo"), .insert = piece("foo"), .id = 1},
+        {.label = piece("f(o)"), .insert = piece("f(o)"), .id = 2}};
+    written_forget(self);
+    desk_types(&all->mine, typed[next(self) % 6U]);
+    TEST_CHECK(blk_completion_ask(all->completion, 0) == BLK_OK);
+    other_writes_there(self);
+    if (steps_answer(all, words, 2) != BLK_OK) return;
+    other_writes_there(self);
+    const char *more = after[next(self) % 4U];
+    if (more[0] != 0) desk_types(&all->mine, more);
+    if (more[0] != 0) blk_completion_follow(all->completion);
+    other_writes_there(self);
+    const uint32_t flags = next(self) % 4U; // Of BLK_ACCEPT_OTHER_MODE and BLK_ACCEPT_WITH_OTHERS.
+    if (proposals_state(all).seen != BLK_COMPLETION_OPEN) return;
+    blk_completion_accept accept = {.size = sizeof(accept), .flags = flags};
+    uint64_t written = written_bytes(self);
+    TEST_CHECK(blk_completion_accept_one(all->completion, &accept, NULL) == BLK_OK);
+    TEST_CHECK(written_bytes(self) == written);
+    other_writes_there(self);
+    if (blk_completion_other(all->completion, 1, &accept.at) != BLK_OK) return;
+    accept.flags = BLK_ACCEPT_INSTEAD;
+    written = written_bytes(self);
+    const blk_result done = blk_completion_accept_one(all->completion, &accept, NULL);
+    TEST_CHECK(done == BLK_OK || done == BLK_NOTHING_TO_DO);
+    TEST_CHECK(written_bytes(self) == written);
+}
+
+static void company_run(session *self) {
+    const desk *mine = &self->steps.mine;
+    steps_open(&self->steps, "one two\n\nend");
+    while (self->at < self->size) {
+        const uint32_t what = next(self) % 8U;
+        if (what == 0) {
+            (void)desk_does(mine, BLK_DO_UNDO);
+        } else if (what == 1) {
+            (void)desk_does(mine, BLK_DO_REDO);
+        } else if (what == 2) {
+            const uint64_t place = some_place(self, mine);
+            const blk_selection there = {.anchor = place, .cursor = place};
+            TEST_CHECK(blk_editor_select(mine->editor, &there, 1, NULL) == BLK_OK);
+        } else {
+            accepts_with_company(self);
+        }
+        if (next(self) % 2U == 0) blk_completion_follow(self->steps.completion);
+    }
+    written_forget(self);
+    steps_close(&self->steps);
 }
 
 void steps_run(const uint8_t *data, uint32_t size) {
     static session self;
     self = (session){.data = data, .size = size};
+    if (next(&self) % 3U == 0) {
+        company_run(&self);
+        return;
+    }
     const desk *mine = &self.steps.mine;
     const desk *other = &self.steps.other;
     steps_open(&self.steps, "one two\n\nend");

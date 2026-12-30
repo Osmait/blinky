@@ -70,6 +70,19 @@ checks it.
 | A text to insert that is longer than `insert_bytes_max`, or more than `edits_max` other edits | `BK_LIMIT_REACHED` when it is accepted, and nothing changes: neither the text, nor the other edits |
 | A pick (`count_max` and `texts_max` of `bk_completion_picks_create`) | The oldest ones go. One that is larger than everything is not remembered |
 | A range that starts more than 4 KiB before the cursor | That proposal does not match |
+| The two anchors of a list, in a document that has no room for more (`anchors_max`) | What was typed since then only goes out up to the cursor, and the list closes when another person writes |
+
+## When other people write
+
+The ranges of the proposals are columns of the line as it was when they were asked. So a list keeps two anchors: where the
+cursor was then, and the end of what this person typed since, where the old text goes on. What somebody else writes there
+goes after the second one. Before each change of another person, the list is told where it is:
+
+| Where they write or delete | What accepting one does |
+| --- | --- |
+| Before the first anchor | If the anchor is at another column or line after it, the list closes, as it does in Monaco when something else moves the cursor |
+| Between both | Nothing after the cursor goes out, for nobody knows whose each letter is |
+| After the second one | What was typed goes out. A range that reaches the first letter that they changed ends at the anchor |
 
 ## Units of UTF-16 and bytes of UTF-8
 

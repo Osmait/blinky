@@ -14,7 +14,6 @@
 #include "features/completion_session.h"
 #include "features/completion_typed.h"
 #include "rules/grammar.h"
-#include "text/anchors.h"
 #include "text/change.h"
 #include "text/followers.h"
 #include "text/reader.h"
@@ -85,7 +84,6 @@ void bk_completion_close(bk_completion *self) {
     // still be the one of the text before the last change.
     self->best.is_on = false;
     bk_completion_cancel(self);
-    if (self->suffix.has_anchor) bk_anchor_remove(self->editor->document, self->suffix.anchor);
-    self->suffix = (bk_completion_suffix){.is_on = false};
+    bk_completion_suffix_end(self);
     bk_followers_remove(self->editor->document, self);
 }

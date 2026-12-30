@@ -69,5 +69,6 @@ uint32_t bk_completion_other(bk_completion *self, bool is_next);
 bk_done bk_completion_late_edits(
     bk_completion *self, const bk_completion_edit *edits, uint32_t edits_count);
 
-/// Before each change of the document, for the edits that come late.
+/// Before each change of the document, for the edits that come late and for what is after the
+/// cursor.
 void bk_completion_leave(void *context, const bk_reader *reader, const bk_change *change, bool all);

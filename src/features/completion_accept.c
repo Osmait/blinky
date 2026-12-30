@@ -46,28 +46,13 @@ static uint32_t accept_column(const bk_completion *self) {
     return bk_spot_in_units(&reader, self->editor->cursors.cursors[0].place).column;
 }
 
-// `delta` of `LineSuffix`: how far is what there was after the cursor.
-static int64_t accept_suffix(const bk_completion *self) {
-    const bk_completion_suffix *suffix = &self->suffix;
-    const bk_reader reader = bk_document_reader(self->editor->document);
-    const bk_spot spot = self->editor->cursors.cursors[0].place;
-    if (!suffix->is_on || suffix->line.at != spot.line.at) return 0;
-    const bk_byte now = {(uint32_t)bk_spot_byte(&reader, spot)};
-    bk_byte end = {bk_reader_line(&reader, spot.line).end};
-    if (suffix->has_anchor) end = bk_anchor_place(self->editor->document, suffix->anchor);
-    const int64_t units = bk_reader_place(&reader, end).of[BK_SUM_UNITS];
-    BK_ASSERT(end.at <= bk_reader_end(&reader).of[BK_SUM_BYTES]);
-    BK_ASSERT(now.at <= bk_reader_end(&reader).of[BK_SUM_BYTES]);
-    return units - (int64_t)bk_reader_place(&reader, now).of[BK_SUM_UNITS];
-}
-
 // `getOverwriteInfo`.
 static void accept_range(const bk_completion *self, const bk_completion_accept *accept,
     const bk_completion_item *item, bk_snippet_insert *insert) {
     const bool is_replacing = self->settings.is_replacing != accept->is_other_mode;
     const int64_t end = is_replacing ? item->replace_end : item->insert_end;
     const int64_t before = (int64_t)accept_column(self) - item->start;
-    const int64_t after = end - item->place + accept_suffix(self);
+    const int64_t after = bk_completion_suffix_units(self, end - item->place);
     BK_ASSERT(item->start <= item->replace_end);
     BK_ASSERT(insert->edits == NULL);
     insert->units_before = before > 0 ? accept_units((uint64_t)before) : 0;
@@ -160,6 +145,7 @@ void bk_completion_leave(
     BK_ASSERT(change->start.of[BK_SUM_BYTES] <= change->end_old.of[BK_SUM_BYTES]);
     BK_ASSERT(late->is_on || !late->has_typed);
     (void)all;
+    bk_completion_suffix_leave(self, change);
     if (!late->is_on) return;
     // The text before the first start is the one that there was, and its places are the same ones.
     const uint32_t line = change->start.of[BK_SUM_BREAKS];
@@ -329,16 +315,11 @@ static bk_done accept_run(bk_completion *self, const bk_completion_accept *accep
 
 // What there was after the cursor when the first one was accepted.
 static void accept_suffix_back(bk_completion *self) {
-    bk_document *document = self->editor->document;
     BK_ASSERT(self->others.is_on);
-    BK_ASSERT(self->suffix.is_on || !self->suffix.has_anchor);
-    if (self->suffix.has_anchor) bk_anchor_remove(document, self->suffix.anchor);
+    BK_ASSERT(self->suffix.is_on || !self->suffix.has_anchors);
+    bk_completion_suffix_end(self);
     self->suffix = self->others.suffix;
-    if (!self->suffix.has_anchor) return;
-    const bk_result added = bk_anchor_add(
-        document, self->others.suffix_place.at, BK_SIDE_AFTER, &self->suffix.anchor);
-    // Without a place for it, it is as if there was nothing after the cursor.
-    if (added != BK_OK) self->suffix = (bk_completion_suffix){.is_on = false};
+    if (self->suffix.has_anchors) bk_completion_suffix_put(self, self->others.suffix_place);
 }
 
 // Goes back to before the last one that was accepted. False if that is no longer possible.
@@ -403,10 +384,10 @@ bk_result bk_completion_preview(bk_completion *self, const bk_completion_accept 
     return bk_snippet_preview(self->editor, &insert, range, text, text_bytes_max, bytes);
 }
 
-// It was refused, and it is as if nobody had accepted it. `suffix` is where the anchor of the text
-// after the cursor was, if it had one.
-static void accept_refused(
-    bk_completion *self, const bk_completion *before, uint64_t content, bk_byte suffix) {
+// It was refused, and it is as if nobody had accepted it. `suffix` is where the anchors of the text
+// after the cursor were, if it had them.
+static void accept_refused(bk_completion *self, const bk_completion *before, uint64_t content,
+    bk_completion_suffix_place suffix) {
     bk_document *document = self->editor->document;
     BK_ASSERT(self->editor == before->editor);
     BK_ASSERT(self->mode == BK_COMPLETION_IDLE);
@@ -423,18 +404,17 @@ static void accept_refused(
     self->last_version = seen.last_version;
     // `accept_suffix_back` may have put another anchor in its place, also if the person had already
     // taken back the last one.
-    const bool is_same = now.has_anchor == before->suffix.has_anchor &&
-                         now.anchor.index == before->suffix.anchor.index &&
-                         now.anchor.age == before->suffix.anchor.age;
+    const bool is_same = now.has_anchors == before->suffix.has_anchors &&
+                         now.after.index == before->suffix.after.index &&
+                         now.after.age == before->suffix.after.age;
     if (!was_undone && is_same) return;
     // The anchor of the one that was there went away with it.
     BK_SEEN(ACCEPT_UNDONE);
     self->suffix = now;
-    if (!is_back || !before->suffix.has_anchor) return;
-    if (now.has_anchor) bk_anchor_remove(document, now.anchor);
+    if (!is_back || !before->suffix.has_anchors) return;
+    bk_completion_suffix_end(self);
     self->suffix = before->suffix;
-    const bk_result added = bk_anchor_add(document, suffix.at, BK_SIDE_AFTER, &self->suffix.anchor);
-    if (added != BK_OK) self->suffix = (bk_completion_suffix){.is_on = false};
+    bk_completion_suffix_put(self, suffix);
 }
 
 // Its late edits are of the text that it leaves now. If somebody undoes it, they are of nothing.
@@ -477,11 +457,8 @@ bk_completion_accepted bk_completion_accept_one(
         .is_other_mode = is_other_mode,
         .content = document->content,
         .suffix = self->suffix};
-    bk_byte suffix = {0};
-    if (self->suffix.has_anchor) {
-        suffix = bk_anchor_place(document, self->suffix.anchor);
-        others.suffix_place = suffix;
-    }
+    const bk_completion_suffix_place suffix = bk_completion_suffix_at(self);
+    others.suffix_place = suffix;
     if (accept->is_instead) {
         accepted.done.result = BK_NOTHING_TO_DO;
         if (!accept_undo(self)) return accepted;

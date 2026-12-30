@@ -17,7 +17,8 @@ typedef struct bk_document bk_document;
 
 typedef struct bk_follower {
     void *context; // It is also its name. Any of the others is NULL if there is nothing to do then.
-    /// Before each change, while the old text can be read. `moves_all`: BLK_EDIT_MOVES_ANCHORS.
+    /// Before each change, while the old text and the places of the anchors can be read.
+    /// `moves_all`: BLK_EDIT_MOVES_ANCHORS.
     void (*leave)(void *context, const bk_reader *reader, const bk_change *change, bool moves_all);
     /// After it, with the new text.
     void (*follow)(void *context, const bk_reader *reader, const bk_change *change);

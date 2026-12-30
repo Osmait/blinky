@@ -3,7 +3,7 @@
 function(blinky_seen)
   get_property(programs GLOBAL PROPERTY BLINKY_GENERATORS)
   list(APPEND programs simulator_test simulator_pairs vim_random_test every_command_test
-    api_any_command_test api_room_each_test together_any_message_test)
+    api_any_command_test api_room_each_test together_any_message_test together_editors_test)
   list(JOIN programs "|" pattern)
   set(folder "${PROJECT_BINARY_DIR}/seen")
   file(MAKE_DIRECTORY "${folder}")

@@ -399,8 +399,8 @@ static bk_change edit_apply(
         bk_tree_node_empty(&document->nodes, added);
     }
     const bool moves_all = (edit->flags & BLK_EDIT_MOVES_ANCHORS) != 0;
-    bk_anchors_leave(document, &change, moves_all);
     bk_followers_leave(document, &change, moves_all);
+    bk_anchors_leave(document, &change, moves_all);
     removed->tree = bk_tree_replace(&document->nodes, &document->root, &tree_change, &removed->run);
     bk_anchors_follow(document, &change);
     bk_followers_follow(document, &change);
@@ -963,8 +963,8 @@ static void record_swap(bk_document *document, uint32_t index, bool keeps, bk_tr
     BK_ASSERT(entering.of[BK_SUM_BYTES] == record->removed_bytes);
     change.end_new = bk_tree_sums_add(&change.start, &entering);
     edit_removed removed;
-    bk_anchors_leave(document, &change, false);
     bk_followers_leave(document, &change, false);
+    bk_anchors_leave(document, &change, false);
     removed.tree = bk_tree_replace(&document->nodes, &document->root, &tree_change, &removed.run);
     record->inserted_bytes = record->removed_bytes;
     if (keeps) {
