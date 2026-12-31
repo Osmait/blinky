@@ -181,7 +181,6 @@ bool web_widths_given(web_editor *self, blk_result result, uint32_t *turns) {
     if (result != BLK_NEEDS_WIDTHS || *turns == TURNS_MAX) return false;
     *turns += 1U;
     uint32_t count = blk_view_widths_missing(self->view, letters, LETTERS);
-    if (count == 0) blk_view_widths_clear(self->view); // There was no room for more.
     if (count > LETTERS) count = LETTERS;
     if (count > 0) web_measure(self, letters, count);
     return count == 0 || blk_view_widths_set(self->view, letters, count) == BLK_OK;

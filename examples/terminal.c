@@ -617,7 +617,6 @@ static void letters_put(bytes *to, const uint8_t *text, uint64_t text_bytes) {
 static void widths_give(app *self) {
     blk_letter_width letters[64];
     uint32_t count = blk_view_widths_missing(self->view, letters, 64);
-    if (count == 0) blk_view_widths_clear(self->view); // There was no room for more.
     if (count > 64) count = 64;
     for (uint32_t index = 0; index < count; index += 1) {
         blk_letter_width *letter = &letters[index];
@@ -2033,10 +2032,15 @@ static void draw(app *self) {
     screen_size(self);
     selections_read(self);
     blk_frame frame = {.size = sizeof(frame)};
-    blk_result result = blk_view_frame(self->view, &frame);
+    bool has_cleared = false;
+    blk_result result = BLK_NEEDS_WIDTHS;
     while (result == BLK_NEEDS_WIDTHS) {
-        widths_give(self);
         result = blk_view_frame(self->view, &frame);
+        if (result == BLK_NEEDS_WIDTHS) widths_give(self);
+        if (result != BLK_OK || frame.widths_left_out == 0 || has_cleared) continue;
+        blk_view_widths_clear(self->view); // There was no room for more.
+        has_cleared = true;
+        result = BLK_NEEDS_WIDTHS;
     }
     if (result != BLK_OK) return;
     self->is_late = frame.is_late != 0;

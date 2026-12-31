@@ -791,12 +791,10 @@ pub const Model = struct {
         const sticky = model.sticky orelse return null;
         if (c.blk_view_scroll_set(model.view, top, 0) != c.BLK_OK) return null;
         var made = sized(c.blk_frame);
+        var has_cleared = false;
         while (true) {
             const result = c.blk_sticky_frame(sticky, &made, null);
-            if (result == c.BLK_NEEDS_WIDTHS) {
-                model.give_widths();
-                continue;
-            }
+            if (model.needs_widths(result, &made, &has_cleared)) continue;
             // If the rows above were measured now, the next frame has them.
             if (result != c.BLK_OK or made.scroll_top != top) return null;
             model.sticky_count = made.rows_count;
@@ -807,12 +805,25 @@ pub const Model = struct {
     fn frame_at(model: *Model, top: u64) ?c.blk_frame {
         model.scroll_to(top);
         var made = sized(c.blk_frame);
+        var has_cleared = false;
         while (true) {
             const result = c.blk_view_frame(model.view, &made);
-            if (result == c.BLK_OK) return made;
-            if (result != c.BLK_NEEDS_WIDTHS) return null;
-            model.give_widths();
+            if (model.needs_widths(result, &made, &has_cleared)) continue;
+            return if (result == c.BLK_OK) made else null;
         }
+    }
+
+    /// Whether to ask for a frame again, with the widths that it lacked. If there was no room for
+    /// some, once, the letters that are not on the screen any more leave theirs.
+    fn needs_widths(model: *Model, result: c.blk_result, made: *const c.blk_frame, has_cleared: *bool) bool {
+        if (result == c.BLK_NEEDS_WIDTHS) {
+            model.give_widths();
+            return true;
+        }
+        if (result != c.BLK_OK or made.widths_left_out == 0 or has_cleared.*) return false;
+        c.blk_view_widths_clear(model.view);
+        has_cleared.* = true;
+        return true;
     }
 
     /// The lines that show how deep the text of a frame is, by row, until the next ones.
@@ -940,8 +951,6 @@ pub const Model = struct {
     pub fn give_widths(model: *Model) void {
         var letters: [64]c.blk_letter_width = undefined;
         const count = @min(c.blk_view_widths_missing(model.view, &letters, letters.len), letters.len);
-        // There was no room for more.
-        if (count == 0) c.blk_view_widths_clear(model.view);
         const narrow = model.view_settings().narrow;
         for (letters[0..count]) |*letter| {
             letter.width = cells_of(letter.text[0..letter.text_bytes]) * narrow;

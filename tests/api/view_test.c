@@ -277,6 +277,54 @@ static void letters_of_the_app(void) {
     view_world_close(&self);
 }
 
+// The table has room for 128 letters, and the text has 400: the screen goes over all of them and
+// back, and each row is as wide as its letters (#814).
+static void a_screen_that_goes_over_all_the_letters(void) {
+    static char text[1024];
+    uint32_t bytes = 0;
+    for (uint32_t letter = 0; letter < 400; letter += 1) {
+        text[bytes] = (char)(0xC4U + (letter / 64U)); // From `U+0100` on, and each one once.
+        text[bytes + 1U] = (char)(0x80U + (letter % 64U));
+        bytes += 2;
+        if (letter % 10U == 9U) text[bytes] = '\n';
+        if (letter % 10U == 9U) bytes += 1;
+    }
+    view_world self;
+    blk_view_settings settings = view_world_settings();
+    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    view_world_open(&self, text, &settings);
+    uint32_t cleared = 0;
+    for (uint32_t turn = 0; turn < 80; turn += 1) {
+        const uint32_t line = turn < 40 ? turn : 79U - turn;
+        (void)blk_view_scroll_set(self.view, (uint64_t)line * WORLD_ROW, 0);
+        blk_frame frame = {.size = sizeof(frame)};
+        bool has_cleared = false;
+        blk_result result = BLK_NEEDS_WIDTHS;
+        while (result == BLK_NEEDS_WIDTHS) {
+            result = blk_view_frame(self.view, &frame);
+            blk_letter_width letters[64];
+            const uint32_t missing = blk_view_widths_missing(self.view, letters, 64);
+            const uint32_t count = missing < 64 ? missing : 64;
+            for (uint32_t at = 0; at < count; at += 1) letters[at].width = 7;
+            TEST_CHECK(blk_view_widths_set(self.view, letters, count) == BLK_OK);
+            if (result == BLK_NEEDS_WIDTHS) continue;
+            TEST_CHECK(result == BLK_OK && frame.widths_left_out <= frame.left_out);
+            if (frame.widths_left_out == 0) continue;
+            TEST_CHECK(!has_cleared); // The screen has less than 128.
+            has_cleared = true;
+            cleared += 1;
+            blk_view_widths_clear(self.view);
+            result = BLK_NEEDS_WIDTHS;
+        }
+        TEST_CHECK(frame.rows_count > 0 && frame.left_out == 0);
+        for (uint32_t row = 0; row < frame.rows_count; row += 1) {
+            TEST_CHECK(frame.rows[row].width == (uint64_t)frame.rows[row].bytes / 2U * 7U);
+        }
+    }
+    TEST_CHECK(cleared > 0 && cleared < 20); // Only when the table is full.
+    view_world_close(&self);
+}
+
 static void letters_that_are_refused(void) {
     view_world self;
     view_world_open(&self, "a", NULL);
@@ -613,7 +661,7 @@ static void more_letters_than_there_is_room_for(void) {
         const blk_frame frame = frame_measured(&self);
         TEST_CHECK(frame.rows[0].width == 48);
         TEST_CHECK(frame.rows[1].width == 32);
-        TEST_CHECK(frame.left_out == 4);
+        TEST_CHECK(frame.left_out == 4 && frame.widths_left_out == 4);
     }
     // The app forgets the ones that are not seen any more, and then the others have room.
     TEST_CHECK(blk_view_lines_hide(self.view, 0, 1) == BLK_OK);
@@ -621,7 +669,7 @@ static void more_letters_than_there_is_room_for(void) {
     blk_view_widths_clear(self.view);
     const blk_frame frame = frame_measured(&self);
     TEST_CHECK(frame.rows[0].width == 48);
-    TEST_CHECK(frame.left_out == 0);
+    TEST_CHECK(frame.left_out == 0 && frame.widths_left_out == 0);
     view_world_close(&self);
 }
 
@@ -920,6 +968,7 @@ int main(void) {
         TEST_CASE(where_each_letter_is),
         TEST_CASE(the_letters_of_a_row_that_is_cut),
         TEST_CASE(where_the_letters_of_a_hint_are),
+        TEST_CASE(a_screen_that_goes_over_all_the_letters),
         TEST_CASE(letters_that_are_refused),
         TEST_CASE(what_waits_for_a_width),
         TEST_CASE(asking_does_not_scroll),

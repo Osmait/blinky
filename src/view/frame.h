@@ -88,6 +88,7 @@ typedef struct bk_frame {
     uint32_t cursors_count;
     // Things that did not fit. Letters are never lost without BK_FRAME_ROW_IS_CUT.
     uint32_t left_out;
+    uint32_t widths_left_out; // Of those, letters without room for their width.
     // The `width` of the widest row. One from right to left takes what its letters take, because
     // the rest of it is as wide as the screen.
     uint64_t widest;

@@ -12,6 +12,11 @@
 #define WIDTHS_MAX 32U
 #define TURNS_MAX 4096U
 
+/// Of any letter that starts with a byte, in every kind of font.
+static uint32_t letter_width(uint8_t first) {
+    return 4U + (first % 13U);
+}
+
 void sim_widths_give(sim *self, sim_editor *editor) {
     (void)self;
     blk_letter_width letters[WIDTHS_MAX];
@@ -20,7 +25,7 @@ void sim_widths_give(sim *self, sim_editor *editor) {
     const uint32_t count = missing < WIDTHS_MAX ? missing : WIDTHS_MAX;
     for (uint32_t index = 0; index < count; index += 1) {
         TEST_CHECK(letters[index].text_bytes > 0);
-        letters[index].width = 4U + (letters[index].text[0] % 13U);
+        letters[index].width = letter_width(letters[index].text[0]);
     }
     TEST_CHECK(blk_view_widths_set(editor->view, letters, count) == BLK_OK);
 }
@@ -207,15 +212,57 @@ static void frame_height_check(const sim_editor *editor, const blk_frame_row *ro
     TEST_CHECK(row->height == box.height);
 }
 
+/// Each letter of a row is as wide as the app said. The app says nothing of a space, of a tab nor
+/// of any other control character.
+static void frame_widths_check(
+    const sim_editor *editor, const blk_frame *frame, const blk_frame_row *row) {
+    static blk_row_letter letters[SIM_TEXT_MAX];
+    uint32_t count = 0;
+    const blk_result done = blk_view_letters(
+        editor->view, row->row, 0, letters, SIM_TEXT_MAX, &count);
+    TEST_CHECK(done == BLK_OK || (done == BLK_NEEDS_WIDTHS && frame->left_out > 0));
+    if (done != BLK_OK) return; // Of what comes after the part of the row that is there.
+    TEST_CHECK(count <= SIM_TEXT_MAX);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const blk_row_letter *letter = &letters[index];
+        if (letter->range.end > row->bytes) return;
+        const uint8_t *text = &frame->text[row->text + letter->range.start];
+        const uint32_t bytes = letter->range.end - letter->range.start;
+        TEST_CHECK(bytes > 0);
+        if (text[0] < ' ' || text[0] == 0x7FU || (text[0] == ' ' && bytes == 1)) continue;
+        TEST_CHECK(letter->right - letter->left == letter_width(text[0]));
+    }
+}
+
+/// Asks for a frame as `docs/guide/frame.md` does, or for the one of the lines that stay at the
+/// top.
+static void frame_ask(sim *self, sim_editor *editor, blk_frame *frame, uint32_t *ends) {
+    bool has_cleared = false;
+    for (uint32_t turn = 0; turn < TURNS_MAX; turn += 1) {
+        const blk_result done = ends == NULL ? blk_view_frame(editor->view, frame)
+                                             : blk_sticky_frame(editor->sticky, frame, ends);
+        if (done == BLK_NEEDS_WIDTHS) {
+            sim_widths_give(self, editor);
+            continue;
+        }
+        TEST_CHECK(done == BLK_OK);
+        TEST_CHECK(frame->widths_left_out <= frame->left_out);
+        if (frame->widths_left_out == 0 || has_cleared) return;
+        blk_view_widths_clear(editor->view);
+        has_cleared = true;
+    }
+    TEST_CHECK(false);
+}
+
 void sim_frame_look(sim *self, sim_editor *editor) {
     blk_frame frame = {.size = sizeof(frame)};
-    blk_result done = BLK_NEEDS_WIDTHS;
-    for (uint32_t turn = 0; turn < TURNS_MAX && done == BLK_NEEDS_WIDTHS; turn += 1) {
-        done = blk_view_frame(editor->view, &frame);
-        if (done == BLK_NEEDS_WIDTHS) sim_widths_give(self, editor);
-    }
-    TEST_CHECK(done == BLK_OK);
+    frame_ask(self, editor, &frame, NULL);
     TEST_CHECK(frame.rows_count <= SIM_ROWS_MAX);
+    const bool is_measured = (editor->settings.flags & BLK_VIEW_MEASURES_LETTERS) != 0 &&
+                             frame.widths_left_out == 0 && !editor->has_hints;
+    for (uint32_t index = 0; is_measured && index < frame.rows_count; index += 1) {
+        frame_widths_check(editor, &frame, &frame.rows[index]);
+    }
     const uint64_t lines = blk_text_end(blk_document_text(editor->of->document)).line + 1U;
     for (uint32_t index = 0; index < frame.rows_count; index += 1) {
         frame_row_check(&frame, index, lines);
@@ -227,12 +274,8 @@ void sim_frame_look(sim *self, sim_editor *editor) {
     frame_stamps_check(editor, &frame);
     if (editor->sticky == NULL) return;
     uint32_t ends[BLK_STICKY_MAX];
-    done = BLK_NEEDS_WIDTHS;
-    for (uint32_t turn = 0; turn < TURNS_MAX && done == BLK_NEEDS_WIDTHS; turn += 1) {
-        done = blk_sticky_frame(editor->sticky, &frame, ends);
-        if (done == BLK_NEEDS_WIDTHS) sim_widths_give(self, editor);
-    }
-    TEST_CHECK(done == BLK_OK && frame.rows_count <= BLK_STICKY_MAX);
+    frame_ask(self, editor, &frame, ends);
+    TEST_CHECK(frame.rows_count <= BLK_STICKY_MAX);
     for (uint32_t index = 0; index < frame.rows_count; index += 1) {
         TEST_CHECK(frame.rows[index].line <= ends[index] && ends[index] < lines);
         frame_height_check(editor, &frame.rows[index]);

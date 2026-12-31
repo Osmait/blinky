@@ -26,8 +26,7 @@ static uint32_t font_measure(const uint8_t *letter, uint32_t bytes) {
 static void widths_give(blk_view *view) {
     blk_letter_width letters[64];
     uint32_t count = blk_view_widths_missing(view, letters, 64);
-    if (count == 0) blk_view_widths_clear(view); // There was no room for more.
-    if (count > 64) count = 64;                  // The next turn has the others.
+    if (count > 64) count = 64; // The next turn has the others.
     for (uint32_t at = 0; at < count; at += 1) {
         letters[at].width = font_measure(letters[at].text, letters[at].text_bytes);
     }
@@ -36,18 +35,25 @@ static void widths_give(blk_view *view) {
 
 static blk_frame frame_make(blk_view *view) {
     blk_frame frame = {.size = sizeof(frame)};
-    blk_result result = blk_view_frame(view, &frame);
-    while (result == BLK_NEEDS_WIDTHS) {
-        widths_give(view);
-        result = blk_view_frame(view, &frame);
+    bool has_cleared = false;
+    for (;;) {
+        const blk_result result = blk_view_frame(view, &frame);
+        if (result == BLK_NEEDS_WIDTHS) {
+            widths_give(view);
+        } else if (result == BLK_OK && frame.widths_left_out > 0 && !has_cleared) {
+            blk_view_widths_clear(view); // Only the letters of the screen come back.
+            has_cleared = true;
+        } else {
+            check(result, "make a frame");
+            return frame;
+        }
     }
-    check(result, "make a frame");
-    return frame;
 }
 ```
 
-Any call of a view, and a command of its editor that moves by rows, may answer `BLK_NEEDS_WIDTHS`. It is always the same
-loop.
+Any call of a view, and a command of its editor that moves by rows, may answer `BLK_NEEDS_WIDTHS`: the app gives them and
+asks again. Only a frame has `widths_left_out`. A view keeps the width of `letters_max` letters, 16,384 if the app does not
+say it, and one that comes later has the usual width until the app forgets the others.
 
 ## Painting it
 

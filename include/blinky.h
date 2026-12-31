@@ -1998,8 +1998,10 @@ typedef struct blk_letter_width {
 
 // The letters whose width something needed after BLK_NEEDS_WIDTHS: copies as many as fit, and
 // answers how many there are. Nobody asks for more than `letters_max`: a letter without room is as
-// wide as without BLK_VIEW_MEASURES_LETTERS, and each frame counts it in `left_out`. Then
-// `blk_view_widths_clear` forgets the ones that are not on the screen any more.
+// wide as without BLK_VIEW_MEASURES_LETTERS, and nobody asks for it later either. A frame that has
+// one says it in `widths_left_out`, and then the app forgets the ones that are not on the screen
+// any more, with `blk_view_widths_clear`, and asks for the frame again. Only once for each frame:
+// if some are left out again, the lines of the screen have more than `letters_max`.
 uint32_t blk_view_widths_missing(
     const blk_view *view, blk_letter_width *letters, uint32_t letters_max);
 
@@ -2288,6 +2290,10 @@ typedef struct blk_frame {
     const blk_frame_zone *zones;
     const blk_frame_selection *selections;
     const blk_frame_cursor *cursors;
+    // Of `left_out`, the letters without room for their width: `blk_view_widths_missing` says what
+    // to do. A letter counts each time that it is there.
+    uint32_t widths_left_out;
+    uint32_t reserved;
 } blk_frame;
 
 // Makes the next frame. A row that did not change is not made again, and keeps its stamp.

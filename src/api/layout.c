@@ -599,6 +599,8 @@ static const layout_row layout_rows[] = {
     FIELD(blk_frame, zones, pointer),
     FIELD(blk_frame, selections, pointer),
     FIELD(blk_frame, cursors, pointer),
+    FIELD(blk_frame, widths_left_out, u32),
+    FIELD(blk_frame, reserved, u32),
     STRUCT(blk_ruler_part),
     FIELD(blk_ruler_part, from, u32),
     FIELD(blk_ruler_part, to, u32),

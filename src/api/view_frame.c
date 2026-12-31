@@ -87,7 +87,8 @@ blk_frame bk_api_frame_of(const api_view *self, const bk_frame *made) {
         .decorations = made->decorations,
         .zones = made->zones,
         .selections = made->selections,
-        .cursors = made->cursors};
+        .cursors = made->cursors,
+        .widths_left_out = made->widths_left_out};
 }
 
 // The next frame, or NULL if some width is missing.

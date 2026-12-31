@@ -590,6 +590,20 @@ test("letters that measure", () => {
     document.close();
 });
 
+// The view keeps the width of 16,384 letters, and here there are 20,000.
+test("a screen that goes over more letters than there is room for", () => {
+    const letterOf = (at) => String.fromCodePoint(0xac00 + (at % 11172)) + (at < 11172 ? "" : "\u0301");
+    const lineOf = (line) => Array.from({ length: 250 }, (_, at) => letterOf(line * 250 + at)).join("");
+    const document = blinky.open(Array.from({ length: 80 }, (_, line) => lineOf(line)).join("\n"));
+    const editor = document.editor({ ...VIEW, measure: () => 10 });
+    for (let turn = 0; turn < 160; turn += 4) {
+        editor.scroll(10 * (turn < 80 ? turn : 159 - turn));
+        for (const row of editor.frame().rows) assert.equal(row.width, 2500);
+    }
+    editor.close();
+    document.close();
+});
+
 test("a document asks for its own room", () => {
     withEditor("", { room: 1000, language: "json" }, (editor, document) => {
         const text = "[1, 2],\n".repeat(200000);

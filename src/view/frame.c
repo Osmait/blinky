@@ -853,8 +853,9 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
     // Its letters are not as wide as the app has them, and only here somebody knows.
     const uint32_t widths = (uint32_t)(widths_left_out(work) - left_out);
     to->left_out += widths;
+    to->widths_left_out += widths;
     row_losses_set(work, &before, memory);
-    if (widths > 0) memory->is_lost = true;
+    if (widths > 0) memory->is_lost = true; // It is made again, so nobody keeps how many there are.
     for (uint32_t index = 0; index < row->pieces_count; index += 1) {
         bk_row_piece *piece = &to->pieces.items[row->pieces + index];
         const bool has_token = piece->token != BK_PIECE_NO_TOKEN;
@@ -1280,6 +1281,7 @@ static void frame_clear(bk_frame *frame) {
     frame->selections_count = 0;
     frame->cursors_count = 0;
     frame->left_out = 0;
+    frame->widths_left_out = 0;
     frame->widest = 0;
     frame->is_late = false;
 }

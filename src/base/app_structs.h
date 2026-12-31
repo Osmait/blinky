@@ -58,7 +58,7 @@
     STRUCT(view_hit, zone, 48)                                                                     \
     GROWN(view_box, row, 24, reserved)                                                             \
     STRUCT(reader_page, reserved, 64)                                                              \
-    STRUCT(frame, cursors, 120)                                                                    \
+    GROWN(frame, cursors, 120, reserved)                                                           \
     STRUCT(finding_options, looks, 152)                                                            \
     STRUCT(finding_asked, replacement, 40)                                                         \
     STRUCT(finding_state, reserved, 48)                                                            \

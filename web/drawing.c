@@ -5,16 +5,24 @@
 
 #include <blinky.h>
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 const blk_frame *WEB_EXPORT(web_editor_frame)(web_editor *self) {
     uint32_t turns = 0;
-    blk_result result;
-    do {
+    bool has_cleared = false;
+    bool is_over = false;
+    blk_result result = BLK_OK;
+    while (!is_over) {
         self->frame = (blk_frame){.size = sizeof(self->frame)};
         result = blk_view_frame(self->view, &self->frame);
-    } while (web_widths_given(self, result, &turns));
+        if (web_widths_given(self, result, &turns)) continue;
+        is_over = result != BLK_OK || self->frame.widths_left_out == 0 || has_cleared;
+        // There was no room for more: the letters that are not on the screen any more leave theirs.
+        if (!is_over) blk_view_widths_clear(self->view);
+        has_cleared = true;
+    }
     web.numbers[0] = result;
     return result == BLK_OK ? &self->frame : NULL;
 }
