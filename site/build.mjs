@@ -17,6 +17,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(HERE);
 const SOURCE = "https://github.com/Osmait/blinky/blob/main/";
 const MARK = ".made-by-blinky-site"; // Only a folder that has it is emptied.
+const DESCRIPTION_MOST = 200; // Letters: a search shows no more.
 const DESIGNS = ["a", "b", "c"];
 const GUIDE = "docs/guide/README.md";
 
@@ -86,9 +87,10 @@ function linkFrom(from, place, ending = ".html") {
 for (const page of pages) {
     page.link = linkFrom(page.source, page.place);
     Object.assign(page, markdown(page.text, { link: page.link, code: (text, language) => colour.block(text, language) }));
-    // An ADR has no line about it in a list: its title says it.
-    const [paragraph] = page.sections.map(({ text }) => text).filter((text) => text !== "");
-    page.description = (page.about || paragraph).slice(0, 200);
+    // An ADR has no line about it in a list. Before its first part it only says its state, so it is that part.
+    const said = page.about || page.sections.find(({ level, text }) => level === 2 && text !== "").text;
+    page.description = said.length <= DESCRIPTION_MOST ? said
+        : /^.{40,}?\.(?= )/.exec(said.slice(0, DESCRIPTION_MOST))?.[0] ?? `${said.slice(0, said.lastIndexOf(" ", DESCRIPTION_MOST))} …`;
 }
 
 // Writing -----------------------------------------------------------------------------------------

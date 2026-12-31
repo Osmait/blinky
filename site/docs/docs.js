@@ -1,7 +1,10 @@
 // What the documentation has besides its text: search, the part that is being read, and copying code.
 const $ = (id) => document.getElementById(id);
 if (matchMedia("(max-width: 820px)").matches) document.querySelector(".pages .all").open = false;
-document.querySelector(".pages [aria-current]")?.scrollIntoView({ block: "nearest" });
+// The list shows the page that it is, without moving the page itself.
+const list = document.querySelector(".pages");
+const current = list.querySelector("[aria-current]");
+if (current) list.scrollTop += current.getBoundingClientRect().bottom - Math.min(innerHeight, list.getBoundingClientRect().bottom) + 40;
 
 // Search ------------------------------------------------------------------------------------------
 

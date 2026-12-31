@@ -71,6 +71,9 @@ function cellsOf(line) {
 
 // `link(to)` says where an address goes, and `code(text, language)` gives the HTML of a block.
 // Answers the HTML, and the sections: `{ level, title, id, text }`, with the words of each one.
+// In a table a long name may go on below, but only after one of its parts.
+const narrow = (html) => html.replace(/<code>[^<]*<\/code>/g, (code) => code.slice(0, -7).replace(/([_/.,(]|[a-z](?=[A-Z]))(?=\w)/g, "$1<wbr>") + "</code>");
+
 export function markdown(source, { link, code }) {
     const slug = slugger();
     const sections = [{ level: 0, title: "", id: "", text: "" }];
@@ -124,7 +127,7 @@ export function markdown(source, { link, code }) {
                 }
                 // The first cell of a row is its name.
                 const cells = (row) => row.map((cell, index) => index === 0
-                    ? `<th scope="row">${inline(cell, link)}</th>` : `<td>${inline(cell, link)}</td>`).join("");
+                    ? `<th scope="row">${narrow(inline(cell, link))}</th>` : `<td>${narrow(inline(cell, link))}</td>`).join("");
                 const isNamed = head.some((cell) => cell !== "");
                 out.push(`<div class="table" tabindex="0" role="region" aria-label="Table"><table>${isNamed
                     ? `<thead><tr>${head.map((cell) => cell === "" ? "<td></td>"

@@ -78,11 +78,14 @@ export async function browserStart(chromium) {
             }
             throw new Error(`never: ${expression}\n${problems.join("\n")}`);
         };
+        // Chromium throws away the keys that come before the first frame of a page.
+        const painted = () => evaluate("new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))); })");
         return {
-            say, evaluate, until, problems, asked,
+            say, evaluate, until, painted, problems, asked,
             async open(url) {
                 await say("Page.navigate", { url });
                 await until(`location.href.startsWith(${JSON.stringify(url.split("#")[0])}) && document.readyState === "complete"`);
+                await painted();
             },
             async key(key, { ctrl = false, shift = false, alt = false } = {}) {
                 const codes = { Enter: 13, Backspace: 8, Tab: 9, Escape: 27, End: 35, Home: 36, ArrowLeft: 37,

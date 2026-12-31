@@ -247,10 +247,16 @@ for (const design of designs) {
         const wanted = await page.evaluate("document.activeElement.href");
         await page.key("Enter");
         await page.until(`location.href === ${JSON.stringify(wanted)} && document.readyState === "complete"`);
+        await page.painted();
         await page.write("/");
         await page.until("document.activeElement.id === 'search'");
         await page.write("nothing has this wrod");
         await page.until("/^Nothing/.test(document.getElementById('found').textContent)");
+        // The last page of the list is seen in it, and the text starts at its start.
+        await page.open(`${address}/${design}docs/security.html`);
+        await page.until("document.querySelector('.search').hidden === false");
+        assert.equal(await page.evaluate("scrollY"), 0);
+        assert(await page.evaluate("document.querySelector('.pages [aria-current]').getBoundingClientRect().bottom <= innerHeight"));
     });
 
     // How heavy it is. The numbers go in `site/README.md`.
