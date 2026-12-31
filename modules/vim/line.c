@@ -401,6 +401,10 @@ static bool line_command(bk_vim_window *window, uint32_t key, bool is_typed) {
     switch (key) {
     case BK_VIM_KEY_ESCAPE:
     case BK_VIM_CTRL('['):
+        // As in Vim, only who types it leaves. In a mapping, a macro or a `:normal` it is an Enter.
+        if (!is_typed) return line_run(window);
+        bk_vim_line_cancel(window);
+        return true;
     case BK_VIM_CTRL('c'):
         bk_vim_line_cancel(window);
         return true;

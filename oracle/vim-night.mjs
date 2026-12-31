@@ -224,6 +224,11 @@ const kinds = [
 		'u<C-r>u', '<C-r>', 'ukU', ':undo<CR>', 'uG:redo<CR>', 'g-', ':earlier 2<CR>', ':normal u<CR>'])}${one(['\`\`', "''", '<C-o>', 'gg\`\`', '<C-o><C-o>', '<C-o><C-i>'])}iZ<Esc>`],
 	// A mark that is after the last letter of its line, and an operator up to it.
 	[2, () => `A;;<Esc>m${one(['a', 'a', 'A'])}${one(['x', 'x', 'D', 'X$x', ''])}${one(['0', 'gg0', 'G0', '', 'h'])}${one(['d', 'y', 'c', 'gU', 'g~', '>', 'v', 'dv', 'dV', 'd<C-v>', 'y'])}\`a${one(['', 'x', 'd'])}<Esc>`.replace(/mA(.*)`a/, 'mA$1`A')],
+	// An Escape in the line that a mapping or a `:normal` opens is an Enter.
+	[1, () => {
+		const line = `${one([':', ':', ':', '/', '?'])}${one(['d', 's/o/x/', '2', 'foo', '', 'm0', 'normal ~'])}`;
+		return one([() => `:nmap Q ${line}${one(['<lt>Esc>', '<lt>Esc>', '<lt>C-[>', '<lt>C-c>'])}${one(['', 'x', 'iZ<lt>Esc>'])}<CR>Q`, () => `:normal ${line}<C-v><Esc>${one(['', 'x'])}<CR>`])();
+	}],
 	// The list of the jumps, from its end and from its middle, with more of them than there are, and with nothing in it.
 	[3, () => `${many(4, () => one(['jm\`', 'jm\`', 'm\`', 'G', 'gg', 'j', 'k', '2j', '<C-o>', 'dd']))}<C-o>${many(4, () => one(['jm\`', 'm\`', 'G', 'j', 'k', '<C-o>', '<C-o>', '2<C-o>', '5<C-o>', '<C-i>', '2<C-i>', '\`\`']))}x`],
 	[2, () => `:${one(['', '$', '2', '.,$', 'g/a/'])}${one(['k', 'mark ', 'k ', 'ma '])}a<CR>${maybe(2, () => one(['gg', 'G']))}${maybe(2, () => one(['d', 'y']))}\`a${maybe(2, () => 'x')}<Esc>`],
