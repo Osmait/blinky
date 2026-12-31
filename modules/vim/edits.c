@@ -484,6 +484,7 @@ static void edits_mark_next(
     BK_ASSERT(mark->next == 0);
     BK_ASSERT(!mark->is_in_line);
     if (!mark->is_set) return;
+    if (mark->is_leaving) return; // `bk_vim_marks_left` says where it goes, or that it stays.
     if (edits->are_lines) edits_mark_lines(window, edits, mark);
     if (edits->are_breaks) edits_mark_blanks(window, edits, mark);
     if (mark->next == 0 && last != BK_VIM_NOWHERE) edits_mark_column(window, edits, mark, last);

@@ -6,6 +6,7 @@
 
 #include "test.h"
 #include "vim_world.h"
+#include "vim_writers.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -56,46 +57,20 @@ static bool closed_says_e21(vim_world *world) {
 /// Each one would change the text. From the first `o` of `oo`, with something in the registers, a
 /// pattern, a change that `.` would do again, and one that was taken back.
 static void what_writes_fails(void) {
-    static const char *const keys[] = {"x", "X", "dd", "3dd", "D", "dw", "de", "dl", "dh", "dj",
-        "dk", "d0", "d$", "dG", "dgg", "diw", "daw", "ciw", "cw", "cc", "C", "s", "S", "\"add",
-        "\"ax", "\"_dd", "p", "P", "gp", "gP", "]p", "\"ap", "yiwP", "i", "a", "I", "A", "gi", "gI",
-        "o", "O", "R", "gR", "<Insert>", "A!<Esc>", "3ix<Esc>", "ofoo<Esc>", "Ofoo<Esc>", "r-",
-        "r<CR>", "~", "g~w", "guu", "gUU", "gUiw", "g??", "J", "gJ", "3J", ">>", "<lt><lt>", ">j",
-        "==", "gww", "gwap", "gqq", "gqip", "u", "<C-r>", "U", "g-", "g+", ".", "3.", "&", "g&",
-        "vd", "vx", "vc", "vs", "v~", "vu", "vU", "vrx", "vJ", "v>", "vp", "vP", "Vd", "Vp", "Vjd",
-        "V>", "V=", "Vgw", "Vgq", "viwd", "<C-v>jd", "<C-v>jc", "<C-v>jIx<Esc>", "<C-v>jAx<Esc>",
-        "<C-v>j$Ax<Esc>", "<C-v>jrx", "<C-v>j>", ":s/o/0/<CR>", ":s/o/0/c<CR>", ":%s/o/0/<CR>",
-        ":%s/o/0/g<CR>", ":s//0/<CR>", ":&&<CR>", ":d<CR>", ":d a<CR>", ":2,3d<CR>", ":%d<CR>",
-        ":m0<CR>", ":m$<CR>", ":t.<CR>", ":co0<CR>", ":j<CR>", ":%j<CR>", ":><CR>", ":<lt><CR>",
-        ":sort<CR>", ":put<CR>", ":put! a<CR>", ":normal dd<CR>", ":normal! ix<CR>",
-        ":normal ddj<CR>", ":%normal x<CR>", ":undo<CR>", ":redo<CR>", ":earlier 1<CR>",
-        ":g/o/d<CR>", ":g/o/s/o/0/<CR>", ":g/o/s/o/0/g<CR>", ":g/o/normal x<CR>", ":g/o/m0<CR>",
-        ":g/o/t.<CR>", ":g/o/j<CR>", ":v/o/d<CR>", "gcc", "gcj", "ysiw)", "yss)", "vS)", "ds)",
-        ":s/o/0/|normal j<CR>", ":1<CR>:2<CR>:d|normal j<CR>", "@b", ":normal @b<CR>"};
-    static const char *const maps[] = {"nmap gcc <Plug>(comment-line)", "nmap gc <Plug>(comment)",
-        "nmap ys <Plug>(surround-add)", "nmap yss <Plug>(surround-line)",
-        "nmap ds <Plug>(surround-delete)", "xmap S <Plug>(surround-visual)",
-        "set commentstring=#\\ %s"};
     uint32_t wrong = 0;
-    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+    for (uint32_t index = 0; index < VIM_WRITERS; index += 1) {
+        const char *keys = vim_writers[index];
         vim_world world;
-        vim_world_open(
-            &world, vim_piece(closed_text), 10, (vim_world_size){.columns = 80, .rows = 22});
-        for (uint32_t map = 0; map < sizeof(maps) / sizeof(maps[0]); map += 1) {
-            TEST_CHECK(vim_world_command(&world, maps[map]) == BLK_OK);
-        }
-        TEST_CHECK(vim_world_keys(&world, "yl:s/o/o/<CR>``ma") == BLK_OK);
-        TEST_CHECK(vim_world_keys(&world, "ix<Esc>ix<Esc>u`a") == BLK_OK);
-        TEST_CHECK(blk_vim_register_set(world.vim, 'a', vim_piece("aa"), BLK_VIM_CHARS) == BLK_OK);
-        TEST_CHECK(blk_vim_register_set(world.vim, 'b', vim_piece("ddj"), BLK_VIM_CHARS) == BLK_OK);
+        vim_writers_open(&world, vim_piece(closed_text), 10);
+        TEST_CHECK(vim_world_keys(&world, "ma") == BLK_OK);
         static char before[TEXT_MAX];
         (void)vim_world_text(&world, before, sizeof(before));
         closed_set(world.editor, true);
         const uint64_t place = vim_world_state(&world).cursor;
-        const blk_result done = vim_world_keys(&world, keys[index]);
+        const blk_result done = vim_world_keys(&world, keys);
         const blk_vim_state state = vim_world_state(&world);
         const bool is_same = closed_text_is(&world, before);
-        const bool is_yank = strncmp(keys[index], "yiw", 3) == 0;
+        const bool is_yank = strncmp(keys, "yiw", 3) == 0;
         const bool are_kept = is_yank || (closed_register_is(&world, '"', "o") &&
                                              closed_register_is(&world, '-', ""));
         const bool has_said = closed_says_e21(&world);
@@ -111,7 +86,7 @@ static void what_writes_fails(void) {
             wrong += 1;
             (void)fprintf(stderr,
                 "%s: result %d, text %d, registers %d, E21 %d, mode %u, from %u to %u, open %d\n",
-                keys[index], (int)done, is_same, are_kept, has_said, state.mode, (uint32_t)place,
+                keys, (int)done, is_same, are_kept, has_said, state.mode, (uint32_t)place,
                 (uint32_t)state.cursor, is_open);
         }
         vim_world_close(&world);

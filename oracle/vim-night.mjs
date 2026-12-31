@@ -224,6 +224,8 @@ const kinds = [
 	[1, () => `:s/^/${one(['', '-', '0', '000'])}${one(['99999999999999999999', '18446744073709551615', '18446744073709551616', '0x1ffffffffffffffff', '0xFFFFFFFFFFFFFFFF', '9223372036854775807', '0b' + '1'.repeat(65)])} /<CR>0${one(['', 'V', 'Vj', 'Vjg'])}${maybe(2, () => 1 + pick(9))}${one(['<C-a>', '<C-x>'])}${maybe(2, () => one(['<C-a>', '<C-x>', '.', 'u']))}<Esc>`],
 	// There is one file, so this one is always in it.
 	[2, () => one(['`A', '\'A', 'd`A', 'd\'A', 'y`A', 'v`Ad', 'g`A'])],
+	// Its line goes away, also when it is the only one, and it is still a column (#776).
+	[1, () => `${one(['w', '$', 'e', 'b'])}mA${one(['dd', 'Vd', ':d<CR>', ':g/./d<CR>', 'cc<Esc>', 'dG', 'dip', ':%d<CR>', 'dgg'])}${one(['', '', 'ione two three<Esc>'])}\`A${one(['', 'x', 'ix<Esc>'])}`],
 	[4, () => number() + one(['g;', 'g;', 'g,'])],
 	// No file has the name of a word here, and so it does nothing. A folder may.
 	[1, () => one(['gf', 'gF', '<C-w>f', '<C-w>gF'])],

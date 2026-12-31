@@ -118,6 +118,24 @@ static const marks_row column_rows[] = {
     {"wma0Du`aix<Esc>", "one xtwo\none two", false},
 };
 
+/// The only line goes away with a mark of any file in it, which is still a column. As Neovim 0.13.0
+/// does them (#776).
+static const marks_row far_rows[] = {
+    {"wmAddiabcdefgh<Esc>`Aix<Esc>", "abcdxefgh", false},
+    {"wmAVdiabcdefgh<Esc>`Aix<Esc>", "abcdxefgh", false},
+    {"wmA:d<CR>iabcdefgh<Esc>`Aix<Esc>", "abcdxefgh", false},
+    {"wmA:g/o/d<CR>iabcdefgh<Esc>`Aix<Esc>", "abcdxefgh", false},
+    {"wmA:%d<CR>iabcdefgh<Esc>`Aix<Esc>", "abcdxefgh", false},
+    {"wmAdGiabcdefgh<Esc>`Aix<Esc>", "abcdxefgh", false},
+    {"wmAccabcdefgh<Esc>`Aix<Esc>", "abcdxefgh", false},
+    {"wmAggdGiabcdefgh<Esc>`Aix<Esc>", "abcdxefgh", false},
+    {"wmAVcabcdefgh<Esc>`Aix<Esc>", "abcdxefgh", false},
+    {"wmAdipiabcdefgh<Esc>`Aix<Esc>", "abcdxefgh", false},
+    {"wmA:normal dd<CR>iabcdefgh<Esc>`Aix<Esc>", "abcdxefgh", false},
+    {"wmAddu`Aix<Esc>", "one xtwo", false},
+    {"wmAddu<C-r>iabcdefgh<Esc>`Aix<Esc>", "abcdxefgh", false},
+};
+
 static uint32_t marks_check(const char *text, const marks_row *row) {
     static char after[TEXT_MAX];
     vim_world world;
@@ -146,6 +164,14 @@ static void a_mark_keeps_its_column(void) {
     uint32_t wrong = 0;
     for (size_t index = 0; index < sizeof(column_rows) / sizeof(column_rows[0]); index += 1) {
         wrong += marks_check("one two\none two", &column_rows[index]);
+    }
+    TEST_CHECK(wrong == 0);
+}
+
+static void a_mark_of_a_file_keeps_its_column(void) {
+    uint32_t wrong = 0;
+    for (size_t index = 0; index < sizeof(far_rows) / sizeof(far_rows[0]); index += 1) {
+        wrong += marks_check("one two", &far_rows[index]);
     }
     TEST_CHECK(wrong == 0);
 }
@@ -575,6 +601,7 @@ int main(void) {
         TEST_CASE(a_jump_that_comes_back_is_none),
         TEST_CASE(a_mark_of_a_line_is_in_its_first_letter),
         TEST_CASE(a_mark_goes_away_with_its_line), TEST_CASE(a_mark_keeps_its_column),
-        TEST_CASE(each_mark_is_as_in_a_list_of_lines), TEST_CASE(an_old_step_leaves_the_marks)};
+        TEST_CASE(a_mark_of_a_file_keeps_its_column), TEST_CASE(each_mark_is_as_in_a_list_of_lines),
+        TEST_CASE(an_old_step_leaves_the_marks)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

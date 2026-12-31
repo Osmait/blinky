@@ -6,6 +6,7 @@
 
 #include "test.h"
 #include "vim_world.h"
+#include "vim_writers.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -21,6 +22,9 @@
 #define MANY_STEPS 65536U // So that memory is what a command lacks, and not steps of undo.
 #define ASKED_TIMES 4U    // The most that a register may ask for, over the same letters by hand.
 #define ASKED_MORE_BYTES (1U << 22U)
+#define QUESTIONS_MAX 4U // Of a command, before the one that is refused.
+#define MARKS "ABCDEab"  // The ones that are looked at.
+#define MARKS_COUNT (sizeof(MARKS) - 1U)
 #define NOW_BYTES ((1U << 21U) + 1U)
 
 static char lines_text[LITTLE_BYTES];
@@ -656,15 +660,23 @@ static void a_click_ends_the_count_that_waits(void) {
 // What `blk_document_author_set` takes, from an app that refuses.
 typedef struct refuser {
     blk_result answer;
+    uint32_t left; // How many times it says before that there is room.
+    uint32_t refused;
     uint32_t count;
 } refuser;
 
+static blk_result refuser_answer(refuser *self) {
+    self->refused += self->left == 0 && self->answer != BLK_OK ? 1U : 0U;
+    if (self->left == 0) return self->answer;
+    self->left -= 1;
+    return BLK_OK;
+}
+
 static blk_result refuser_fits(void *context, const blk_edit *edits, uint32_t count,
     uint32_t more_edits, uint64_t more_written, uint64_t more_deleted) {
-    const refuser *self = context;
     TEST_CHECK(edits != NULL || count == 0);
     TEST_CHECK(more_written + more_deleted < UINT64_MAX && more_edits < UINT32_MAX);
-    return self->answer;
+    return refuser_answer(context);
 }
 
 static uint32_t refuser_change(
@@ -678,10 +690,11 @@ static uint32_t refuser_change(
 
 static blk_result refuser_undo(
     void *context, uint32_t first, uint32_t end, uint32_t flags, uint64_t *missing_bytes) {
-    const refuser *self = context;
+    refuser *self = context;
     TEST_CHECK(first < end && flags <= 7U);
     *missing_bytes = 0;
-    return self->answer;
+    self->left = 0; // It never does it, and says so from the first call.
+    return refuser_answer(self);
 }
 
 static void any_answer_of_an_author_is_a_refusal(void) {
@@ -713,6 +726,97 @@ static void any_answer_of_an_author_is_a_refusal(void) {
     }
 }
 
+/// Where the marks of a world are, and where they are after its lines are longer: one after the end
+/// of its line has a column too.
+static void marks_read(vim_world *world, uint64_t places[2U * MARKS_COUNT]) {
+    for (uint32_t index = 0; index < 2U * MARKS_COUNT; index += 1) {
+        if (index == MARKS_COUNT) {
+            TEST_CHECK(vim_world_command(world, "%s/$/12345678/") == BLK_OK);
+        }
+        char keys[] = "gg0`A";
+        keys[4] = MARKS[index % MARKS_COUNT];
+        TEST_CHECK(vim_world_keys(world, keys) == BLK_OK);
+        places[index] = vim_world_state(world).cursor;
+    }
+}
+
+/// A text, and where its marks are.
+typedef struct marked_text {
+    char text[NOW_BYTES];
+    uint64_t places[2U * MARKS_COUNT];
+} marked_text;
+
+static void marked_open(vim_world *world, const char *text, uint64_t cursor) {
+    vim_writers_open(world, vim_piece(text), cursor);
+    TEST_CHECK(vim_world_keys(world, "mA$mB0mCwmbG$mDgg0mE`A") == BLK_OK);
+}
+
+/// One command with a document that refuses its edit after it said some times that there is room.
+/// Gives how many marks are not where they were, if the text is as before.
+static uint32_t refuse_one(
+    vim_world *world, uint32_t index, refuser *self, const marked_text *before) {
+    static const blk_result answers[] = {BLK_BUSY, BLK_LIMIT_REACHED};
+    static char now[NOW_BYTES];
+    uint64_t places[2U * MARKS_COUNT];
+    const uint32_t left = self->left;
+    uint32_t wrong = 0;
+    self->answer = answers[index % 2U];
+    const blk_author author = {.size = sizeof(author),
+        .context = self,
+        .fits = refuser_fits,
+        .change = refuser_change,
+        .undo = refuser_undo};
+    TEST_CHECK(blk_document_author_set(world->document, &author) == BLK_OK);
+    (void)vim_world_keys(world, vim_writers[index]);
+    (void)vim_world_keys(world, "<Esc><Esc>"); // The count of an insert is refused too.
+    TEST_CHECK(blk_document_author_set(world->document, NULL) == BLK_OK);
+    (void)vim_world_text(world, now, sizeof(now));
+    if (self->refused == 0 || strcmp(now, before->text) != 0) return 0;
+    marks_read(world, places);
+    for (uint32_t mark = 0; mark < 2U * MARKS_COUNT; mark += 1) {
+        if (places[mark] == before->places[mark]) continue;
+        wrong += 1;
+        (void)fprintf(stderr, "%s, refused after %u: `%c is at %u, and not at %u\n",
+            vim_writers[index], left, MARKS[mark % MARKS_COUNT], (uint32_t)places[mark],
+            (uint32_t)before->places[mark]);
+    }
+    return wrong;
+}
+
+/// The document says that there is room, and refuses the edit a moment later: its author has no
+/// more by then, or another editor is in the middle of something. Whatever the command was, if the
+/// text is as before, the marks are where they were.
+static void refuse_each(const char *text, uint64_t cursor) {
+    static marked_text before;
+    vim_world world;
+    marked_open(&world, text, cursor);
+    (void)vim_world_text(&world, before.text, sizeof(before.text));
+    marks_read(&world, before.places);
+    vim_world_close(&world);
+    uint32_t wrong = 0;
+    uint32_t refused = 0;
+    for (uint32_t index = 0; index < VIM_WRITERS; index += 1) {
+        for (uint32_t left = 0; left < QUESTIONS_MAX; left += 1) {
+            refuser self = {.left = left};
+            marked_open(&world, text, cursor);
+            wrong += refuse_one(&world, index, &self, &before);
+            vim_world_close(&world);
+            if (self.refused == 0) break; // It asks no more questions.
+            refused += 1;
+        }
+    }
+    TEST_CHECK(wrong == 0);
+    TEST_CHECK(refused > VIM_WRITERS);
+}
+
+static void a_refusal_leaves_the_marks_of_a_line(void) {
+    refuse_each("one two (oo) end", 10);
+}
+
+static void a_refusal_leaves_the_marks_of_a_text(void) {
+    refuse_each("one two\nf(oo) bar\none\nend", 10);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_command_goes_on_after_the_room),
         TEST_CASE(a_command_that_waits_says_things_once),
@@ -729,6 +833,8 @@ int main(void) {
         TEST_CASE(a_long_step_asks_for_the_room_of_all_its_edits), TEST_CASE(a_text_waits_too),
         TEST_CASE(a_text_of_the_clipboard_waits_twice), TEST_CASE(an_escape_forgets_the_request),
         TEST_CASE(a_click_ends_the_count_that_waits),
-        TEST_CASE(any_answer_of_an_author_is_a_refusal)};
+        TEST_CASE(any_answer_of_an_author_is_a_refusal),
+        TEST_CASE(a_refusal_leaves_the_marks_of_a_line),
+        TEST_CASE(a_refusal_leaves_the_marks_of_a_text)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -23,6 +23,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: a click in Insert mode while the app looks for its clipboard. The answer **stopped the program** if the insert had a
   count, as `3i<C-r><C-o>+`, and without one it wrote the letter `+`. The register goes where the click was now, and a count ends
   there. After an app that says it has no clipboard, the first letter that was typed was lost.
+- **Vim**: the marks `A` to `Z` of a line that goes away. If the document refused the edit after it said that there was room, as its
+  author may, a mark that was not in the first column **stopped the program**. And after `dd` in the only line of a text the mark
+  was in twice its column.
 - **Guide**: a new page, [Places, views and files](docs/guide/places.md): going to a line that may be in a closed fold, opening a
   file as it was left, a text that nobody writes, selecting a rectangle, and one file in two parts of the window.
 - **Vim**: with a snippet open, a key that is not for its places, as `<C-k>a:`, and another one after it in the same call wrote the
