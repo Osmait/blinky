@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 
 const [page, folder] = process.argv.slice(2);
 
@@ -35,9 +35,6 @@ assert.ok(code.includes('"./blinky/blinky.js"'), "the page loads the package");
 const file = path.join(folder, "..", "guide_web.mjs");
 fs.writeFileSync(file, code.replaceAll('"./blinky/blinky.js"', JSON.stringify(address)));
 
-// The part of a browser that the page needs: files that come by their address.
-globalThis.fetch = async (url) => new Response(fs.readFileSync(fileURLToPath(url)),
-    { headers: { "Content-Type": "application/wasm" } });
 const printed = [];
 console.log = (...values) => printed.push(values.join(" "));
 await import(pathToFileURL(path.resolve(file)).href);

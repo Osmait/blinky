@@ -1,0 +1,507 @@
+// `blinky/editor` in a page that has nothing else, in Chromium. The page only takes scripts and styles
+// of its own files (`Content-Security-Policy`), as many sites do. `CHROMIUM` says where the browser is,
+// and without it this is skipped.
+//
+// Usage: node editor.mjs PACKAGE PART, where PART is one of the names of `parts`, or nothing for all.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { browserStart } from "../../site/tests/browser.mjs";
+
+const [, , folder, only] = process.argv;
+const chromium = process.env.CHROMIUM;
+if (!chromium) {
+    console[process.env.CI ? "error" : "log"]("SKIPPED: CHROMIUM does not say where a browser is");
+    process.exit(process.env.CI ? 1 : 0);
+}
+
+const TYPES = { ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css" };
+const PAGE = `<!doctype html><html lang="en"><title>An editor</title><link rel="stylesheet" href="/page.css">
+<body><button id="before">Before</button><div id="one"></div><button id="after">After</button><div id="two"></div>`;
+// With the rules that many pages have for everything.
+const STYLES = `* { margin: 0; padding: 0; box-sizing: border-box; } textarea, input { width: 100%; padding: 9px; }
+#one, #two { width: 700px; height: 300px; } .small { width: 300px !important; }`;
+let asked = [];
+const server = http.createServer((request, response) => {
+    const { pathname } = new URL(request.url, "http://a");
+    asked.push(pathname);
+    const give = (type, content) => response.writeHead(200, { "Content-Type": type,
+        "Content-Security-Policy":
+            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src data:",
+    }).end(content);
+    if (pathname === "/") return give("text/html; charset=utf-8", PAGE);
+    if (pathname === "/page.css") return give("text/css", STYLES);
+    if (pathname === "/nothing.wasm") return give("text/html", PAGE);
+    const file = path.join(folder, path.normalize(pathname));
+    if (!fs.existsSync(file)) return response.writeHead(404).end();
+    return give(TYPES[path.extname(file)] ?? "text/plain", fs.readFileSync(file));
+});
+await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
+const address = `http://127.0.0.1:${server.address().port}/`;
+const browser = await browserStart(chromium);
+
+// The names of the page: `make` puts an editor in `#one`, and `rows` are the ones of the screen.
+const HELP = `Object.assign(window, {
+    $: (one) => document.querySelector(one),
+    async make(options, place = "#one") {
+        const { create } = await import("/editor.js");
+        window.editor = await create($(place), options);
+        window.heard = [];
+        for (const type of ["change", "focus", "blur", "refused", "failure"]) {
+            editor.on(type, () => heard.push(type));
+        }
+        return "made";
+    },
+    rows: (place = "#one") => [...document.querySelectorAll(place + " .bk-row")]
+        .sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top)).map((row) => row.textContent),
+    middle: (one) => { const { left, top, width, height } = $(one).getBoundingClientRect(); return [left + width / 2, top + height / 2]; },
+    // The pixel of a letter of a row, in its left half, where the browser painted it.
+    pixel(row, column) {
+        const all = [...document.querySelectorAll("#one .bk-row")].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top));
+        const texts = document.createTreeWalker(all[row], NodeFilter.SHOW_TEXT);
+        while (texts.nextNode() && column >= texts.currentNode.length) column -= texts.currentNode.length;
+        const range = document.createRange();
+        range.setStart(texts.currentNode, column);
+        range.setEnd(texts.currentNode, column + 1);
+        const { left, top, width, height } = range.getBoundingClientRect();
+        return [left + width / 4, top + height / 2];
+    },
+    said: () => $("#one .bk-says").textContent.trim(),
+}) && "ready"`;
+
+let isWrong = false;
+const tests = [];
+const test = (part, name, body, options = {}) => tests.push({ part, name, body, options });
+
+// Answers when an expression of the page is what is wanted.
+async function same(page, expression, wanted) {
+    try {
+        await page.until(`JSON.stringify(${expression}) === ${JSON.stringify(JSON.stringify(wanted))}`, 5);
+    } catch {
+        assert.deepEqual(await page.evaluate(expression), wanted);
+    }
+}
+const make = (page, options, place = "#one") =>
+    page.evaluate(`make(${JSON.stringify(options)}, ${JSON.stringify(place)})`);
+
+const CODE = 'function hello(name) {\n    return "a";\n}\n';
+
+// Writing -----------------------------------------------------------------------------------------
+
+test("writing", "the keyboard", async (page) => {
+    await make(page, { text: CODE, language: "javascript" });
+    await same(page, "rows()", ["function hello(name) {", '    return "a";', "}", ""]);
+    await same(page, "$('#one .bk-type-keyword').textContent", "function");
+    await page.evaluate("editor.focus()");
+    await same(page, "[editor.hasFocus, heard]", [true, ["focus"]]);
+    await page.key("End", { ctrl: true });
+    await page.write("if (a) {");
+    await page.key("Enter");
+    await page.write("b");
+    await same(page, "rows().slice(3)", ["if (a) {", "    b", "}"]);
+    await same(page, "editor.text", `${CODE}if (a) {\n    b\n}`);
+    await same(page, "heard.filter((one) => one === 'change').length", 10);
+    // Words, with and without selecting, and the ones of `docs/guide/keys.md`.
+    await page.key("Home", { ctrl: true });
+    await page.key("ArrowRight", { ctrl: true, shift: true });
+    await same(page, "editor.core.copied().text", "function");
+    await page.key("ArrowDown", { alt: true });
+    await same(page, "rows()[1]", "function hello(name) {");
+    await page.key("z", { ctrl: true });
+    await page.key("Enter", { ctrl: true });
+    await same(page, "rows()[1].trim()", "");
+    await page.key("z", { ctrl: true });
+    await page.key("k", { ctrl: true, shift: true });
+    await same(page, "rows()[0]", '    return "a";');
+    await page.key("z", { ctrl: true });
+    await same(page, "rows()[0]", "function hello(name) {");
+    // The style of the page for every textarea does not make this one larger.
+    assert.deepEqual(await page.evaluate("[$('#one .bk-keys').offsetWidth, getComputedStyle($('#one .bk-keys')).paddingLeft]"), [1, "0px"]);
+});
+
+test("writing", "an input method, and a telephone that deletes", async (page) => {
+    await make(page, { text: "ab" });
+    await page.evaluate("editor.focus()");
+    await page.key("a", { ctrl: true });
+    await page.say("Input.imeSetComposition", { text: "に", selectionStart: 1, selectionEnd: 1 });
+    await page.say("Input.imeSetComposition", { text: "にほ", selectionStart: 2, selectionEnd: 2 });
+    await same(page, "rows()", ["にほ"]);
+    await page.say("Input.insertText", { text: "日本" });
+    await same(page, "editor.text", "日本");
+    // The key of a telephone has no name, and only the text says what it did.
+    await page.evaluate("document.execCommand('delete')");
+    await same(page, "editor.text", "日");
+    await page.key("z", { ctrl: true });
+    await page.key("z", { ctrl: true });
+    await same(page, "editor.text", "ab");
+});
+
+test("writing", "the clipboard", async (page) => {
+    await make(page, { text: "one\ntwo\n" });
+    await page.evaluate("editor.focus()");
+    const clipboard = (type, text) => page.evaluate(`(() => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/plain", ${JSON.stringify(text ?? "")});
+        const event = new ClipboardEvent(${JSON.stringify(type)}, { clipboardData, cancelable: true, bubbles: true });
+        $("#one .bk-keys").dispatchEvent(event);
+        return [event.defaultPrevented, clipboardData.getData("text/plain")];
+    })()`);
+    // Nothing is selected, so it is the line, and it comes back as a line.
+    assert.deepEqual(await clipboard("cut"), [true, "one\n"]);
+    await same(page, "editor.text", "two\n");
+    await page.key("ArrowRight");
+    assert.deepEqual(await clipboard("paste", "one\n"), [true, "one\n"]);
+    await same(page, "editor.text", "one\ntwo\n");
+    await page.key("a", { ctrl: true });
+    assert.deepEqual(await clipboard("copy"), [true, "one\ntwo\n"]);
+    await page.evaluate("editor.options({ readOnly: true })");
+    await clipboard("cut");
+    await clipboard("paste", "x");
+    await page.write("x");
+    await page.key("Backspace");
+    assert.equal(await page.evaluate("editor.text"), "one\ntwo\n");
+});
+
+test("writing", "the keys of the app", async (page) => {
+    await page.evaluate(`(async () => {
+        window.saved = [];
+        await make({ text: "a" });
+        editor.options({ keys: { "ctrl+S": (one) => saved.push(one.text), "Ctrl+l": null, "Ctrl+Shift+D": "duplicate",
+            "Ctrl+Alt+x": ["type", { text: "xyz" }] } });
+        window.addEventListener("keydown", (event) => { window.last = [event.key, event.defaultPrevented]; });
+    })()`);
+    await page.evaluate("editor.focus()");
+    await page.key("s", { ctrl: true });
+    await same(page, "[saved, last]", [["a"], ["s", true]]);
+    await page.key("l", { ctrl: true });
+    await same(page, "last", ["l", false]);
+    await page.key("x", { ctrl: true, alt: true });
+    await same(page, "editor.text", "xyza");
+    assert.match(await page.evaluate("(() => { try { editor.options({ keys: { 'Meta+x': null } }); } catch (error) { return error.message; } })()"), /not a key/);
+    // A keyboard with other letters: the shortcut is the key of that place.
+    await page.evaluate(`$("#one .bk-keys").dispatchEvent(new KeyboardEvent("keydown",
+        { key: "\u044F", code: "KeyZ", ctrlKey: true, bubbles: true, cancelable: true }))`);
+    await same(page, "editor.text", "a");
+});
+
+// The mouse, the finger and who does not see --------------------------------------------------------
+
+test("pointing", "the mouse", async (page) => {
+    await make(page, { text: `${CODE}one two\n`, language: "javascript" });
+    await page.until("rows().length === 5");
+    await page.click(...await page.evaluate("pixel(0, 11)"));
+    await same(page, "[editor.hasFocus, editor.core.selections]", [true, [{ anchor: 11, cursor: 11 }]]);
+    const [x, y] = await page.evaluate("pixel(0, 11)");
+    await page.click(x, y, { clickCount: 2 });
+    await same(page, "editor.core.copied().text", "hello");
+    const [toX, toY] = await page.evaluate("pixel(1, 4)");
+    await page.say("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+    await page.say("Input.dispatchMouseEvent", { type: "mouseMoved", x: toX, y: toY, button: "left", buttons: 1 });
+    await page.say("Input.dispatchMouseEvent", { type: "mouseReleased", x: toX, y: toY, button: "left", clickCount: 1 });
+    await same(page, "editor.core.selections", [{ anchor: 11, cursor: 27 }]);
+    await same(page, "document.querySelectorAll('#one .bk-selection').length", 2);
+    // With Alt, one cursor more.
+    await page.click(...await page.evaluate("pixel(3, 4)"), { modifiers: 1 });
+    await same(page, "document.querySelectorAll('#one .bk-cursor').length", 2);
+    // The arrow of a fold.
+    await page.click(...await page.evaluate("middle('#one .bk-fold')"));
+    await same(page, "[rows().length, editor.hasFocus]", [4, true]);
+    // The same when something is painted while the button is down.
+    const [left, top] = await page.evaluate("middle('#one .bk-fold')");
+    await page.say("Input.dispatchMouseEvent", { type: "mousePressed", x: left, y: top, button: "left", clickCount: 1 });
+    await page.evaluate("editor.changed()");
+    await page.painted();
+    await page.say("Input.dispatchMouseEvent", { type: "mouseReleased", x: left, y: top, button: "left", clickCount: 1 });
+    await same(page, "rows().length", 5);
+    // The wheel moves the text, also before somebody goes in.
+    await page.evaluate("editor.text = Array.from({ length: 200 }, (_, line) => `line ${line}`).join('\\n')");
+    await same(page, "rows()[0]", "line 0");
+    await page.say("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: 400 });
+    await page.until("/^line (1\\d|2\\d)$/.test(rows()[0])");
+});
+
+test("pointing", "a finger", async (page) => {
+    await make(page, { text: Array.from({ length: 100 }, (_, line) => `line ${line}`).join("\n") });
+    await page.until("rows().length > 3");
+    await page.tap(...await page.evaluate("pixel(1, 2)"));
+    await page.until("editor.hasFocus");
+    await page.say("Input.insertText", { text: "xx" });
+    await same(page, "rows()[1]", "lixxne 1");
+    const [x, y] = await page.evaluate("middle('#one')");
+    for (let step = 0; step < 10; step += 1) {
+        await page.say("Input.dispatchTouchEvent", { type: step === 0 ? "touchStart" : "touchMove", touchPoints: [{ x, y: y - 14 * step }] });
+    }
+    await page.say("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.until("editor.core.view().scrollTop > 60");
+    assert.equal(await page.evaluate("editor.core.selections.length === 1 && editor.core.copied().text"), "lixxne 1\n");
+}, { width: 390, height: 844, isPhone: true });
+
+test("pointing", "a screen reader, and leaving with Tab", async (page) => {
+    await make(page, { text: "one two\n\nthree", label: "The query" });
+    await page.evaluate("$('#before').focus()");
+    await page.key("Tab");
+    await page.until("editor.hasFocus");
+    await page.key("ArrowRight");
+    await page.key("ArrowRight");
+    await same(page, "said()", "e");
+    await page.key("ArrowRight", { shift: true });
+    await same(page, "said()", "Selected: e");
+    await page.key("ArrowDown");
+    await same(page, "said()", "Blank line");
+    await page.key("ArrowDown");
+    await same(page, "said()", "three");
+    await page.key("ArrowUp", { ctrl: true, alt: true });
+    await same(page, "said()", "2 cursors");
+    await page.key("Tab");
+    assert.equal(await page.evaluate("editor.hasFocus"), true);
+    await page.key("Escape");
+    await same(page, "said()", "One cursor");
+    await page.key("Tab");
+    await same(page, "document.activeElement.id", "after");
+    await page.key("Tab", { shift: true });
+    await page.until("editor.hasFocus");
+    const { nodes } = await page.say("Accessibility.getFullAXTree");
+    const box = nodes.find(({ role, ignored }) => role?.value === "textbox" && !ignored);
+    assert.equal(box.name.value, "The query");
+    assert.match(box.description.value, /Press Esc and then Tab to leave/);
+});
+
+// Each name of the types is there, and no other one.
+test("app", "the names of the types", async (page) => {
+    await make(page, { text: "a" });
+    const types = fs.readFileSync(path.join(folder, "editor.d.ts"), "utf8");
+    const [, inside] = /export interface Editor {([^]*?)\n}/.exec(types);
+    const named = [...inside.matchAll(/^ {4}(?:readonly )?(\w+)(?=[:(<])/gm)].map(([, name]) => name);
+    const names = await page.evaluate("Object.getOwnPropertyNames(Object.getPrototypeOf(editor)).filter((name) => name !== 'constructor')");
+    assert.deepEqual(names.toSorted(), named.toSorted());
+    const [, options] = /export interface Options {([^]*?)\n}/.exec(types);
+    const known = [...options.matchAll(/^ {4}(\w+)\?:/gm)].map(([, name]) => name);
+    const given = await page.evaluate("Object.keys(editor.options({ label: 'a', describedBy: 'after', tabSize: 2 })).filter((name) => name !== 'words')");
+    assert.deepEqual(given.toSorted(), known.toSorted());
+});
+
+// What an app does --------------------------------------------------------------------------------
+
+test("app", "the text, the language and the options", async (page) => {
+    await make(page, { text: "a\nb", path: "x.py", tabSize: 3 });
+    await same(page, "editor.language", "python");
+    await page.evaluate("editor.text = 'x = 1\\n'");
+    await same(page, "[rows(), heard]", [["x = 1", ""], ["change"]]);
+    await page.evaluate("editor.text = 'x = 1\\n'"); // The same one is no change, and undo has nothing of it.
+    assert.deepEqual(await page.evaluate("heard"), ["change"]);
+    await page.evaluate("editor.run('undo')");
+    await same(page, "editor.text", "a\nb");
+    await page.evaluate("editor.language = null");
+    assert.equal(await page.evaluate("editor.language"), null);
+    assert.equal(await page.evaluate("editor.core.settings().tabSize"), 3);
+    // An event that nobody hears any more.
+    await page.evaluate("(() => { let count = 0; const stop = editor.on('change', () => { count += 1; }); editor.run('type', { text: 'c' }); stop(); editor.run('type', { text: 'd' }); window.count = count; })()");
+    assert.equal(await page.evaluate("count"), 1);
+    assert.equal(await page.evaluate("getComputedStyle($('#one .bk-number')).textAlign"), "right");
+    await page.evaluate("editor.options({ lineNumbers: false, wrap: true })");
+    await same(page, "$('#one .bk-margin').textContent", "");
+    await page.evaluate("editor.text = 'word '.repeat(100)");
+    await page.until("rows().length > 3");
+    const wrong = (code) => page.evaluate(`(() => { try { ${code}; return null; } catch (error) { return error.code; } })()`);
+    assert.equal(await wrong("editor.options({ theme: 'blue' })"), "invalid");
+    assert.equal(await wrong("editor.options({ theme: { colours: { keywords: 'red' } } })"), "invalid");
+    assert.equal(await wrong("editor.on('changes', () => {})"), "invalid");
+    assert.equal(await wrong("editor.language = 'nothing'"), "invalid");
+    assert.equal(await page.evaluate("make({}, '#nothing').catch((error) => error.code)"), "invalid");
+});
+
+test("app", "all is replaced, and what is typed waits for it", async (page) => {
+    await make(page, { text: "x\n".repeat(30000) });
+    await page.evaluate("editor.focus()");
+    await page.key("f", { ctrl: true });
+    await page.until("editor.isFinding && document.activeElement.classList.contains('bk-wanted')");
+    await page.say("Input.insertText", { text: "x" });
+    await page.until("$('.bk-found').textContent.endsWith(' of 19999')");
+    await page.evaluate("$('.bk-instead').focus()");
+    await page.say("Input.insertText", { text: "yy" });
+    await page.evaluate("(() => { heard.length = 0; $('.bk-replaceAll').click(); editor.run('top'); for (const text of 'MY') editor.run('type', { text }); window.waited = editor.isWaiting; })()");
+    assert.equal(await page.evaluate("waited"), true);
+    await page.until("!editor.isWaiting && editor.text.startsWith('MYyy\\nyy\\n') && !editor.text.includes('x')", 30);
+    assert(await page.evaluate("heard.includes('change') && !heard.includes('refused')"));
+    await same(page, "$('.bk-found').textContent", "No results");
+    // The choices of the box, and Esc.
+    await page.evaluate("$('.bk-wanted').select()");
+    await page.evaluate("$('.bk-wanted').focus()");
+    await page.say("Input.insertText", { text: "[" });
+    await page.evaluate("$('.bk-regex').click()");
+    await same(page, "[$('.bk-found').textContent, $('.bk-regex').ariaPressed]", ["Wrong pattern", "true"]);
+    await page.evaluate("$('.bk-wanted').focus()");
+    await page.key("Escape");
+    await same(page, "[editor.isFinding, editor.hasFocus]", [false, true]);
+});
+
+test("app", "the colours", async (page) => {
+    await make(page, { text: "let a = 1;", language: "javascript" });
+    await page.until("$('#one .bk-type-keyword') !== null");
+    const colours = "[getComputedStyle($('.blinky')).backgroundColor, getComputedStyle($('.bk-type-keyword')).color]";
+    assert.deepEqual(await page.evaluate(colours), ["rgb(255, 255, 255)", "rgb(29, 95, 174)"]);
+    await page.evaluate("document.documentElement.style.colorScheme = 'dark'");
+    assert.deepEqual(await page.evaluate(colours), ["rgb(22, 24, 27)", "rgb(143, 188, 245)"]);
+    await page.evaluate("editor.options({ theme: 'light' })");
+    assert.deepEqual(await page.evaluate(colours), ["rgb(255, 255, 255)", "rgb(29, 95, 174)"]);
+    // A variable of the page, and one of the theme over it.
+    await page.evaluate("document.body.style.setProperty('--blinky-keyword', 'red')");
+    assert.equal((await page.evaluate(colours))[1], "rgb(255, 0, 0)");
+    await page.evaluate("editor.options({ theme: { scheme: 'dark', colours: { keyword: 'lime' }, types: { number: 'keyword' } } })");
+    assert.deepEqual(await page.evaluate(colours), ["rgb(22, 24, 27)", "rgb(0, 255, 0)"]);
+    await page.until("document.querySelectorAll('.bk-type-keyword').length === 2");
+    await page.evaluate("editor.options({ theme: 'auto' })");
+    assert.equal((await page.evaluate(colours))[1], "rgb(255, 0, 0)");
+    // The marks of the app: over the text and beside the numbers.
+    await page.evaluate("editor.act(({ document }) => { document.mark({ look: 'error', start: 4, end: 5 }); document.mark({ look: 'stop', start: 0, paint: 'glyph' }); })");
+    await same(page, "[document.querySelectorAll('.bk-row .bk-look-error').length, document.querySelectorAll('.bk-margin .bk-look-stop').length, document.querySelectorAll('.bk-row .bk-look-stop').length]", [1, 1, 0]);
+    // A font of the page: the cursor is where its letters end.
+    await page.evaluate("(() => { document.body.style.setProperty('--blinky-size', '19px'); document.body.style.setProperty('--blinky-row', '31px'); editor.resize(); editor.focus(); editor.run('lineEnd'); })()");
+    await page.painted();
+    const [away, height] = await page.evaluate("(() => { const range = document.createRange(); range.selectNodeContents($('.bk-row')); return [$('.bk-cursor').getBoundingClientRect().left - range.getBoundingClientRect().right, $('.bk-cursor').offsetHeight]; })()");
+    assert(Math.abs(away) < 1.5, `the cursor is ${away} pixels from the end`);
+    assert.equal(height, 31);
+});
+
+test("app", "several texts in one editor", async (page) => {
+    await make(page, { text: "one" });
+    await page.evaluate("(() => { editor.focus(); editor.run('type', { text: 'x' }); window.other = editor.open({ text: 'two', path: 'a.c' }); window.first = editor.show(other); })()");
+    await same(page, "[rows(), editor.language]", [["two"], "c"]);
+    await page.write("y");
+    await same(page, "editor.text", "ytwo");
+    await page.evaluate("editor.show(first)");
+    await same(page, "rows()", ["xone"]);
+    await page.key("z", { ctrl: true });
+    await same(page, "editor.text", "one");
+    await page.evaluate("editor.close(other)");
+    assert.equal(await page.evaluate("(() => { try { editor.close(first); } catch (error) { return error.code; } })()"), "busy");
+    assert.equal(await page.evaluate("(() => { try { editor.show(other); } catch (error) { return error.code; } })()"), "invalid");
+});
+
+// The page around it --------------------------------------------------------------------------------
+
+test("page", "two at once, and one module for both", async (page) => {
+    asked = [];
+    await page.evaluate(`(async () => {
+        const { create } = await import("/editor.js");
+        window.all = await Promise.all([create($("#one"), { text: "one" }), create($("#two"), { text: "two" })]);
+    })()`);
+    await same(page, "[rows('#one'), rows('#two')]", [["one"], ["two"]]);
+    assert.equal(asked.filter((name) => name === "/blinky.wasm").length, 1);
+    assert(!asked.includes("/blinky-fast.wasm"));
+    assert.equal(await page.evaluate("all[0].blinky === all[1].blinky"), true);
+    await page.evaluate("all[0].destroy()");
+    await page.evaluate("all[1].focus()");
+    await page.write("a");
+    await same(page, "all[1].text", "atwo");
+    // The other build, only for who asks for it.
+    await page.evaluate("(async () => { const { fast } = await import('/fast.js'); await make({ text: 'fast', source: fast }); })()");
+    await same(page, "rows()", ["fast"]);
+    assert(asked.includes("/blinky-fast.wasm"));
+});
+
+test("page", "nothing is left after it", async (page) => {
+    await make(page, { text: "a" });
+    await page.evaluate("editor.destroy()");
+    assert.deepEqual(await page.evaluate("[$('#one').childNodes.length, editor.destroy() ?? null]"), [0, null]);
+    const used = await page.evaluate("editor.blinky.memory().used");
+    for (let time = 0; time < 3; time += 1) {
+        await make(page, { text: "abc ".repeat(1000), language: "javascript" });
+        await page.evaluate("(() => { editor.focus(); editor.findOpen(); editor.open({ text: 'another' }); })()");
+        await page.painted();
+        await page.evaluate("editor.destroy()");
+    }
+    assert.equal(await page.evaluate("editor.blinky.memory().used"), used);
+    assert.equal(await page.evaluate("(() => { try { return editor.text; } catch (error) { return error.code; } })()"), "closed");
+    // As a component of React in its strict mode: the first one is taken away before it is ready.
+    await page.evaluate(`(async () => {
+        const { create } = await import("/editor.js");
+        const first = create($("#one"), { text: "first" }).then((one) => one.destroy());
+        window.editor = await create($("#one"), { text: "second" });
+        await first;
+    })()`);
+    await same(page, "[rows(), $('#one').childNodes.length]", [["second"], 1]);
+});
+
+test("page", "an element that is put later, that is hidden, and another size", async (page) => {
+    await page.evaluate(`(async () => {
+        const { create } = await import("/editor.js");
+        window.place = document.createElement("div");
+        place.style.height = "200px";
+        window.editor = await create(place, { text: "word ".repeat(60), wrap: "narrow" });
+        $("#one").append(place);
+    })()`);
+    await same(page, "[rows().length, getComputedStyle($('.bk-row')).position]", [1, "absolute"]);
+    await page.evaluate("$('#one').classList.add('small')");
+    await page.until("rows().length > 5");
+    await page.evaluate("place.style.display = 'none'");
+    await page.painted();
+    await page.evaluate("(() => { editor.text = 'other'; place.style.display = ''; })()");
+    await same(page, "rows()", ["other"]);
+    // Inside of a shadow tree, which has none of the styles of the page.
+    await page.evaluate(`(async () => {
+        const { create } = await import("/editor.js");
+        const root = $("#two").attachShadow({ mode: "open" });
+        root.innerHTML = "<div></div>";
+        root.firstChild.style.height = "100px";
+        window.inside = await create(root.firstChild, { text: "inside" });
+        inside.focus();
+    })()`);
+    await page.write("x");
+    await same(page, "[inside.text, inside.hasFocus, getComputedStyle(inside.element.querySelector('.bk-row')).position]", ["xinside", true, "absolute"]);
+});
+
+test("page", "a module that is not one, and one that fails", async (page) => {
+    const message = await page.evaluate("make({ source: '/nothing.wasm' }).catch((error) => `${error.code}: ${error.message}`)");
+    assert.match(message, /^notFound: .*nothing\.wasm is not a module of WebAssembly, but text\/html\. Give `load`/);
+    assert.match(await page.evaluate("make({ source: '/none.wasm' }).catch((error) => error.message)"), /404/);
+    page.problems.length = 0; // The browser says that one too.
+    await make(page, { text: "my work" });
+    // As if the core found a mistake of its own.
+    await page.evaluate("(() => { const { core } = editor; editor.act(() => { throw Object.assign(new Error('a test'), { code: 'failure' }); }); })()");
+    assert.deepEqual(await page.evaluate("[heard, editor.hasFailed, editor.text]"), [["failure"], true, "my work"]);
+    await page.evaluate("(() => { window.old = editor; })()");
+    await make(page, { text: "again" }, "#two");
+    assert.equal(await page.evaluate("editor.blinky === old.blinky"), false);
+    await same(page, "rows('#two')", ["again"]);
+    await page.evaluate("old.destroy()");
+});
+
+// More pixels than a browser scrolls, and lines from right to left.
+test("page", "a text of a million lines", async (page) => {
+    await make(page, { text: "ab\n".repeat(999_999) + "end" });
+    assert.equal(await page.evaluate("$('.bk-tall').offsetHeight"), 10_000_000);
+    await page.evaluate("$('.bk-scroll').scrollTop = 1e9");
+    await page.until("rows().at(-1) === 'end'");
+    await page.evaluate("$('.bk-scroll').scrollTop = 0");
+    await page.until("editor.core.view().scrollTop === 0");
+    const [x, y] = await page.evaluate("middle('#one')");
+    await page.say("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: 100 });
+    await same(page, "editor.core.view().scrollTop", 100);
+    await page.evaluate("(() => { editor.destroy(); return make({ text: 'say \\u05D0\\u05D1 (3)', bidi: true, view: { direction: 'byText' } }); })()");
+    await page.until("document.querySelectorAll('.bk-run').length > 2");
+    assert.equal(await page.evaluate("getComputedStyle($('.bk-run[dir=rtl]')).direction"), "rtl");
+});
+
+const parts = [...new Set(tests.map(({ part }) => part))];
+assert(only === undefined || parts.includes(only), `there is no part ${only}`);
+for (const { part, name, body, options } of tests) {
+    if (only !== undefined && part !== only) continue;
+    const page = await browser.page({ width: 900, height: 700, ...options });
+    try {
+        await page.open(address);
+        await page.evaluate(HELP);
+        await body(page);
+        assert.deepEqual(page.problems, []);
+        console.log(name);
+    } catch (error) {
+        isWrong = true;
+        console.error(`${name}: ${error.message}\n${page.problems.join("\n")}`);
+    } finally {
+        await page.close();
+    }
+}
+await browser.stop();
+server.close();
+if (isWrong) process.exit(1);

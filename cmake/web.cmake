@@ -35,9 +35,11 @@ endif()
 set(BLK_WEB_LANGUAGES "" CACHE STRING
   "The languages of the module, as in `grammars/`: c;cpp;json. Empty is all of them")
 
-function(blinky_web_module name folder)
-  add_executable(${name} ${web_sources} web/memory.c web/bytes.c)
-  target_link_libraries(${name} PRIVATE blinky_grammars blinky_warnings)
+# `core` is the library that it has inside: `blinky`, or the one for speed.
+function(blinky_web_module name folder core)
+  add_executable(${name} ${web_sources} web/memory.c web/bytes.c $<TARGET_OBJECTS:blinky_grammars>)
+  target_include_directories(${name} PRIVATE "${PROJECT_SOURCE_DIR}/grammars")
+  target_link_libraries(${name} PRIVATE ${core} blinky_warnings)
   # Assertions show the path from the root, as the ones of the core.
   target_compile_options(${name} PRIVATE "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
   set_target_properties(${name} PROPERTIES OUTPUT_NAME blinky SUFFIX .wasm
@@ -61,23 +63,44 @@ endfunction()
 # Or the loop of a `memcpy` would be a call to `memcpy`.
 set_source_files_properties(web/bytes.c PROPERTIES COMPILE_OPTIONS -fno-builtin)
 set(web_folder "${PROJECT_BINARY_DIR}/web")
-blinky_web_module(blinky_web "${web_folder}" ${BLK_WEB_LANGUAGES})
+blinky_web_module(blinky_web "${web_folder}" blinky ${BLK_WEB_LANGUAGES})
 
-configure_file(web/package.json.in "${web_folder}/package.json" @ONLY)
-foreach(file blinky.js blinky.d.ts memory.js)
-  configure_file("web/${file}" "${web_folder}/${file}" COPYONLY)
-endforeach()
-# Who copies the folder has to carry them.
-foreach(file LICENSE THIRD_PARTY_NOTICES.md)
-  configure_file("${file}" "${web_folder}/${file}" COPYONLY)
-endforeach()
+# What the package has besides its modules, in the folder of one.
+function(blinky_web_files folder)
+  configure_file(web/package.json.in "${folder}/package.json" @ONLY)
+  foreach(file README.md blinky.d.ts blinky.js editor.d.ts editor.js fast.d.ts fast.js find.js keys.js
+      look.js memory.js)
+    configure_file("web/${file}" "${folder}/${file}" COPYONLY)
+  endforeach()
+  # Who copies the folder has to carry them.
+  foreach(file LICENSE THIRD_PARTY_NOTICES.md)
+    configure_file("${file}" "${folder}/${file}" COPYONLY)
+  endforeach()
+endfunction()
+blinky_web_files("${web_folder}")
+
+# The package has both builds, so the smallest one also makes the fastest one: the same files as
+# `wasm-fast`, whose own package has it twice.
+if(CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
+  add_library(blinky_fast STATIC ${blinky_sources})
+  target_include_directories(blinky_fast PRIVATE src PUBLIC include)
+  target_link_libraries(blinky_fast PRIVATE blinky_warnings)
+  get_target_property(options blinky COMPILE_OPTIONS)
+  target_compile_options(blinky_fast PRIVATE ${options} -O3)
+  blinky_web_module(blinky_web_fast "${web_folder}" blinky_fast ${BLK_WEB_LANGUAGES})
+  target_compile_options(blinky_web_fast PRIVATE -O3)
+  set_target_properties(blinky_web_fast PROPERTIES OUTPUT_NAME blinky-fast)
+else()
+  add_custom_target(blinky_web_fast ALL COMMAND ${CMAKE_COMMAND} -E copy
+    "${web_folder}/blinky.wasm" "${web_folder}/blinky-fast.wasm" DEPENDS blinky_web VERBATIM)
+endif()
 set(page_folder "${PROJECT_BINARY_DIR}/page")
 foreach(file index.html page.js)
   configure_file("examples/web/${file}" "${page_folder}/${file}" COPYONLY)
 endforeach()
 add_custom_target(blinky_page ALL
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${web_folder}" "${page_folder}/blinky"
-  DEPENDS blinky_web VERBATIM)
+  DEPENDS blinky_web blinky_web_fast VERBATIM)
 
 if(NOT BLK_DEVELOPER)
   return()
@@ -97,7 +120,7 @@ function(blinky_web_test name)
   endif()
   set_tests_properties(${name} PROPERTIES TIMEOUT 120 SKIP_REGULAR_EXPRESSION "^SKIPPED:")
 endfunction()
-blinky_web_module(blinky_web_few "${PROJECT_BINARY_DIR}/web-few" html css json)
+blinky_web_module(blinky_web_few "${PROJECT_BINARY_DIR}/web-few" blinky html css json)
 foreach(part RANGE 3)
   set(name web_module_${part})
   if(part EQUAL 0)
@@ -110,18 +133,19 @@ foreach(part RANGE 3)
 endforeach()
 blinky_web_test(web_guide "${PROJECT_SOURCE_DIR}/tests/web/guide.mjs"
   "${PROJECT_SOURCE_DIR}/docs/guide/web.md" "${web_folder}")
+# `npm` comes with node.
+blinky_web_test(web_package "${PROJECT_SOURCE_DIR}/tests/web/package.mjs" "${web_folder}"
+  "${PROJECT_BINARY_DIR}/web-package" "${PROJECT_SOURCE_DIR}/include/blinky.h")
+foreach(part writing pointing app page)
+  blinky_web_test(web_editor_${part} "${PROJECT_SOURCE_DIR}/tests/web/editor.mjs" "${web_folder}" ${part})
+endforeach()
 blinky_web_test(web_page "${PROJECT_SOURCE_DIR}/tests/web/page.mjs" "${page_folder}")
 # The web site, with the languages of the code that it has. `site/README.md` says how to see it.
 if(CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
   set(site_package "${PROJECT_BINARY_DIR}/site-package")
-  blinky_web_module(blinky_web_site "${site_package}"
+  blinky_web_module(blinky_web_site "${site_package}" blinky
     c cpp javascript typescript python rust go zig html css json markdown shell cmake)
-  foreach(file blinky.js blinky.d.ts memory.js)
-    configure_file("web/${file}" "${site_package}/${file}" COPYONLY)
-  endforeach()
-  foreach(file LICENSE THIRD_PARTY_NOTICES.md)
-    configure_file("${file}" "${site_package}/${file}" COPYONLY)
-  endforeach()
+  blinky_web_files("${site_package}")
   set(site "${PROJECT_BINARY_DIR}/site")
   if(BLK_NODE)
     add_custom_target(blinky_site ALL
@@ -149,4 +173,8 @@ if(build AND NOT BLK_WEB_LANGUAGES)
   blinky_web_test(web_sizes "${PROJECT_SOURCE_DIR}/tests/web/sizes.mjs"
     "${PROJECT_SOURCE_DIR}/docs/guide/web.md" ${build} "${web_folder}/blinky.wasm" "All 95"
     "${few}" "HTML, CSS and JSON")
+  if(build STREQUAL "wasm")
+    blinky_web_test(web_sizes_fast "${PROJECT_SOURCE_DIR}/tests/web/sizes.mjs"
+      "${PROJECT_SOURCE_DIR}/docs/guide/web.md" wasm-fast "${web_folder}/blinky-fast.wasm" "All 95")
+  endif()
 endif()

@@ -34,15 +34,37 @@ const VIEW_NAMED = { wrap: "BLK_WRAP_", wrapOverrideFirst: "BLK_WRAP_",
 // The widths that a page gives in pixels, and their names in the core.
 const VIEW_WIDTHS = { letterWidth: "narrow", wideWidth: "wide", controlWidth: "control" };
 
+// The bytes of a file of this computer in node, whose `fetch` does not read them. Else null. Nothing is
+// imported, or a bundler for pages would look for it.
+function fileRead(address) {
+    const files = address.startsWith("file:")
+        ? globalThis.process?.getBuiltinModule?.("node:fs") : undefined;
+    return files?.promises.readFile(new URL(address)) ?? null;
+}
+
 async function moduleOf(source) {
     let from = await source;
+    let name = "the source";
+    let type = "";
     if (from instanceof WebAssembly.Module) return from;
-    if (typeof from === "string" || from instanceof URL) from = await fetch(from);
+    if (typeof from === "string" || from instanceof URL) {
+        name = String(from);
+        from = await (fileRead(name) ?? fetch(from));
+    }
     if (typeof Response !== "undefined" && from instanceof Response) {
-        if (!from.ok) throw new BlinkyError(`${from.url}: ${from.status}`, "notFound");
+        name = from.url || name;
+        if (!from.ok) throw new BlinkyError(`${name}: ${from.status}`, "notFound");
+        type = from.headers.get("content-type") ?? "";
         from = await from.arrayBuffer();
     }
-    return WebAssembly.compile(from);
+    const bytes = ArrayBuffer.isView(from)
+        ? new Uint8Array(from.buffer, from.byteOffset, from.byteLength) : new Uint8Array(from ?? 0);
+    // Some servers give a page for what is not there, and some bundlers move the script and not this.
+    if (![0, 0x61, 0x73, 0x6D].every((byte, index) => bytes[index] === byte)) {
+        throw new BlinkyError(`${name} is not a module of WebAssembly${type && `, but ${type}`}. ` +
+            "Give `load`, or `source` of `create`, the address of blinky.wasm", "notFound");
+    }
+    return WebAssembly.compile(bytes);
 }
 
 // What may still be called after a failure: it only reads a text, so that a page can save it.
