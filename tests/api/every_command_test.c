@@ -22,6 +22,7 @@
 #define PIECES_MAX 24U
 #define CURSORS_MAX 6U
 #define UNDO_MAX 8U
+#define APP_TAG 7U
 #define NAME_MAX 128U
 
 typedef enum every_rule {
@@ -35,12 +36,13 @@ typedef enum every_rule {
     RULE_CURSORS_FAR,
     RULE_ORDER_FAR,
     RULE_ALONE_FAR,
+    RULE_STEP, // What it writes after an edit of the app is not in the step of undo of the app.
     RULES,
 } every_rule;
 
 static const char *const rule_names[RULES] = {"a cursor goes away", "the order of the cursors",
     "two cursors in a line", "undo and redo", "a cursor that is alone", "a far cursor goes away",
-    "the order of far cursors", "a far cursor that is alone"};
+    "the order of far cursors", "a far cursor that is alone", "the step of the app"};
 
 typedef struct every_case {
     uint8_t text[TEXT_MAX];
@@ -300,6 +302,35 @@ static bool alone_is_right(
     return true;
 }
 
+/// The app writes something with a tag, as a rename in several documents, and then comes the
+/// command. Undo by the tag takes back only what the app wrote (#804). Which edit it is depends on
+/// the case, so that what is made at random is the same for the other rules.
+static bool step_is_right(const every_case *self, const sweep_command *command) {
+    static const sweep_command letter = {
+        .kind = BLK_DO_TYPE, .flags = BLK_HOW_KEYBOARD, .text = "a"};
+    const uint32_t chance = self->text_bytes + (3U * self->count);
+    const blk_piece text = {.text = self->text, .text_bytes = self->text_bytes};
+    blk_editor_answer answer;
+    command_world world;
+    TEST_CHECK(command_world_open(&world, text, self->language, ROOM_LIMITS, 0));
+    TEST_CHECK(blk_editor_select(world.editor, self->selections, self->count, NULL) == BLK_OK);
+    bool is_good = command_world_prepare(&world, command->kind);
+    if (chance % 2U == 0) (void)command_world_do(&world, &letter, &answer, 0);
+    const blk_text *now = blk_document_text(world.document);
+    const uint64_t place = chance % 3U == 0 ? 0 : blk_text_end(now).byte;
+    const blk_edit edit = {
+        .start = place, .end = place, .text = (const uint8_t *)"R", .text_bytes = 1};
+    const blk_command rename = {.size = sizeof(rename), .edits = &edit, .count = 1, .tag = APP_TAG};
+    TEST_CHECK(blk_document_edit(world.document, &rename, NULL) == BLK_OK);
+    is_good = is_good && command_world_do(&world, command, &answer, 0) == BLK_OK;
+    uint32_t tag = 0;
+    const bool has_step = blk_document_undo_tag(world.document, 0, &tag) == BLK_OK;
+    const bool is_right = !is_good || answer.is_edited == 0 || !has_step || tag != APP_TAG;
+    if (!is_right && is_fitting(&world)) command_world_see(&world, &other_seen);
+    command_world_close(&world);
+    return is_right;
+}
+
 static bool is_asked_for(const char *name) {
     const char *asked = getenv("BLINKY_EVERY_COMMAND");
     return asked != NULL && strcmp(asked, name) == 0;
@@ -357,6 +388,7 @@ static void case_check(
     // cursors as any others.
     const bool is_edited = end.is_edited;
     if (!undo_is_good) rule_broken(self, command, &end, RULE_UNDO, is_broken);
+    if (!step_is_right(self, command)) rule_broken(self, command, &end, RULE_STEP, is_broken);
     if (end.done == BLK_OK) {
         if (is_edited && end.after.selections_count < end.apart) {
             rule_broken(

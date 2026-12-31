@@ -2,6 +2,7 @@
 
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
@@ -12,6 +13,7 @@
 #include "edit/spots.h"
 #include "edit/tokens.h"
 #include "edit/typing.h"
+#include "edit/undo.h"
 #include "rules/language.h"
 #include "text/blocks.h"
 #include "text/breaks.h"
@@ -149,6 +151,14 @@ bk_done bk_trim_unusual_breaks(bk_editor *editor) {
         }
     }
     BK_ASSERT(executor->commands_count == editor->cursors.count);
+    // In Monaco they go with what was typed before, and here too. But not with the step of somebody
+    // else, as a rename of the app in several documents, which is undone by its tag (#804).
+    const bool is_mine = bk_undo_is_last(&editor->undo, editor->document->content);
+    const bool writes = executor->is_over || executor->commands[0].count > 0;
+    if (writes && !is_mine && bk_document_group_is_open(editor->document)) {
+        BK_SEEN(BREAKS_APART);
+        bk_document_group_close(editor->document);
+    }
     const bk_do edits = {.kind = BK_DO_EDITS};
     return bk_edits_run(editor, &edits);
 }

@@ -115,6 +115,12 @@ static const struct {
     {"undo wrote what it took back in the other linked range too (#803)",
         "x0 sequence:0 vim_keys:ab2a621003026631 link:0 history:c",
         GETS_TO(LINK_CHANGED_BY_OTHERS)},
+    {"unusual line breaks went away in the step of undo of the app (#804)",
+        "xa4d60a4f676b983c accept:37d58842d88bf564 command:ab33dea931df9d6c select:0 "
+        "replace_all:b3a93612b277 command:d618 sequence:0 command:82d6d69ad79b4ecc vim_line:8 "
+        "window:a02762fd8da3b142 type:fda55cda5fe57c76 undo:90 sequence:4f0a9 sequence:5 undo:0 "
+        "type_apart:0 vim_phrase:ff92cb8be78d7d84 type_apart:0 command:533599f91348c7d5",
+        GETS_TO(BREAKS_APART)},
     {"the late edits of a proposal went in the step of undo of the app (#802)",
         "x0 type:0 resize:0 replace_all:0 edit:0 complete:9 accept:2bafc8f7 fits:0 type:0 "
         "snapshot:0 find_go:0 "
