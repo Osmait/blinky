@@ -40,6 +40,7 @@
     EACH(VIM_KEY_HELD) /* a text that changed while an operator waited */ \
     EACH(VIM_ROWS_FILL) /* a line that is too short for the text of a block */ \
     EACH(VIM_PLACES)    /* a key that the editor writes in the places of a snippet */ \
+    EACH(VIM_PLACES_STEP) /* another step of undo in them, after an arrow or a click */ \
     EACH(VIM_READ_ONLY) /* a key that would write in an editor that is read-only */ \
     EACH(VIM_ROWS_MOVE) /* an arrow before the first letter of a block takes all its rows */ \
     EACH(VIM_ROWS_CUT)  /* a tab of another line that the text of a block cuts */ \

@@ -589,9 +589,9 @@ static blk_selection follow_wanted(const bk_vim_window *window) {
 void bk_vim_follow_places(bk_vim_window *window) {
     if (!window->wrote_places) return;
     BK_ASSERT(window->editor != NULL);
-    window->wrote_places = false;
     // The insert goes on also if it closed the snippet, and then with one cursor.
     bk_vim_follow(window, (bk_vim_told){0});
+    window->wrote_places = false;
     // The next key may come in this same call, and go back to the selection of before.
     blk_selection now = {0};
     window->selected_count = blk_editor_selections(window->editor, &now, 1);

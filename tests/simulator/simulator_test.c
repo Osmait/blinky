@@ -90,6 +90,7 @@ static const struct {
         "mark:6668fbbc6fd97dd1"},
     {"a cursor before a hint of several rows was above the screen",
         "x7a1139dd42cb8478 type:73d edit:6 item:bf31d629afc25a35 type:e3"},
+    {"undo after an arrow in a snippet took what was typed before it", "x0 vim_click_insert:9"},
 };
 
 static void simulator_found(void) {

@@ -1340,6 +1340,74 @@ static void also_with_the_last_300(void) {
     snippets_as_without_vim(900);
 }
 
+/// One key, or a click between the letters of the place, in the text with a snippet and in the one
+/// without it.
+static void places_step(vim_world *const worlds[2], test_random *random) {
+    static const char *const keys[] = {"a", "bc", "d", "<Left>", "<Right>", "<C-g>u"};
+    static char text[WORLD_DOCUMENT_BYTES + 1U];
+    const uint32_t which = (uint32_t)(test_random_next(random) % 9U);
+    (void)vim_world_text(worlds[1], text, sizeof(text));
+    const char *end = strchr(text, ',');
+    TEST_CHECK(end != NULL && end - text >= 4);
+    const uint64_t place = 4U + test_random_next(random) % ((uint64_t)(end - text) - 3U);
+    const bool is_told = test_random_next(random) % 2U == 0;
+    for (uint32_t index = 0; index < 2U; index += 1) {
+        vim_world *world = worlds[index];
+        if (which < sizeof(keys) / sizeof(keys[0])) {
+            TEST_CHECK(vim_world_keys(world, keys[which]) == BLK_OK);
+            continue;
+        }
+        const blk_selection there = {.anchor = place, .cursor = place};
+        TEST_CHECK(blk_editor_select(world->editor, &there, 1, NULL) == BLK_OK);
+        if (!is_told) continue;
+        TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 0) == BLK_OK);
+    }
+}
+
+/// With a snippet open, what is typed after an arrow, a click or CTRL-G `u` is another step of
+/// undo, as in the same text without one (#774).
+static void undo_in_a_place_is_as_in_any_text(void) {
+    static const char *const start = "foo(, b)one two";
+    static char texts[2][WORLD_DOCUMENT_BYTES + 1U];
+    test_random random = {.state = 774U};
+    uint32_t steps = 0;
+    for (uint32_t run = 0; run < 400; run += 1) {
+        vim_world snippet;
+        vim_world plain;
+        const blk_snippet written = {
+            .size = sizeof(written), .text = vim_piece("foo($1, ${2:b})$0")};
+        vim_world_open(&snippet, vim_piece("one two"), 0, (vim_world_size){0});
+        vim_world_open(&plain, vim_piece(start), 4, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&snippet, "i") == BLK_OK);
+        snippet_write(&snippet, &written);
+        TEST_CHECK(blk_vim_window_follow(snippet.vim, snippet.window, 0) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&plain, "i") == BLK_OK);
+        for (uint32_t step = 0; step < 8; step += 1) {
+            places_step((vim_world *const[2]){&snippet, &plain}, &random);
+        }
+        TEST_CHECK(vim_world_keys(&snippet, "<Esc>") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&plain, "<Esc>") == BLK_OK);
+        for (uint32_t step = 0; step <= 8; step += 1) {
+            (void)vim_world_text(&snippet, texts[0], sizeof(texts[0]));
+            (void)vim_world_text(&plain, texts[1], sizeof(texts[1]));
+            const bool is_same = strcmp(texts[0], texts[1]) == 0;
+            if (!is_same) {
+                (void)fprintf(stderr, "run %u, after %u `u`: with a snippet [%s], without [%s]\n",
+                    run, step, texts[0], texts[1]);
+            }
+            TEST_CHECK(is_same);
+            if (strcmp(texts[1], start) == 0) break;
+            TEST_CHECK(vim_world_keys(&snippet, "u") == BLK_OK);
+            TEST_CHECK(vim_world_keys(&plain, "u") == BLK_OK);
+            steps += 1;
+        }
+        TEST_CHECK(strcmp(texts[1], start) == 0);
+        vim_world_close(&plain);
+        vim_world_close(&snippet);
+    }
+    TEST_CHECK(steps > 600);
+}
+
 /// Some keys of an insert with a snippet open, in one call and one by one. The first ones may also
 /// have to wait for room in the middle. A key that is not of the places leaves one cursor, and the
 /// next one of the same call has to know.
@@ -1531,6 +1599,7 @@ int main(void) {
         TEST_CASE(a_snippet_goes_on_with_the_insert),
         TEST_CASE(a_snippet_is_written_as_without_vim), TEST_CASE(also_with_another_300_snippets),
         TEST_CASE(also_with_300_more), TEST_CASE(also_with_the_last_300),
+        TEST_CASE(undo_in_a_place_is_as_in_any_text),
         TEST_CASE(a_dot_after_a_snippet_deletes_nothing),
         TEST_CASE(a_dot_after_a_snippet_for_a_word_deletes_nothing),
         TEST_CASE(places_that_are_joined_go_on_with_the_insert),

@@ -8,6 +8,7 @@
 #include "blinky.h"
 #include "vim/edits.h"
 #include "vim/follow.h"
+#include "vim/insert.h"
 #include "vim/key.h"
 #include "vim/lines.h"
 #include "vim/operators.h"
@@ -43,6 +44,20 @@ static bool places_are_ready(const bk_vim_window *window) {
     return main.cursor == window->cursor;
 }
 
+/// What comes next is another step of undo, and the editor would go on with the letters of before.
+/// The edits of an app are a step, also if they write nothing, and they leave all the cursors where
+/// they are.
+static void places_step(bk_vim_window *window) {
+    const blk_edit nothing = {.start = window->cursor, .end = window->cursor};
+    BK_ASSERT(window->has_places_step);
+    BK_SEEN(VIM_PLACES_STEP);
+    const blk_result done = blk_editor_edit(window->editor, &nothing, 1, NULL);
+    // What refuses it, as a paste that waits for colours, refuses the letter too.
+    BK_ASSERT(done == BLK_NOTHING_TO_DO || done == BLK_BUSY);
+    window->has_places_step = false;
+    window->ends_places_step = false;
+}
+
 static bool places_do(bk_vim_window *window, const blk_editor_command *command) {
     blk_editor_answer said = {.size = sizeof(said)};
     BK_ASSERT(window->change_depth > 0);
@@ -50,6 +65,8 @@ static bool places_do(bk_vim_window *window, const blk_editor_command *command) 
     const bool moves = command->kind == BLK_DO_SNIPPET_NEXT ||
                        command->kind == BLK_DO_SNIPPET_PREVIOUS;
     if (!moves && !bk_vim_room_may_write(window)) return false;
+    if (!moves && !window->insert.has_jumped) bk_vim_insert_go_on(window);
+    if (!moves && window->ends_places_step) places_step(window);
     const blk_result done = blk_editor_do(window->editor, command, &said);
     bk_vim_letters_moved(window->vim); // Also if it is refused.
     const blk_answer answer = {.size = sizeof(answer),
@@ -62,6 +79,7 @@ static bool places_do(bk_vim_window *window, const blk_editor_command *command) 
     if (done == BLK_OK) bk_vim_room_said(window, done, &answer);
     BK_SEEN(VIM_PLACES);
     window->wrote_places = true;
+    if (!moves) window->has_places_step = true;
     return true;
 }
 

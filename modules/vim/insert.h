@@ -48,6 +48,11 @@ void bk_vim_insert_leave(bk_vim_window *window);
 /// indentation that nobody typed after goes away with the next key.
 void bk_vim_insert_click(bk_vim_window *window, uint32_t place);
 
+/// Something is written that no key of `bk_vim_insert_key` writes: in the places of a snippet, or a
+/// register that came after a click. After a cursor key or a click it is another insert, for undo
+/// and for `.`.
+void bk_vim_insert_go_on(bk_vim_window *window);
+
 /// Somebody else changed the text, and the cursor went with it: the indentation that nobody typed
 /// is still the one of its line.
 void bk_vim_insert_indent_goes(bk_vim_window *window);

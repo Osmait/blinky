@@ -374,9 +374,10 @@ typedef struct bk_vim_insert {
     bool is_pasting;    // What comes is of a register or of the app, and closes no pair.
     bk_vim_paste paste; // What CTRL-R waits for.
     bool is_repeating;
-    bool has_moved;      // A cursor key, and nothing typed since.
-    bool has_parts;      // A cursor key, and maybe something typed since.
-    bool is_raw_full;    // Something typed did not fit in `raw`, so it is not done again.
+    bool has_moved;   // A cursor key, and nothing typed since.
+    bool has_jumped;  // `has_moved` with a Tab between two places of a snippet, and no step ends.
+    bool has_parts;   // A cursor key, and maybe something typed since.
+    bool is_raw_full; // Something typed did not fit in `raw`, so it is not done again.
     bool has_left_block; // The line where the block starts was joined with the one before.
     // No line can be broken before the cursor: the text and the place where that was so, and what a
     // line starts with there. The version is zero if nobody knows.
@@ -589,6 +590,10 @@ typedef struct bk_vim_window {
     bool shows_places;            // It left the ones of a snippet the last time.
     bool keeps_selections; // `bk_vim_show` leaves the ones of the editor, once: a snippet has them.
     bool wrote_places;     // The editor did the last key, and the window has to follow it.
+    // The editor joins the letters that it writes in one step of undo until it is told, and it does
+    // not know when a step of this window ends.
+    bool has_places_step;
+    bool ends_places_step;
     uint32_t change_depth;
     uint32_t change_cursor;
     uint32_t change_next_cursor; // For the next step of undo, or BK_VIM_NOWHERE.

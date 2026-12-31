@@ -26,6 +26,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: the marks `A` to `Z` of a line that goes away. If the document refused the edit after it said that there was room, as its
   author may, a mark that was not in the first column **stopped the program**. And after `dd` in the only line of a text the mark
   was in twice its column.
+- **Vim**: with a snippet open, `u` after an arrow, a click or `<C-g>u` in the middle of an insert also took away what was typed
+  before it. It takes only what came after, as without a snippet, and `.` types only that again after a click. A Tab to the next
+  place is no new step, as before.
 - **Guide**: a new page, [Places, views and files](docs/guide/places.md): going to a line that may be in a closed fold, opening a
   file as it was left, a text that nobody writes, selecting a rectangle, and one file in two parts of the window.
 - **Vim**: with a snippet open, a key that is not for its places, as `<C-k>a:`, and another one after it in the same call wrote the

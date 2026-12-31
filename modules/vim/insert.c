@@ -71,6 +71,7 @@ static void insert_open(
     insert->paste = BK_VIM_PASTE_NONE;
     insert->is_repeating = false;
     insert->has_moved = false;
+    insert->has_jumped = false;
     insert->has_parts = false;
     insert->is_raw_full = false;
     insert->has_left_block = false;
@@ -798,8 +799,11 @@ static bool insert_is_repeated(uint32_t key) {
 /// of undo. If `.` does not go there, what was inserted until now is what it does.
 static void insert_go(bk_vim_window *window, uint32_t place, uint32_t key) {
     bk_vim_insert *insert = &window->insert;
+    const bool ends_places = window->ends_places_step;
     BK_ASSERT(window->change_depth > 0);
     BK_ASSERT(place <= bk_vim_size(window));
+    // Nobody but the editor moved it. A click before it still ends the step.
+    insert->has_jumped = window->wrote_places && (!insert->has_moved || insert->has_jumped);
     if (!insert->has_moved) {
         insert_keep_last(window);
         insert_marks(window);
@@ -818,6 +822,7 @@ static void insert_go(bk_vim_window *window, uint32_t place, uint32_t key) {
     }
     window->cursor = place;
     bk_vim_change_begin(window);
+    if (insert->has_jumped) window->ends_places_step = ends_places;
     if (insert->rows_waiting == 0) bk_vim_insert_alone(window);
     insert->start = window->cursor;
     insert->raw.size = 0;
@@ -925,6 +930,7 @@ static void insert_start_again(bk_vim_window *window) {
         return;
     }
     window->insert.has_moved = false;
+    window->insert.has_jumped = false;
     window->insert.is_long = bk_vim_insert_is_long(window);
     // In another line, nothing more goes to the rows of a block.
     const uint32_t row = bk_vim_place_of(window, window->cursor).row;
@@ -983,14 +989,13 @@ static bool insert_prefixed(bk_vim_window *window, uint32_t key) {
     return key == 'U';
 }
 
-/// A click came while the key after CTRL-R or CTRL-V waited for an answer. As if it had come before
-/// CTRL-R, what is typed from here on is another insert.
-static void insert_go_on(bk_vim_window *window) {
+void bk_vim_insert_go_on(bk_vim_window *window) {
+    const bool had_moved = window->insert.has_moved;
     const bool had_changed = window->insert.has_changed;
-    BK_ASSERT(window->insert.has_moved);
-    bk_vim_change_again(window); // Nobody typed the key again, which does it.
+    BK_ASSERT(window->change_depth > 0);
+    if (had_moved) bk_vim_change_again(window); // A key that is done again has not done it.
     insert_start_again(window);
-    insert_starts_at(window, window->cursor, had_changed);
+    if (had_moved) insert_starts_at(window, window->cursor, had_changed);
     BK_ASSERT(!window->insert.has_moved);
 }
 
@@ -1007,7 +1012,7 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     if (!insert_drop_left(window, 0)) return false;
     if (insert->has_moved && (insert->is_literal || insert->paste != BK_VIM_PASTE_NONE)) {
         BK_SEEN(VIM_CLICK_WHILE_WAITING);
-        insert_go_on(window);
+        bk_vim_insert_go_on(window);
     }
     if (insert->is_literal) window->keeps_selections = false; // It is written once.
     if (insert->is_literal) return bk_vim_insert_literal(window, key);

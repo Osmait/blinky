@@ -720,6 +720,7 @@ void bk_vim_change_again(bk_vim_window *window) {
     BK_ASSERT(window->buffer != NULL);
     window->change_version = 0;
     window->insert.has_kept_line = false;
+    window->ends_places_step = window->has_places_step;
     if (window->change_depth == 0 || !window->change_has_edits) return;
     // What was done until now is a place of its own.
     if (window->change_has_own) bk_vim_changes_add(window, window->cursor, window->change_tag);
@@ -747,7 +748,9 @@ void bk_vim_change_typed(bk_vim_window *window) {
     if (window->mode == BK_VIM_COMMAND_LINE) return;
     const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
     if (!inserts) window->change_version = 0;
+    const bool ends_places = window->ends_places_step;
     if (inserts && window->insert.has_moved) bk_vim_change_again(window);
+    if (inserts && window->insert.has_jumped) window->ends_places_step = ends_places;
     const bk_vim_pending *pending = &window->pending;
     const bool is_first = pending->keys_count == 0 && pending->op == BK_VIM_OP_NONE &&
                           pending->await == BK_VIM_AWAIT_NONE;
@@ -773,6 +776,7 @@ void bk_vim_change_begin(bk_vim_window *window) {
             if (window->has_typed_cursor) window->change_cursor = window->typed_cursor;
             window->change_is_around = false;
             window->change_tag = edits_tag_next(window->vim);
+            window->ends_places_step = window->has_places_step;
         }
     }
     window->change_depth += 1;

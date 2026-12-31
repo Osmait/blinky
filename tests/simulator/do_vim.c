@@ -500,20 +500,50 @@ void sim_do_vim_click(sim *self) {
         blk_vim_window_follow(self->vim, editor->window, 1), VIM_ALLOWED);
 }
 
-/// What is typed after a click in Insert mode is another insert: undo takes away only that.
-void sim_do_vim_click_insert(sim *self) {
-    sim_editor *editor = vim_any(self);
-    if (editor == NULL) return;
-    vim_type(self, editor, "<Esc><Esc>i");
-    vim_type(self, editor, sim_choose(self, 2) == 0 ? "ab" : "x<CR>y");
-    const uint64_t place = sim_place(self, editor->of);
+/// The app writes a snippet where Vim inserts, and says it. An arrow leaves only one cursor, which
+/// closes a snippet whose place is there twice, and not one whose place is there once.
+static void vim_write_snippet(sim *self, sim_editor *editor) {
+    const char *text = sim_choose(self, 4) == 0 ? "f($1, ${2:n}, $1)$0" : "f($1, ${2:n})$0";
     if (self->has_ended || vim_state(self, editor).mode != BLK_VIM_INSERT) return;
-    if (vim_state(self, editor).cursor == place) return;
+    const bool is_busy = sim_is_busy(self, editor->of);
+    const blk_snippet snippet = {.size = sizeof(snippet), .text = sim_piece(text)};
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    sim_say(self, "  window %u: a snippet", editor->number);
+    const blk_result done = blk_editor_snippet(editor->editor, &snippet, &answer);
+    if (answer.undo_forgotten > 0) editor->of->may_forget = true;
+    sim_did(self, "blk_editor_snippet", done,
+        SIM_LIMITS | SIM_BIT(BLK_NOTHING_TO_DO) | (is_busy ? SIM_BIT(BLK_BUSY) : 0U));
+    if (done != BLK_OK || self->has_ended) return;
+    sim_vim_did(self, editor, "blk_vim_window_follow",
+        blk_vim_window_follow(self->vim, editor->window, 0), VIM_ALLOWED);
+}
+
+/// The cursor of an insert goes to another place, with an arrow or with a click that nobody tells.
+static bool vim_goes_away(sim *self, sim_editor *editor) {
+    const uint64_t cursor = vim_state(self, editor).cursor;
+    if (sim_choose(self, 4) == 0) {
+        vim_type(self, editor, "<Left>");
+        return !self->has_ended && vim_state(self, editor).cursor != cursor;
+    }
+    const uint64_t place = sim_place(self, editor->of);
+    if (cursor == place) return false;
     const blk_selection there = {.anchor = place, .cursor = place};
     sim_say(self, "  window %u: a click at %u", editor->number, (uint32_t)place);
     const blk_result done = blk_editor_select(editor->editor, &there, 1, NULL);
     sim_did(self, "blk_editor_select", done, editor->is_open ? SIM_BIT(BLK_BUSY) : 0U);
-    if (done != BLK_OK || self->has_ended) return;
+    return done == BLK_OK && !self->has_ended;
+}
+
+/// What is typed after a click or an arrow in Insert mode is another insert: undo takes away only
+/// that, also in the places of a snippet.
+void sim_do_vim_click_insert(sim *self) {
+    sim_editor *editor = vim_any(self);
+    if (editor == NULL) return;
+    vim_type(self, editor, "<Esc><Esc>i");
+    if (sim_choose(self, 3) == 0) vim_write_snippet(self, editor);
+    vim_type(self, editor, sim_choose(self, 2) == 0 ? "ab" : "x<CR>y");
+    if (self->has_ended || vim_state(self, editor).mode != BLK_VIM_INSERT) return;
+    if (!vim_goes_away(self, editor)) return;
     const uint64_t before = sim_hash(editor->of->model.text, editor->of->model.text_bytes);
     vim_type(self, editor, "z");
     const uint32_t flags = vim_state(self, editor).flags;
