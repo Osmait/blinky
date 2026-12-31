@@ -115,6 +115,10 @@ static const struct {
         "paste:bc78f97da4c23739 item:0 command:0 find:0 compose:77fb2 vim_app:0 type_pair:afe "
         "type_pair:f vim_phrase:fef7a833ac4ea642",
         GETS_TO(VIM_REPLACED_KEPT)},
+    {"a snippet inside of another one, and an undo of another window, stopped the program",
+        "xb9092b61eac797c wait:0 vim_insert:0 close:0 snippet:0 type:5dd6994ab7e2f71e history:b "
+        "type:0 accept:b9f41f1259e50 vim_half:0 snippet:c70b905fad352966 wait:0",
+        HAS_NO_PLACE("the step that was apart is not made any more")},
     {"an app could not say the options of a window while a command waited in another one (#828)",
         "xaa24129438e50aa7 vim_keys:1 vim_set:0", GETS_TO(VIM_OPTIONS_WHILE_WAITING)},
     {"what is typed after an edit of the app went in its step of undo (#797)",

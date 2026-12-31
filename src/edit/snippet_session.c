@@ -442,15 +442,7 @@ static void session_transform(bk_editor *editor, const bk_snippet_one *one, bk_d
     if (count == 0) return;
     bk_done applied = {.result = room->result};
     bk_edits_ran ran;
-    // They go on with what this editor wrote, as in Monaco, and never with a step of the app, which
-    // may have a tag to undo it alone.
-    const bk_group_before group = bk_editor_group_before(editor);
-    if (group.is_open && !bk_undo_is_last(&editor->undo, group.content)) {
-        BK_SEEN(TRANSFORM_APART);
-        bk_document_group_close(editor->document);
-    }
     if (room->result == BK_OK) applied = bk_edits_apply(editor, &ran);
-    bk_editor_group_back(editor, &group); // If nothing was written.
     room->text_count = text_before;
     room->result = BK_OK;
     done->answer.forgotten_records += applied.answer.forgotten_records;
@@ -594,7 +586,15 @@ bk_done bk_snippet_session_move(bk_editor *editor, bool is_forward) {
     BK_ASSERT(editor->cursors.count > 0);
     editor->snippets.room.patterns = &editor->room;
     editor->snippets.room.change_steps_left = BK_SNIPPET_CHANGE_STEPS_MAX;
+    // What a place changes goes on with what this editor wrote, as in Monaco, and never with a step
+    // of the app, which may have a tag to undo it alone. When the snippet goes in, it is always of
+    // the step of the snippet: the cursors that undo gives back are the ones of before it.
+    const bk_group_before group = bk_editor_group_before(editor);
+    const bool is_apart = group.is_open && !bk_undo_is_last(&editor->undo, group.content);
+    if (is_apart) bk_document_group_close(editor->document);
     session_move_all(editor, is_forward ? SESSION_FORWARD : SESSION_BACK, &done);
+    if (is_apart && editor->document->content != group.content) BK_SEEN(TRANSFORM_APART);
+    if (is_apart) bk_editor_group_back(editor, &group); // If nothing was written.
     if (editor->cursors.next_count == 0) return done;
     // The first place, before the ones that touch become one.
     const bk_spot first = editor->cursors.next[0].place;

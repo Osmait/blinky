@@ -169,6 +169,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   almost full. And `<C-r>"` asks for the room of all of its letters at once, as `<C-r>a` does.
 - **Vim**: `]p` over a block with the cursor in its first row, as `<C-v>k`, asks for the room of the indentation that it writes, which is
   the one of that row. In a document with little room left the block **went away and nothing took its place**.
+- A snippet that goes inside of another one and changes one of its places at once, as `${1/(.*)/${1:/upcase}/}`, is one
+  step of undo. After what another window or the app wrote it was two, and an undo in the other window **stopped the
+  program**.
 - `blk_lsp_document_hold`, which is new, keeps the text that a server has until it answers a request. rust-analyzer says what a
   proposal imports only when it is asked for it (`completionItem/resolve`), and only while it has the text of when it gave the
   proposals. The guide says how to ask ([Proposals and language servers](docs/guide/servers.md)). `examples/terminal.c` and

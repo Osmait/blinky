@@ -965,6 +965,33 @@ static void a_transform_goes_with_what_was_typed(void) {
     world_close(&self);
 }
 
+// Another window types, and a snippet that goes inside of another one here goes on with its step,
+// as one that somebody accepts. What its places change at once is of the same step, and not of one
+// more, which would keep cursors of the text of before the snippet.
+static void a_transform_is_of_the_step_of_its_snippet(void) {
+    world self;
+    world_open(&self, "");
+    blk_editor *other = NULL;
+    const blk_editor_options options = options_of(&self);
+    TEST_CHECK(blk_editor_create(&options, &other) == BLK_OK);
+    const blk_snippet around = snippet_of("one two $1$0");
+    TEST_CHECK(blk_editor_snippet(self.editor, &around, NULL) == BLK_OK);
+    const blk_editor_command typed = {
+        .size = sizeof(typed), .kind = BLK_DO_TYPE, .text = letters("x"), .text_bytes = 1};
+    TEST_CHECK(blk_editor_do(other, &typed, NULL) == BLK_OK);
+    selects(&self, 9, 9);
+    blk_snippet snippet = snippet_of("${1:o\nxo} ${1/(o)/${1:/upcase}/g}$0");
+    snippet.flags = BLK_SNIPPET_JOINED_TO_LAST;
+    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_OK);
+    text_is(&self, "one two xo\nxo O\nxO");
+    const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO};
+    TEST_CHECK(blk_editor_do(other, &undo, NULL) == BLK_OK);
+    text_is(&self, "one two ");
+    selects(&self, 8, 8);
+    blk_editor_destroy(other);
+    world_close(&self);
+}
+
 // The options of the active choice are these, asked in any order, and no more.
 static void options_are(world *self, const char *const *options, uint32_t count) {
     TEST_CHECK(state_of(self).options_count == count);
@@ -1836,6 +1863,7 @@ int main(void) {
         TEST_CASE(a_snippet_goes_in),
         TEST_CASE(a_transform_is_in_no_step_of_the_app),
         TEST_CASE(a_transform_goes_with_what_was_typed),
+        TEST_CASE(a_transform_is_of_the_step_of_its_snippet),
         TEST_CASE(the_options_of_each_choice),
         TEST_CASE(every_cursor_to_the_edge),
         TEST_CASE(what_a_snippet_forgets),
