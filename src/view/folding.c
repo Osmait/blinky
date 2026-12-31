@@ -61,6 +61,11 @@ static void folding_follow(void *context, const bk_reader *reader, const bk_chan
     bk_folding *folding = context;
     BK_ASSERT(reader != NULL);
     BK_ASSERT(folding->count <= folding->count_max);
+    // When every line that was seen goes away, the projection shows all of them. It heard the
+    // change before, and only it knows: a range that is seen may be one that had no room.
+    const uint64_t shows_all = folding->projection->shows_all;
+    const bool is_shown = shows_all != folding->shows_all;
+    folding->shows_all = shows_all;
     const uint32_t line = change->start.of[BK_SUM_BREAKS];
     const folding_change of = {.line = line,
         .removed = change->end_old.of[BK_SUM_BREAKS] - line,
@@ -68,16 +73,11 @@ static void folding_follow(void *context, const bk_reader *reader, const bk_chan
     if (folding->count == 0 || (of.removed == 0 && of.added == 0)) return;
     folding->has_moved = true;
     uint32_t count = 0;
-    for (uint32_t index = 0; index < folding->count; index += 1) {
+    for (uint32_t index = 0; index < folding->count && !is_shown; index += 1) {
         bk_fold_hidden range = folding->hidden[index];
         if (!hidden_move(&range, &of)) continue;
         folding->hidden[count] = range;
         count += 1;
-    }
-    // When every line that was seen goes away, the projection shows all of them.
-    if (count > 0) {
-        const bk_line first = {folding->hidden[0].first};
-        if (bk_projection_is_seen(folding->projection, first)) count = 0;
     }
     folding->count = count;
 }
@@ -176,6 +176,18 @@ static uint32_t folding_change_lines(
     return left_out;
 }
 
+// All that the folds hide. Two ranges that an edit left together may be one span with what the app
+// hides, and to show one of them needs room: without it, nobody would ever show it. The ones of all
+// the text cut no span, so they are never refused.
+static void folding_show_all(bk_folding *folding) {
+    bk_projection *projection = folding->projection;
+    const uint32_t lines = bk_spans_lines(&projection->spans);
+    BK_ASSERT(lines > 0);
+    const bk_result result = bk_projection_show(
+        projection, (bk_line){0}, lines, BK_HIDDEN_BY_FOLDS);
+    BK_ASSERT(result == BK_OK);
+}
+
 // Whether the ranges that were left out may be hidden now, though the folds are the same.
 static bool folding_has_new_room(const bk_folding *folding) {
     const bk_projection *projection = folding->projection;
@@ -209,9 +221,8 @@ bool bk_folding_apply(bk_folding *folding) {
     // does not, so then it starts again.
     if (folding_change_lines(folding->projection, hidden, next, false) > 0 ||
         folding->left_out > 0) {
-        const folding_ranges none = {.of = NULL, .count = 0};
-        (void)folding_change_lines(folding->projection, hidden, none, false);
-        hidden = none;
+        folding_show_all(folding);
+        hidden = (folding_ranges){.of = NULL, .count = 0};
     }
     folding->left_out = folding_change_lines(folding->projection, next, hidden, true);
     folding->alone = folding->projection->spans.alone_count;
@@ -259,6 +270,7 @@ bk_result bk_folding_attach(bk_folding *folding, bk_projection *projection, cons
     folding->count = 0;
     folding->is_applied = false;
     folding->has_moved = false;
+    folding->shows_all = projection->shows_all;
     folding->left_out = 0;
     return BK_OK;
 }
@@ -268,7 +280,9 @@ void bk_folding_detach(bk_folding *folding) {
     BK_ASSERT(folding->projection->document == folding->document);
     const folding_ranges hidden = {.of = folding->hidden, .count = folding->count};
     const folding_ranges none = {.of = NULL, .count = 0};
-    (void)folding_change_lines(folding->projection, hidden, none, false);
+    if (folding_change_lines(folding->projection, hidden, none, false) > 0) {
+        folding_show_all(folding);
+    }
     bk_followers_remove(folding->document, folding);
     folding->document = NULL;
     folding->count = 0;

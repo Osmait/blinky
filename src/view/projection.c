@@ -774,6 +774,7 @@ static void lines_follow(
     // The only lines that were seen may be the ones that went away.
     if (bk_spans_rows(&projection->spans) == 0) {
         bk_spans_show(&projection->spans, 0, lines, BK_HIDDEN_BY_ALL);
+        projection->shows_all += 1;
         projection->measured = 0;
         bk_vertical_refresh(projection, (bk_line){0}, lines);
     } else {

@@ -18,16 +18,17 @@ typedef struct bk_folding {
     bk_document *document; // NULL if it follows none.
     bk_projection *projection;
     const bk_folds *folds;
-    bk_fold_hidden *hidden; // What it hid, in order. The edits move it.
+    bk_fold_hidden *hidden; // What it hid, or had no room for, in order. The edits move it.
     bk_fold_hidden *next;
     uint32_t count;
     uint32_t count_max;
-    uint64_t version;  // The one of the folds that is in the view.
-    bool is_applied;   // Otherwise `version` says nothing.
-    bool has_moved;    // An edit added or removed lines while some were hidden.
-    uint32_t left_out; // Ranges that the projection could not hide or show, the last time.
-    uint32_t alone;    // `alone_count` of its spans after that, and `hides`: with fewer, or with
-    uint64_t hides;    // others hidden, there may be room for the ones that were left out.
+    uint64_t version;   // The one of the folds that is in the view.
+    uint64_t shows_all; // Of the projection. With another one, nothing is hidden any more.
+    bool is_applied;    // Otherwise `version` says nothing.
+    bool has_moved;     // An edit added or removed lines while some were hidden.
+    uint32_t left_out;  // Ranges that the projection could not hide or show, the last time.
+    uint32_t alone;     // `alone_count` of its spans after that, and `hides`: with fewer, or with
+    uint64_t hides;     // others hidden, there may be room for the ones that were left out.
 } bk_folding;
 
 /// `ranges_max`: how many may be hidden, which is the sum of the limits of the folds.

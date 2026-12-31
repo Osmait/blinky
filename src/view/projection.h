@@ -113,6 +113,7 @@ typedef struct bk_projection {
     uint64_t widths;      // It goes up when the letters may be as wide as they were not.
     uint64_t widths_seen; // The changes of the widths of the app, then.
     uint64_t hides;       // It goes up when lines are hidden or seen again.
+    uint64_t shows_all;   // It goes up when an edit takes out all that was seen: nobody hides now.
     uint64_t measures;    // It goes up when some lines are measured: the rows after them may move.
     uint64_t moves;       // It goes up when some rows of a long line that were a guess are counted.
     bk_projection_line line;

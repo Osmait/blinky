@@ -1,7 +1,8 @@
 // An app that folds, gives ranges as a server would, edits, and asks for the guides, with small
 // limits and with a view that comes and goes, whose room the app may take. After each step that
 // ends, the view hides just what is folded, or it has no room, and a command never hides a cursor
-// that was seen.
+// that was seen. With little room, or with lines that the app hides, what the folds hide is still
+// in one that is folded, and without them nothing is.
 #define BLK_UNSTABLE
 #include "blinky.h"
 
@@ -128,18 +129,23 @@ static void folds_check(world *self) {
     TEST_CHECK(blk_folds_get(self->folds, info.count, &none) == BLK_INVALID);
 }
 
+static bool is_hidden_by_folds(const world *self, uint32_t line) {
+    const bk_projection *projection = bk_api_view_projection(self->view);
+    TEST_CHECK(line < lines_of(self));
+    return (bk_spans_at_line(&projection->spans, line).hidden_by & BK_HIDDEN_BY_FOLDS) != 0;
+}
+
 // The lines that are hidden, from the ranges that are folded.
 static void hidden_check(world *self) {
     static bool hidden[LINES_MAX];
     const blk_folds_info info = info_of(self);
     const uint32_t lines = lines_of(self);
-    if (lines > LINES_MAX || self->view == NULL || self->app_hides) return;
+    if (lines > LINES_MAX || self->view == NULL) return;
     if (info.is_stale == 1) return;
     const bk_projection *projection = bk_api_view_projection(self->view);
-    if (info.hidden_left_out > 0) {
+    if (info.hidden_left_out > 0 && !self->app_hides) {
         // Two are kept for each zone, and a range asks for three at most.
         TEST_CHECK(!bk_spans_has_room(&projection->spans, (2U * ZONES_MAX) + 3U));
-        return;
     }
     for (uint32_t line = 0; line < lines; line += 1) {
         hidden[line] = false;
@@ -157,6 +163,8 @@ static void hidden_check(world *self) {
         last = fold;
     }
     for (uint32_t line = 0; line < lines; line += 1) {
+        TEST_CHECK(hidden[line] || !is_hidden_by_folds(self, line));
+        if (info.hidden_left_out > 0 || self->app_hides) continue;
         TEST_CHECK(bk_projection_is_seen(projection, (bk_line){line}) != hidden[line]);
     }
 }
@@ -492,6 +500,9 @@ static void world_close(world *self) {
         self->view = NULL;
     }
     blk_folds_destroy(self->folds);
+    for (uint32_t line = 0; self->view != NULL && line < lines_of(self); line += 1) {
+        TEST_CHECK(!is_hidden_by_folds(self, line));
+    }
     if (self->view != NULL) blk_view_destroy(self->view);
     blk_editor_destroy(self->editor);
     blk_document_indents_destroy(self->indents);

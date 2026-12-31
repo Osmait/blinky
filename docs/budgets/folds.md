@@ -97,7 +97,7 @@ The text never notices, and the answers say what is missing:
 | The limit of ranges | The deepest ones are left out, as in Monaco, and the answer says how many there were |
 | The ranges made by hand, or that stay folded without a range of their own | The last ones are left out, and are counted |
 | The depths, 1,024 | What is deeper has no folds |
-| The room of the view, `spans_max` | The lines of the ranges without room are seen, and `hidden_left_out` counts them. They are tried again when the folds change, or when a step comes after lines or zones gave some room back |
+| The room of the view, `spans_max` | The lines of the ranges without room are seen, and `hidden_left_out` counts them. They are tried again when the folds change, or when a step comes after lines or zones gave some room back. Showing lines may need room too, in the middle of what the app hides: then all the lines of the folds are shown at once, which never does |
 | The lines that a guide may read, 1,024, while the text is not known | It is as far as is known, and the answer says so |
 
 ## For an app
@@ -152,7 +152,8 @@ hide many ranges at once.
 - `folds`: against a model that keeps places of the text and finds the ranges as Monaco writes it, with all the ranges in
   a list, in a test and in a fuzzer.
 - `guides`: against the loops of Monaco, over all the lines.
-- `view/folding`: against the lines that a fold hides, one by one, with random edits.
+- `view/folding`: against the lines that a fold hides, one by one, with random edits. And with little room, or with an app
+  that hides lines and has taller rows: what the folds hide is always in one that is folded, and without them nothing is.
 - `oracle/folds.mjs` runs the controller, the model and the actions of Monaco with random texts, languages, edits,
   commands and selections. Some sessions are in `parity/recorded/folds.jsonl`, with the tests of Monaco, and any other
   number of them can be played and thrown away.

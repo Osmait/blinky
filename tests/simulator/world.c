@@ -3,12 +3,15 @@
 #include "simulator/simulator.h"
 
 #include "api/convert.h"
+#include "api/objects.h"
+#include "base/units.h"
 #include "blinky.h"
 #include "blinky_grammars.h"
 #include "blinky_vim.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
+#include "view/projection.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -472,10 +475,22 @@ void sim_view_open(sim *self, sim_editor *editor) {
     if (done == BLK_OK) view_parts_open(self, editor);
 }
 
+/// Without the folds, and with what the app hid, there is no line that nobody can read.
+static void view_lines_look(const sim_editor *editor) {
+    const uint64_t end = blk_text_end(blk_document_text(editor->of->document)).line;
+    const uint32_t lines = (uint32_t)end + 1U;
+    TEST_CHECK(blk_view_lines_show(editor->view, 0, lines) == BLK_OK);
+    const bk_projection *projection = bk_api_view_projection(editor->view);
+    for (uint32_t line = 0; line < lines; line += 1) {
+        TEST_CHECK(bk_projection_is_seen(projection, (bk_line){line}));
+    }
+}
+
 void sim_view_close(sim *self, sim_editor *editor) {
     (void)self;
     if (editor->sticky != NULL) blk_sticky_destroy(editor->sticky);
     if (editor->folds != NULL) blk_folds_destroy(editor->folds);
+    if (editor->view != NULL) view_lines_look(editor);
     if (editor->view != NULL) blk_view_destroy(editor->view);
     editor->sticky = NULL;
     editor->folds = NULL;
