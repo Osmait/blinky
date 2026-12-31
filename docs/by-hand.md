@@ -61,13 +61,15 @@ On December 31, 2026, Claude made new projects, installed in each one the file o
 opened them in Chromium 158. The tests of the repository do it too without a bundler, in node and in a worker: a bundler and
 TypeScript would be dependencies, so these are by hand. The page and the script are the ones of [the guide](guide/page.md).
 
-| With | The module | `blinky/fast` |
+| With | The module | `@osmait/blinky/fast` |
 | --- | --- | --- |
 | Files as they are, with a server | Found | Found |
-| Vite 8.4.2, its server and what it builds | Found | Its server: found |
+| Vite 8.4.2, its server and what it builds | Found | Found |
 | Vite 7.3.1, what it builds | Found | Not tried |
-| Vite 7.3.1, its server | Found with `optimizeDeps: { exclude: ["blinky"] }`. Without it the error says what to do | The same |
+| Vite 7.3.1, its server | Found with `optimizeDeps: { exclude: ["@osmait/blinky"] }`. Without it the error says what to do | The same |
 | esbuild 0.28.2, bun 1.3.14 | Found if `blinky.wasm` is copied beside the script | Not tried |
+
+All but esbuild and bun was done again, the same day, when its name became `@osmait/blinky`.
 
 TypeScript 6.0.3 with `strict` and `exactOptionalPropertyTypes` takes the types, with `bundler` and with `nodenext`, and refuses an event and a
 colour that do not exist. Nobody has tried webpack, Firefox or Safari, a real telephone, or a screen reader that a person hears.

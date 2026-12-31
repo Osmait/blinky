@@ -6,7 +6,7 @@ WebAssembly, with the colours of 95 languages. It has no dependencies.
 ```html
 <div id="code" style="height: 400px"></div>
 <script type="module">
-    import { create } from "blinky/editor";
+    import { create } from "@osmait/blinky/editor";
 
     const editor = await create(document.getElementById("code"), {
         text: "function hello(name) {\n    return name;\n}\n",
@@ -21,9 +21,9 @@ The element needs a height. The colours follow the `color-scheme` of the page, a
 
 | What to import | What it is |
 | --- | --- |
-| `blinky/editor` | An editor in an element: the keyboard, the mouse, telephones, input methods, the clipboard, screen readers, and a box to find |
-| `blinky` | Only the core, for who paints in another way. It also works in node and in a worker |
-| `blinky/fast` | The address of a larger module, 14 to 23% faster over long files: `create(element, { source: fast })` |
+| `@osmait/blinky/editor` | An editor in an element: the keyboard, the mouse, telephones, input methods, the clipboard, screen readers, and a box to find |
+| `@osmait/blinky` | Only the core, for who paints in another way. It also works in node and in a worker |
+| `@osmait/blinky/fast` | The address of a larger module, 14 to 23% faster over long files: `create(element, { source: fast })` |
 
 - [An editor in a page](https://osmait.github.io/blinky/docs/guide/page.html): from nothing to an editor, with bundlers and
   frameworks, the colours, the keys, and saving.

@@ -4,10 +4,11 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
-- The package for the web has an editor that is ready, `blinky/editor`: `create(element, { text, language })` puts it in an element, with its
+- The package for the web has an editor that is ready, `@osmait/blinky/editor`: `create(element, { text, language })` puts it in an element, with its
   colours as variables of CSS, the keyboard, input methods, telephones, the clipboard, a box to find and a screen reader
-  ([how](docs/guide/page.md)). The web site and `examples/web/` use it. The core alone is `blinky`, as before.
-- The package has both builds of its module, and `blinky/fast` is the address of the second one. `load` reads its module in node too, without
+  ([how](docs/guide/page.md)). The web site and `examples/web/` use it. The core alone is `@osmait/blinky`.
+  That is its name in npm, where it is not yet.
+- The package has both builds of its module, and `@osmait/blinky/fast` is the address of the second one. `load` reads its module in node too, without
   being given its bytes, and says what came when an address gives something that is not a module.
 - An app in Rust has two crates in `rust/`: `blinky`, which is safe, and `blinky-sys`, with the raw declarations, which compiles the library with
   the compiler of the system. A language is a feature, and so is each module ([how](docs/guide/rust.md)). They are not published yet:

@@ -21,7 +21,7 @@ And nobody had used the folder of the build as a dependency of a project with a 
 
 ## Decision
 
-1. **`blinky/editor` is an entry of the package.** `create(element, options)` puts an editor in an element of a page. `blinky`
+1. **`@osmait/blinky/editor` is an entry of the package.** `create(element, options)` puts an editor in an element of a page. `@osmait/blinky`
    alone is as before: it knows nothing of a page, and works in node and in a worker.
 2. **The site and the example use it**, and have no painting of their own. What one of them needs and the other one does not is
    an option, or a style.
@@ -34,8 +34,12 @@ And nobody had used the folder of the build as a dependency of a project with a 
    Its names start with `bk-`. An editor may be put inside of the shadow tree of an app.
 6. **One module for all the editors of a page**, which is asked for with the first one. After a failure the next one asks for
    another.
-7. **What it lacks is reached from it.** `core` is the editor of `blinky`, with all its commands, and `act` does something with it
+7. **What it lacks is reached from it.** `core` is the editor of `@osmait/blinky`, with all its commands, and `act` does something with it
    and paints.
+
+8. **Its name in npm is `@osmait/blinky`.** The owner chose it on December 31, 2026. Nobody can take a name inside of the scope of
+   somebody else, and nobody asked the registry about any. A package with a scope is private unless it says another thing, so
+   `publishConfig` does.
 
 ### How the module is found
 
@@ -43,7 +47,7 @@ And nobody had used the folder of the build as a dependency of a project with a 
 may give another address, the bytes, the answer of `fetch` or a module that was compiled. In node the file is read from the disk.
 What comes and is not a module, as the page of a server that answers always the same, says what came and what to do.
 
-`blinky/fast` is only the address of the other build. A bundler carries that module if an app imports it, and not in any other
+`@osmait/blinky/fast` is only the address of the other build. A bundler carries that module if an app imports it, and not in any other
 case. So both builds are in the package, which takes twice as much in the disk of who develops, and nothing more in a page.
 
 ## What was left out

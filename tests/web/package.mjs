@@ -10,7 +10,7 @@ import { gzipSync } from "node:zlib";
 
 const [folder, out, header] = process.argv.slice(2).map((name) => path.resolve(name));
 const project = path.join(out, "project");
-const installed = path.join(project, "node_modules/blinky");
+const installed = path.join(project, "node_modules/@osmait/blinky");
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(installed, { recursive: true });
 
@@ -29,6 +29,8 @@ const manifest = JSON.parse(fs.readFileSync(path.join(installed, "package.json")
 const version = ["MAJOR", "MINOR", "PATCH"].map((part) =>
     new RegExp(`#define BLK_VERSION_${part} (\\d+)`).exec(fs.readFileSync(header, "utf8"))[1]).join(".");
 assert.equal(manifest.version, version);
+// A name with a scope is private in npm, unless it says so. And nobody publishes it by mistake.
+assert.deepEqual([manifest.name, manifest.publishConfig, manifest.private], ["@osmait/blinky", { access: "public" }, true]);
 assert.equal(manifest.dependencies ?? manifest.peerDependencies, undefined);
 for (const [name, to] of Object.entries(manifest.exports)) {
     for (const file of typeof to === "string" ? [to] : Object.values(to)) {
@@ -48,9 +50,9 @@ for (const file of WANTED.filter((name) => /\.(js|ts)$/.test(name))) {
 
 fs.writeFileSync(path.join(project, "package.json"), '{ "name": "project", "private": true, "type": "module" }\n');
 fs.writeFileSync(path.join(project, "use.js"), `
-import { load } from "blinky";
-import { fast } from "blinky/fast";
-import { create, TYPES, WORDS } from "blinky/editor"; // Without a page it says so, and nothing before that.
+import { load } from "@osmait/blinky";
+import { fast } from "@osmait/blinky/fast";
+import { create, TYPES, WORDS } from "@osmait/blinky/editor"; // Without a page it says so, and nothing before that.
 
 export async function use(source) {
     const blinky = await load(source);
@@ -78,14 +80,14 @@ import { create, fast, use } from "./use.js";
 const wanted = ["// let a = 1;", "comment.js"];
 assert.deepEqual(await use(), wanted);
 assert.deepEqual(await use(fast), wanted);
-assert.deepEqual(await use(import.meta.resolve("blinky/blinky.wasm")), wanted);
+assert.deepEqual(await use(import.meta.resolve("@osmait/blinky/blinky.wasm")), wanted);
 await assert.rejects(use(new Uint8Array([60, 33, 100])), { code: "notFound" });
 await assert.rejects(create(null), { code: "invalid" });
 assert.deepEqual(await new Promise((resolve, reject) => {
     new Worker(new URL("./worker.js", import.meta.url)).on("message", resolve).on("error", reject);
 }), wanted);
 // Also from who does not write modules.
-assert.equal(typeof createRequire(import.meta.url)("blinky").load, "function");
+assert.equal(typeof createRequire(import.meta.url)("@osmait/blinky").load, "function");
 console.log("used by its name");
 `);
 process.stdout.write(execFileSync(process.execPath, ["main.js"], { cwd: project, encoding: "utf8" }));

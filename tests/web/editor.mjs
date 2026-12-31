@@ -1,4 +1,4 @@
-// `blinky/editor` in a page that has nothing else, in Chromium. The page only takes scripts and styles
+// `@osmait/blinky/editor` in a page that has nothing else, in Chromium. The page only takes scripts and styles
 // of its own files (`Content-Security-Policy`), as many sites do. `CHROMIUM` says where the browser is,
 // and without it this is skipped.
 //

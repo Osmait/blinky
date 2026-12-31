@@ -19,11 +19,11 @@ const blocks = (language) => [...fs.readFileSync(page, "utf8")
     .matchAll(new RegExp(`^\`\`\`${language}\n([^]*?)^\`\`\`$`, "gm"))].map(([, code]) => code);
 const [html, style] = blocks("html");
 const code = blocks("js").join("\n");
-assert(code.includes('"blinky/editor"'), "the script loads the package");
+assert(code.includes('"@osmait/blinky/editor"'), "the script loads the package");
 const FILES = {
     "/": ["text/html", html.replace("</title>", `</title>\n${style}`)],
     "/main.js": ["text/javascript",
-        `${code.replaceAll('"blinky/editor"', '"./blinky/editor.js"')}\ndocument.title = "done";\n`],
+        `${code.replaceAll('"@osmait/blinky/editor"', '"./blinky/editor.js"')}\ndocument.title = "done";\n`],
 };
 const server = http.createServer((request, response) => {
     const { pathname } = new URL(request.url, "http://a");

@@ -1,6 +1,6 @@
 # An editor in a page
 
-`blinky/editor` puts an editor in an element: it paints, and has the keyboard, the mouse, telephones, input methods, the
+`@osmait/blinky/editor` puts an editor in an element: it paints, and has the keyboard, the mouse, telephones, input methods, the
 clipboard, a box to find, and what a screen reader needs. For an app that paints by itself there is
 [the core alone](web.md).
 
@@ -10,7 +10,7 @@ The package is not in the registry of npm yet. `cmake --workflow --preset wasm` 
 ([what it needs](web.md)), and `npm pack` there makes the file that a project installs:
 
 ```sh
-npm install ./blinky-0.8.0.tgz
+npm install ./osmait-blinky-0.8.0.tgz
 ```
 
 The page has an element with a height, and a script:
@@ -27,7 +27,7 @@ The page has an element with a height, and a script:
 And this is `main.js`:
 
 ```js
-import { create } from "blinky/editor";
+import { create } from "@osmait/blinky/editor";
 
 const editor = await create(document.getElementById("code"), {
     text: "function hello(name) {\n    return name;\n}\n",
@@ -37,8 +37,8 @@ const editor = await create(document.getElementById("code"), {
 
 That is all. `npx vite` shows it, and `npx vite build` makes the files for a server.
 
-**Without a bundler**, copy the folder `node_modules/blinky` beside the page and write `"./blinky/editor.js"` in place of
-`"blinky/editor"`. A page that is opened as a file, without a server, cannot load modules: any server will do.
+**Without a bundler**, copy the folder `node_modules/@osmait/blinky` beside the page and write `"./blinky/editor.js"` in place of
+`"@osmait/blinky/editor"`. A page that is opened as a file, without a server, cannot load modules: any server will do.
 
 ## The text
 
@@ -164,12 +164,12 @@ script of the package. If a tool moves one and not the other, the error says so.
 | With | What to do |
 | --- | --- |
 | A page without a bundler, Vite 8, and what Vite 7 builds | Nothing |
-| The server of Vite 7 while you work | `optimizeDeps: { exclude: ["blinky"] }` in `vite.config.js` |
-| esbuild, `bun build` | Copy `node_modules/blinky/blinky.wasm` beside the script that they write |
+| The server of Vite 7 while you work | `optimizeDeps: { exclude: ["@osmait/blinky"] }` in `vite.config.js` |
+| esbuild, `bun build` | Copy `node_modules/@osmait/blinky/blinky.wasm` beside the script that they write |
 | Anything else | Put the file where you want, and say its address: `create(element, { source: "/files/blinky.wasm" })` |
 
 `source` takes an address, the bytes, the answer of `fetch` or a module that is compiled already. The other build, larger and faster over
-long files, is `import { fast } from "blinky/fast"` and `source: fast`. [Which build](web.md) has the numbers, and how to make a smaller
+long files, is `import { fast } from "@osmait/blinky/fast"` and `source: fast`. [Which build](web.md) has the numbers, and how to make a smaller
 one with only your languages.
 
 A page with a `Content-Security-Policy` needs `'wasm-unsafe-eval'` in `script-src`. Its styles need nothing.

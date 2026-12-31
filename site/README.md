@@ -35,7 +35,7 @@ The last word is the only folder where the server has it, as in GitHub Pages. Wi
 | `words.mjs` | All that the home page says, and the files that its editor opens. Each number has its page beside |
 | `site.css` | The colours, the fonts and the code, for every page |
 | `home/` | The home page, and its picture for links |
-| `editor/` | The files and the buttons of the editor, which is the one of the package for the web, `blinky/editor` |
+| `editor/` | The files and the buttons of the editor, which is the one of the package for the web, `@osmait/blinky/editor` |
 | `docs/` | The styles and the script of the documentation |
 | `lib/pages.mjs` | Which pages of the repository are in the site. A new page of the guide enters by itself, from the list of the guide |
 | `lib/` | Markdown to HTML, and the colours of the code, which Blinky gives |

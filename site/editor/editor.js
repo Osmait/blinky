@@ -1,5 +1,5 @@
 // The editor of the home page: it takes the place of a picture of itself that the tool wrote in the
-// page. The painting and the keyboard are the ones of the package, `blinky/editor`, and here are only
+// page. The painting and the keyboard are the ones of the package, `@osmait/blinky/editor`, and here are only
 // its files and its buttons.
 import { create } from "../blinky/editor.js";
 

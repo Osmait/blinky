@@ -14,7 +14,7 @@ cmake --workflow --preset wasm-fast # The fastest one, in build/wasm-fast/web.
 They need CMake, Ninja, and a `clang` with its `wasm-ld`, which many systems have in another package, `lld`; the one of Apple
 does not write WebAssembly. `node` is for the tests, and without it they are skipped.
 
-Copy that folder beside your page, or install it ([how](page.md)). `examples/web/` opens and saves files with the editor of the package, and
+Copy that folder beside your page, or install it as `@osmait/blinky` ([how](page.md)). `examples/web/` opens and saves files with the editor of the package, and
 `build/wasm/page` has it ready to be served:
 
 ```sh

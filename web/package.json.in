@@ -1,5 +1,5 @@
 {
-  "name": "blinky",
+  "name": "@osmait/blinky",
   "version": "@PROJECT_VERSION@",
   "description": "A code editor for a page, over a core in WebAssembly that behaves like the one of VS Code",
   "keywords": ["editor", "code-editor", "text-editor", "webassembly", "wasm", "syntax-highlighting"],
@@ -9,6 +9,7 @@
   "repository": { "type": "git", "url": "git+https://github.com/Osmait/blinky.git", "directory": "web" },
   "bugs": "https://github.com/Osmait/blinky/issues",
   "private": true,
+  "publishConfig": { "access": "public" },
   "type": "module",
   "sideEffects": false,
   "engines": { "node": ">=20.16" },

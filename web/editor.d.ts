@@ -74,7 +74,7 @@ export interface TextOptions {
 }
 
 export interface CreateOptions extends Options, TextOptions {
-    /** What `load` of `blinky` gave, or else it is loaded once for all the editors. */
+    /** What `load` of `@osmait/blinky` gave, or else it is loaded once for all the editors. */
     blinky?: Blinky;
     /** Where the module is, as for `load`. */
     source?: Source;
@@ -134,7 +134,7 @@ export interface Events {
 export interface Editor {
     text: string;
     language: string | null;
-    /** The editor of `blinky`, with everything that it has. Call `changed` after changing something
+    /** The editor of `@osmait/blinky`, with everything that it has. Call `changed` after changing something
      * with it, or do it inside of `act`. */
     readonly core: BlinkyEditor;
     readonly blinky: Blinky;
