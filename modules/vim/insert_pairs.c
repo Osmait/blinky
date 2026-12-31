@@ -26,8 +26,10 @@ static bool pairs_are_on(const bk_vim_window *window) {
 void bk_vim_pairs_hear(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(window->editor != NULL);
+    // It costs nearly as much as a key, and in a block as much as its rows.
+    if (blk_editor_pairs_count(window->editor) == 0) return;
     // The editor wrote what the last key did in the places of a snippet, so it knows it.
-    if (!window->has_closed_pair || window->keeps_selections) return;
+    if (window->keeps_selections) return;
     const uint32_t used = vim->scratch.used;
     const bool was_full = vim->scratch.is_full;
     bk_vim_show(window);
@@ -70,7 +72,6 @@ bool bk_vim_pair_type(bk_vim_window *window, bk_vim_text letter, bool *is_done) 
     bk_vim_show(window);
     const blk_range pair = {.start = start, .end = (uint64_t)start + both.size};
     (void)blk_editor_pair_closed(window->editor, window->cursor, pair);
-    window->has_closed_pair = true;
     return true;
 }
 

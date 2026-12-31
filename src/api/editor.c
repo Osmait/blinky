@@ -1061,6 +1061,13 @@ uint32_t blk_editor_growing_get(const blk_editor *editor) {
     return flags;
 }
 
+uint32_t blk_editor_pairs_count(const blk_editor *editor) {
+    BK_ASSERT(editor != NULL);
+    const bk_closed *closed = &api_of_const(editor)->editor.closed;
+    BK_ASSERT(closed->count <= closed->count_max);
+    return closed->count;
+}
+
 // Commands ---------------------------------------------------------------------------------------
 
 // The ways of words, cases and comments, by the command.

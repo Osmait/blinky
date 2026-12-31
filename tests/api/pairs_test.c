@@ -82,13 +82,16 @@ static void the_pairs_of_who_writes_the_letters(void) {
     const blk_selection inside = {.anchor = 2, .cursor = 2};
     TEST_CHECK(blk_editor_select(editor, &inside, 1, NULL) == BLK_OK);
     const blk_range wrote = {.start = 1, .end = 3};
+    TEST_CHECK(blk_editor_pairs_count(editor) == 0);
     TEST_CHECK(blk_editor_pair_closed(editor, 2, wrote) == BLK_OK);
+    TEST_CHECK(blk_editor_pairs_count(editor) == 1);
     TEST_CHECK(pair_typed_at(&self, 2, ")", &close) == BLK_PAIR_GOES_OVER);
     TEST_CHECK(blk_editor_pair_deleted(editor, 2, &pair) == BLK_OK);
     TEST_CHECK(pair.start == 1 && pair.end == 3);
     // Out of the pair, the editor forgets it.
     const blk_selection out = {.anchor = 0, .cursor = 0};
     TEST_CHECK(blk_editor_select(editor, &out, 1, NULL) == BLK_OK);
+    TEST_CHECK(blk_editor_pairs_count(editor) == 0);
     TEST_CHECK(blk_editor_pair_deleted(editor, 2, &pair) == BLK_NOTHING_TO_DO);
     text_is(&self, "f()\n() abc\n");
     world_close(&self);

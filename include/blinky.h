@@ -1216,6 +1216,11 @@ blk_result blk_editor_pair_deleted(blk_editor *editor, uint64_t place, blk_range
 // long as the cursor stays inside. So the cursor goes there before, with `blk_editor_select`.
 blk_result blk_editor_pair_closed(blk_editor *editor, uint64_t place, blk_range pair);
 
+// How many of them the editor remembers, its own ones too. It forgets a pair when a cursor is not
+// inside. So with zero, an app that writes the letters by itself may leave the cursor of the editor
+// where it was until it has written them all.
+uint32_t blk_editor_pairs_count(const blk_editor *editor);
+
 // What the app does before it runs the command again.
 #define BLK_NEXT_END 0U     // Nothing goes next: the result says how it went.
 #define BLK_NEXT_WIDTHS 1U  // Gives the widths of `blk_view_widths_missing`.

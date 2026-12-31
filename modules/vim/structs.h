@@ -603,7 +603,6 @@ typedef struct bk_vim_window {
     bool shows_places;            // It left the ones of a snippet the last time.
     bool keeps_selections; // `bk_vim_show` leaves the ones of the editor, once: a snippet has them.
     bool wrote_places;     // The editor did the last key, and the window has to follow it.
-    bool has_closed_pair;  // The editor may remember one that was closed here.
     // The editor joins the letters that it writes in one step of undo until it is told, and it does
     // not know when a step of this window ends.
     bool has_places_step;

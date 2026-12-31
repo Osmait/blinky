@@ -1401,6 +1401,9 @@ const growth_row growth_rows[] = {
         .letters = ":%normal A(x)<CR>", .prepare = prepare_pairs, .flags = 1),
     RUN("Vim: a pair in each line before a bracket", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
         .letters = ":%normal A(x)<CR>", .prepare = prepare_pairs, .flags = 1, .command = 1),
+    // As many keys as rows: showing the block to the editor before each one would cost both.
+    RUN("Vim: many keys in a block after a pair", CODE, START, AS_MUCH, AS_MUCH, vim,
+        .letters = "Oa(<Esc>qq0q<C-v>G#@q<Esc>", .prepare = prepare_pairs),
     RUN("Vim: :sort", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = ":sort<CR>"),
     RUN("Vim: :m of all lines", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = ":g/^/m0<CR>"),
     RUN("Vim: :m of all lines to the end", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,

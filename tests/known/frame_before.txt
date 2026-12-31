@@ -80,6 +80,7 @@ blk_editor_new_line_indent
 blk_editor_pair_closed
 blk_editor_pair_deleted
 blk_editor_pair_typed
+blk_editor_pairs_count
 blk_editor_seed
 blk_editor_snippet_option
 blk_editor_snippet_state
