@@ -314,6 +314,13 @@ const kinds = [
 		const undo = one([() => `${one(['', '', 'Gvh<Esc>', 'ggVj<Esc>'])}${one(['u', 'u', 'u<C-r>u', ':undo<CR>'])}`, () => `${one(['dd', 'Gvhx', 'yyp'])}${one(['uu', '2u', 'uu<C-r>u', 'uu2<C-r>uu'])}`])();
 		return `${area}${change}${undo}gv${one(['d', 'rZ', '~', 'y', 'jd', '<Esc>`>x', '<Esc>:\'<lt>,\'>s/a/Z/<CR>'])}<Esc>`;
 	}],
+	// The area when its lines go away: each end stays in its column. There are lines enough for it to be before the end of the text.
+	[2, () => {
+		const mode = one(['v', 'V', '<C-v>']);
+		const area = `${one(['', 'w', '3l', '$', 'j', 'jw'])}${mode}${one(['', 'l', 'e', 'j', 'jl', 'w'])}`;
+		const gone = one(['<Esc>dd', '<Esc>ggdd', '<Esc>:1d<CR>', '<Esc>:2d<CR>', '<Esc>kddp', mode === 'V' ? 'd' : 'Vd', '<Esc>Vjd']);
+		return `yyPPPgg${area}${gone}${one(['', 'P', 'u'])}gv${one(['rZ', '~', 'd', 'IZ<Esc>', 'AZ<Esc>', '<Esc>`>rZ', '<Esc>`<lt>rZ'])}<Esc>`;
+	}],
 	// Where `g;` goes after an older change and another one. The rows of a block say two places (#806).
 	[2, () => {
 		const older = one(['jA5<Esc>', 'jA5<Esc>', 'x', 'jx', 'A5<Esc>', 'jjrq', 'Gx', 'jyyp', 'jO<Esc>']);

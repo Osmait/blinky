@@ -185,6 +185,37 @@ static const marks_row area_rows[] = {
     {"jVjdddu:earlier 1<CR>gvd", "ab cd ef g1\nab cd ef g4\nab cd ef g5\nab cd ef g6", false},
 };
 
+/// `gv` after lines of the area went away: an end that was in one is in its column still. As Neovim
+/// 0.13.0 does them.
+static const marks_row gone_rows[] = {
+    {"wVdgvrZ", "ZZZZZZZZ\nmn op qr\nst uv wx", false},
+    {"jwVdgvrZ", "ab cd ef\nZZZZZZZZ\nst uv wx", false},
+    {"jwVdgvAZ<Esc>", "ab cd ef\nmn oZp qr\nst uv wx", false},
+    {"jwv<Esc>ddgvrZ", "ab cd ef\nmn Zp qr\nst uv wx", false},
+    {"jwvl<Esc>ddgvrZ", "ab cd ef\nmn ZZ qr\nst uv wx", false},
+    {"jwvl<Esc>kddgvrZ", "gh ZZ kl\nmn op qr\nst uv wx", false},
+    {"jwvl<Esc>jddgvrZ", "ab cd ef\ngh ZZ kl\nst uv wx", false},
+    {"jwvl<Esc>k3ddgvrZ", "st ZZ wx", false},
+    {"jwvjl<Esc>ddgvrZ", "ab cd ef\ngh ZZZZZ\nZZZZZ wx", false},
+    {"jwvjl<Esc>jddgvrZ", "ab cd ef\ngh ZZZZZ\nZZZZZ qr", false},
+    {"jwvjl<Esc>2ddgvrZ", "ab cd ef\ngh ZZ kl", false},
+    {"jw<C-v>jl<Esc>ddgvrZ", "ab cd ef\ngh ZZ kl\nst ZZ wx", false},
+    {"jw<C-v>jl<Esc>jddgvrZ", "ab cd ef\ngh ZZ kl\nmn ZZ qr", false},
+    {"jw<C-v>jldgvrZ", "ab cd ef\ngh ZZl\nmn ZZr\nst uv wx", false},
+    {"jwVjdgvrZ", "ab cd ef\nZZZZZZZZ", false},
+    {"jwvl<Esc>dd`<rZ", "ab cd ef\nmn Zp qr\nst uv wx", false},
+    {"jwvl<Esc>dd`>rZ", "ab cd ef\nmn oZ qr\nst uv wx", false},
+    {"jwmAdd`ArZ", "ab cd ef\nmn Zp qr\nst uv wx", false},
+    {"GwmAdd`ArZ", "ab cd ef\ngh ij kl\nmn Zp qr", false},
+    {"jwvjl<Esc>:2d<CR>gvrZ", "ab cd ef\nmn ZZ qr\nst uv wx", false},
+    {"jwvjl<Esc>:g/ij/d<CR>gvrZ", "ab cd ef\nmn ZZ qr\nst uv wx", false},
+    {"jwvjl<Esc>ddpgvrZ", "ab cd ef\ngh ZZZZZ\nZZZZZ wx\nmn op qr", false},
+    {"jwvjl<Esc>:2m$<CR>gvrZ", "ab cd ef\nmn oZZZZ\nZZZZZZZZ\nZZZZj kl", false},
+    {"jwvl<Esc>ddugvrZ", "ab cd ef\ngh ZZ kl\nmn op qr\nst uv wx", false},
+    {"jwvjl<Esc>jddugvrZ", "ab cd ef\ngh ZZZZZ\nZZZZZ qr\nst uv wx", false},
+    {"jwvjl<Esc>jdduddgvrZ", "ab cd ef\ngh ZZZZZ\nZZZZZ qr", false},
+};
+
 static uint32_t marks_check(const char *text, const marks_row *row) {
     static char after[TEXT_MAX];
     vim_world world;
@@ -221,6 +252,14 @@ static void a_mark_of_a_file_keeps_its_column(void) {
     uint32_t wrong = 0;
     for (size_t index = 0; index < sizeof(far_rows) / sizeof(far_rows[0]); index += 1) {
         wrong += marks_check("one two", &far_rows[index]);
+    }
+    TEST_CHECK(wrong == 0);
+}
+
+static void the_area_keeps_its_columns(void) {
+    uint32_t wrong = 0;
+    for (size_t index = 0; index < sizeof(gone_rows) / sizeof(gone_rows[0]); index += 1) {
+        wrong += marks_check("ab cd ef\ngh ij kl\nmn op qr\nst uv wx", &gone_rows[index]);
     }
     TEST_CHECK(wrong == 0);
 }
@@ -879,7 +918,7 @@ int main(void) {
         TEST_CASE(a_mark_of_a_line_is_in_its_first_letter),
         TEST_CASE(a_mark_goes_away_with_its_line), TEST_CASE(a_mark_keeps_its_column),
         TEST_CASE(a_mark_of_a_file_keeps_its_column), TEST_CASE(an_undo_gives_the_area_back),
-        TEST_CASE(each_mark_is_as_in_a_list_of_lines), TEST_CASE(each_step_gives_its_area_back),
-        TEST_CASE(an_old_step_leaves_the_marks)};
+        TEST_CASE(the_area_keeps_its_columns), TEST_CASE(each_mark_is_as_in_a_list_of_lines),
+        TEST_CASE(each_step_gives_its_area_back), TEST_CASE(an_old_step_leaves_the_marks)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

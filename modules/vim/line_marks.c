@@ -56,8 +56,8 @@ static void line_marks_look(
     if (mark->is_leaving) window->buffer->has_leaving = true;
 }
 
-/// One of `A` to `Z` does not go away with its line. It stays in its column, in the line that comes
-/// to be there.
+/// One of `A` to `Z`, or an end of the last area, does not go away with its line. It stays in its
+/// column, in the line that comes to be there.
 static void line_marks_look_far(
     bk_vim_window *window, const line_marks_lines *lines, bk_vim_mark *mark) {
     line_marks_look(window, lines, mark);
@@ -89,6 +89,8 @@ static void line_marks_leave(bk_vim_window *window, const line_marks_lines *line
         if (index >= BK_VIM_MARKS_SMALL) line_marks_look_far(window, lines, &buffer->marks[index]);
     }
     line_marks_look(window, lines, &buffer->specials[BK_VIM_MARK_INSERT]);
+    line_marks_look_far(window, lines, &buffer->specials[BK_VIM_MARK_VISUAL_START]);
+    line_marks_look_far(window, lines, &buffer->specials[BK_VIM_MARK_VISUAL_END]);
     for (uint32_t index = 0; index < vim->windows_max; index += 1) {
         bk_vim_window *other = &vim->windows[index];
         if (other->buffer != buffer) continue;
@@ -129,6 +131,8 @@ void bk_vim_marks_left(bk_vim_window *window, bool is_done) {
         line_marks_forget(window, &buffer->marks[index], is_done);
     }
     line_marks_forget(window, &buffer->specials[BK_VIM_MARK_INSERT], is_done);
+    line_marks_stay(window, &buffer->specials[BK_VIM_MARK_VISUAL_START], is_done);
+    line_marks_stay(window, &buffer->specials[BK_VIM_MARK_VISUAL_END], is_done);
     for (uint32_t index = 0; index < vim->windows_max; index += 1) {
         bk_vim_window *other = &vim->windows[index];
         if (other->buffer != buffer) continue;

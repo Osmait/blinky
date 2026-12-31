@@ -121,6 +121,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `g;` after an insert in a block, as `<C-v>jjIx<Esc>`, keeps the place of an older change of its second row, as Vim does, and it is
   the same if the insert waited for room.
 - **Vim**: the message of before stays after an `:earlier 9s` that waited for room in the middle, as when it does not wait.
+- **Vim**: `gv`, `` `< `` and `` `> `` keep their column when the line of the area goes away, as in Vim: after `wVd`, `gv` selects from the
+  second word of the line that comes there. It went to the start of that line.
 - `blk_editor_pairs_count` says how many of the pairs that closed by themselves the editor remembers, for an app that writes the letters by
   itself. With zero it has no need to say where the cursor is between two of them.
 - **Vim**: with `BLK_VIM_CLOSES_PAIRS`, a count, a `.`, a macro and a mapping write the same as their keys one by one. `2.` over `o"x<Esc>` went
