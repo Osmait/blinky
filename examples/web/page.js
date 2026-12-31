@@ -66,7 +66,6 @@ function open(bytes, path) {
     text?.close();
     [text, editor] = [opened, over];
     kept.clear();
-    $("rows").style.tabSize = editor.settings().tabSize; // Or the browser has its own.
     waiting.length = 0;
     name = path;
     saved = text.info().content;
@@ -157,6 +156,8 @@ function spanOf(piece) {
     span.className = [themed(THEME, piece.type) ?? "", ...piece.looks].join(" ");
     if (piece.isBlanks) span.classList.add("blanks");
     span.textContent = piece.text;
+    // Some tabs. The tab stops of a browser are not the ones of the editor.
+    if (piece.width !== null) span.style.cssText = `display:inline-block;width:${piece.width}px`;
     return span;
 }
 

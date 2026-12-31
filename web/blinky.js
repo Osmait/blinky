@@ -898,41 +898,67 @@ class FrameReader {
     inside(row) {
         const inside = { letters: null, runs: null };
         const isOrdered = (row.flags & this.memory.constants.BLK_FRAME_ROW_IS_ORDERED) !== 0;
+        if (isOrdered) inside.runs = this.runs(row);
         const ends = [];
-        const content = { pieces: this.pieces(row, ends), runs: null };
-        if (isOrdered) {
-            inside.runs = this.runs(row);
-            content.runs = this.runsPainted(row, inside.runs, content.pieces, ends);
-        }
+        const content = { pieces: this.pieces(row, inside, ends), runs: null };
+        if (isOrdered) content.runs = this.runsPainted(row, inside.runs, content.pieces, ends);
         content.decorations = this.decorations(row, inside);
         inside.content = content;
         return inside;
     }
 
-    // The byte where each one ends goes to `ends`.
-    pieces(row, ends) {
+    // The byte where each one ends goes to `ends`. The tabs are apart from the letters beside them, as
+    // only the core knows how wide they are: a browser counts its tab stops in another way.
+    pieces(row, inside, ends) {
         const { memory, frame } = this;
+        const text = frame.text + row.text;
+        const bytes = memory.bytes.subarray(text, text + row.bytes).includes(TAB)
+            ? memory.bytes.slice(text, text + row.bytes) : null;
+        // It may take memory, and then what was read of it before is of no use.
+        if (bytes !== null && inside.runs === null) inside.letters ??= this.letters(row);
         const { size, places: [start, end, token, flags, looks, looksCount] } = this.shared.pieces;
         const words = memory.words(frame.pieces + 4 * row.pieces * size, row.piecesCount * size);
         const { BLK_PIECE_BLANKS, BLK_PIECE_CONTROL } = memory.constants;
-        const text = frame.text + row.text;
         // In a row of ASCII a byte is a unit, so its text is read once.
         const whole = memory.text(text, row.bytes);
         const isAscii = whole.length === row.bytes;
         const pieces = [];
         for (let at = 0; at < words.length; at += size) {
-            const from = words[at + start];
             const to = words[at + end];
-            ends.push(to);
-            pieces.push({
-                text: isAscii ? whole.slice(from, to) : memory.text(text + from, to - from),
-                type: this.type(words[at + token]),
-                isBlanks: (words[at + flags] & BLK_PIECE_BLANKS) !== 0,
-                isControl: (words[at + flags] & BLK_PIECE_CONTROL) !== 0,
-                looks: this.looks(words[at + looks], words[at + looksCount]),
-            });
+            for (let from = words[at + start], isOver = false; !isOver;) {
+                const stop = bytes === null ? to : this.pieceEnd(bytes, from, to, inside);
+                const isTabs = from < stop && bytes?.[from] === TAB;
+                ends.push(stop);
+                pieces.push({
+                    text: isAscii ? whole.slice(from, stop) : memory.text(text + from, stop - from),
+                    type: this.type(words[at + token]),
+                    isBlanks: (words[at + flags] & BLK_PIECE_BLANKS) !== 0,
+                    isControl: (words[at + flags] & BLK_PIECE_CONTROL) !== 0,
+                    looks: this.looks(words[at + looks], words[at + looksCount]),
+                    width: isTabs ? this.tabsWidth(row, inside, from, stop) : null,
+                });
+                from = stop;
+                isOver = from >= to;
+            }
         }
         return pieces;
+    }
+
+    // Where some tabs end, or some letters without any. In a row in two directions a tab is a run.
+    pieceEnd(bytes, start, end, { runs }) {
+        if (start === end) return end;
+        let at = start + 1;
+        if (bytes[start] === TAB) {
+            while (runs === null && at < end && bytes[at] === TAB) at += 1;
+            return at;
+        }
+        while (at < end && bytes[at] !== TAB) at += 1;
+        return at;
+    }
+
+    tabsWidth(row, inside, start, end) {
+        if (inside.runs !== null) return inside.runs.find((run) => run.start === start)?.width ?? 0;
+        return this.left(row, inside, end) - this.left(row, inside, start);
     }
 
     // The boxes of some bytes of a row in two directions, from the left.

@@ -313,6 +313,49 @@ async function tabs() {
     assert.ok(Math.abs(cursor - left - width) < 1, `${letter} is at ${left}, not at ${cursor}`);
 }
 
+// Any letters before a tab, also in a row that goes on from the one before: find gives a box to each
+// letter, where the core says that it is, and the browser painted the letter there (#815).
+async function tabsByChance() {
+    const parts = ["\t", "\t", "\t\t", "a", "bc", "word ", " ", "字", "漢字"];
+    let state = 815;
+    const chance = (count) => {
+        state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+        return (state >>> 16) % count;
+    };
+    const line = (count) => Array.from({ length: count }, () => parts[chance(parts.length)]).join("");
+    const lines = ["字bc\tx", `  ${"word ".repeat(40)}\tone\ttwo`, "\t\tb",
+        ...Array.from({ length: 8 }, () => line(16)), ...Array.from({ length: 2 }, () => line(150))];
+    await choose(`["${lines.join("\\n").replaceAll("\t", "\\t")}"]`, "chance.txt");
+    await until(`${ROWS}[0]`, lines[0]);
+    await evaluate(`document.getElementById("wrap").click()`);
+    await until(`${ROWS}.length > ${lines.length + 3}`, true);
+    await key("f", { ctrl: true });
+    await evaluate(`(() => {
+        document.getElementById("regex").checked = true;
+        const wanted = document.getElementById("wanted");
+        wanted.value = "[^\\\\t]"; // A match in each letter that can be seen.
+        wanted.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    const boxesOf = (row) => `[...new Set([...document.querySelectorAll("#rows .row")[${row}]
+        .querySelectorAll(".match, .matchCurrent")].map(({ style }) => parseFloat(style.left)))]
+        .sort((one, other) => one - other)`;
+    await until(`${boxesOf(0)}.length`, lines[0].length - 1);
+    const rows = await evaluate(`${ROWS}.length`); // Now that the bar of find took some of them.
+    let seen = 0;
+    for (let row = 0; row < rows; row += 1) {
+        const letters = (await lettersOf(row)).filter(([letter]) => letter !== "\t");
+        await until(`${boxesOf(row)}.length`, letters.length);
+        const boxes = await evaluate(boxesOf(row));
+        letters.forEach(([letter, left], at) => assert.ok(Math.abs(left - boxes[at]) < 2,
+            `${letter} of the row ${row} is painted at ${left}, and it is at ${boxes[at]}`));
+        seen += letters.length;
+    }
+    assert.ok(seen > 300, `${seen} letters`);
+    await evaluate(`document.getElementById("regex").checked = false`);
+    await key("Escape");
+    await evaluate(`document.getElementById("wrap").click()`);
+}
+
 // Hebrew: the browser puts its letters where the core says, and the mouse and the cursor go there.
 async function ordered() {
     await choose(`["say שלום (3) now\\nab\\nאב"]`, "hebrew.txt");
@@ -503,7 +546,7 @@ try {
         { width: 900, height: 500, deviceScaleFactor: 1, mobile: false });
     await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
     for (const step of [edits, composes, clicks, finds, asks, addsCursors, holdsShift, tabs,
-        ordered, opens, full, waits, saves]) {
+        tabsByChance, ordered, opens, full, waits, saves]) {
         await step();
         console.log(step.name);
     }

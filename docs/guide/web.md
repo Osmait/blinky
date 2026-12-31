@@ -113,6 +113,9 @@ paint();
 
 - `content` of a row is **the same object** while nothing that is painted in it changes. Keep what you made for each one in
   a `Map`, and most of the times there is one row to make.
+- Tabs are a piece by themselves, and its `width` says how many pixels they take. Paint it so, as with
+  `display: inline-block` and that `width`, and not with the `tab-size` of the browser: its tab stops are not in the same places
+  after a letter that is not as wide as a column, nor in a row that goes on from the one before. Any other piece has `width: null`.
 - `selections`, `cursors` and `guides` of the frame have their pixels too. `looks` of a piece are the names of your marks,
   and `bracket1` to `bracket6` for the brackets by how deep they are.
 - The keyboard is a `textarea` that nobody sees, and what comes from an input method are `composeStart`, `compose` and

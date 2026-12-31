@@ -363,6 +363,9 @@ export interface Piece {
     isControl: boolean;
     /** Of the marks over it, and of the brackets: `bracket1` to `bracket6` and `bracketAlone`. */
     looks: string[];
+    /** Of a piece of tabs, which has nothing else, in pixels. Paint it as wide as this: a browser
+     * counts its tab stops in another way. Letters are as wide as `measure` says, and have null. */
+    width: number | null;
 }
 
 export interface RowDecoration {

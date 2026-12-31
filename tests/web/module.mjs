@@ -345,6 +345,60 @@ test("the cursor is where its box is", () => {
     }
 });
 
+// Numbers that are the same in every run.
+function randomFrom(seed) {
+    let state = seed;
+    return (count) => {
+        state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+        return (state >>> 16) % count;
+    };
+}
+
+// A page that paints each piece after the one before has them where the cursor is, whatever is
+// before a tab: letters that are not as wide as a column, or the start of a row that goes on (#815).
+test("a tab says how wide it is", () => {
+    const measure = (letter) => (letter > "\u2000" ? 14 : letter > "\u0500" ? 9 : 8.5);
+    const widthOf = ({ text, width }) =>
+        width ?? [...text].reduce((sum, letter) => sum + (letter === " " ? 8.5 : measure(letter)), 0);
+    let tabs = 0;
+    for (let seed = 1; seed <= 60; seed += 1) {
+        const choose = randomFrom(seed);
+        const letters = ["\t", "\t", "\t\t", "a", "bc", " ", "  ", "字", "漢字", "é",
+            ...(seed % 3 === 0 ? ["א", "שלום"] : [])];
+        const line = () => Array.from({ length: choose(24) }, () => letters[choose(letters.length)])
+            .join("");
+        const text = Array.from({ length: 6 }, line).join("\n");
+        const view = { measure, letterWidth: 8.5, width: 150, height: 600, direction: "byText",
+            wrap: seed % 2 === 0 ? "on" : "off", settings: { tabSize: 1 + choose(8) } };
+        withOrder(text, { view }, (editor, document) => {
+            document.mark({ look: "half", start: 0, end: document.placeOf({ line: 3, column: 0 }) });
+            let start = 0; // The byte of the text where a row starts.
+            for (const { content, left, isLast } of editor.frame().rows) {
+                let at = start;
+                let x = left;
+                for (const piece of content.pieces) {
+                    const where = `${seed}: ${JSON.stringify(piece)} of ${JSON.stringify(text)}`;
+                    assert.equal(piece.width !== null, piece.text.includes("\t"), where);
+                    assert.ok(piece.width === null || /^\t+$/.test(piece.text), where);
+                    tabs += piece.width === null ? 0 : 1;
+                    if (content.runs === null) {
+                        const wanted = editor.box(at).left; // A whole pixel.
+                        assert.ok(Math.abs(x - wanted) < 1.1, `${where}: ${x}, not ${wanted}`);
+                    }
+                    x += widthOf(piece);
+                    at += Buffer.byteLength(piece.text);
+                }
+                for (const { width, pieces } of content.runs ?? []) {
+                    const sum = pieces.reduce((all, piece) => all + widthOf(piece), 0);
+                    assert.ok(Math.abs(sum - width) < 0.2, `${seed}: a run of ${width} has ${sum}`);
+                }
+                start = at + (isLast ? 1 : 0);
+            }
+        });
+    }
+    assert.ok(tabs > 500, `${tabs}`);
+});
+
 // The marks that say to which side a line goes, as a font has them: without width.
 const LEFT_MARK = "\u200E";
 const RIGHT_MARK = "\u200F";
