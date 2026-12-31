@@ -79,3 +79,17 @@ types in both ways. Installing the package brings no React. Vite says that `"use
 a server, and in a page nothing is wrong without it.
 
 Nobody has tried webpack, Next, React 18, Firefox or Safari, a real telephone, or a screen reader that a person hears.
+
+## The crates for Rust, from outside
+
+On December 31, 2026, with Rust 1.96 on Linux, without the network and with nothing but the crate `cc` in the cache of cargo. A new project with `cargo new`,
+the lines of `Cargo.toml` and the program of [the guide](guide/rust.md), as they are but for the address:
+
+| How it takes the crate | What came out |
+| --- | --- |
+| By git, from a clone of this repository | It compiled in 20 seconds, and printed what the page says |
+| By `path` | The same. A test does it each time |
+| From what `cargo package` makes, both crates | They compile from what is packed. A test does it each time |
+
+The tests of both crates were also run with the C and the Rust under AddressSanitizer, with leaks, and the ones of snapshots in other threads under
+ThreadSanitizer. Miri cannot go into C. Nobody has tried Windows, macOS or an older Rust: the crates say 1.77.
