@@ -967,7 +967,8 @@ struct blk_vim {
     bk_vim_search search;
     bk_vim_kept option_value; // The last one that the app asked for.
     bk_vim_kept insert_last;
-    bool has_insert_last; // Nothing may be what was typed in it.
+    bool has_insert_last;  // Nothing may be what was typed in it.
+    bool lost_insert_last; // It was longer than the room, so it is as if nobody had typed one.
     bk_vim_kept command_last;
     // The line that somebody typed, until a line ends: what runs inside of it sees the one before.
     bk_vim_kept command_next;

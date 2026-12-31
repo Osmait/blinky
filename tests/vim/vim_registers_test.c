@@ -567,6 +567,81 @@ static void a_text_larger_than_the_registers_is_refused(void) {
     vim_world_close(&world);
 }
 
+#define LAST_TEXT_MAX 1024U
+#define LAST_SIZE_MIN 9U // The least room is 16.
+#define LAST_SIZES 12U
+
+/// A command that reads what was inserted, and what it does if nothing is there.
+typedef struct last_reader {
+    const char *keys;
+    const char *empty;
+} last_reader;
+
+static const last_reader last_readers[] = {{"o<C-a><Esc>", "o<Esc>"}, {"o<C-r>.<Esc>", "o<Esc>"},
+    {"o<C-r><C-r>.<Esc>", "o<Esc>"}, {"\".p", ""}, {"\".P", ""}, {"3\".p", ""}, {"v\".p", ""},
+    {"V\".p", ""}, {":put .<CR>", ""}, {":put! .<CR>", ""}, {":s/$/\\=@./<CR>", ""},
+    {":normal o<C-v><C-a>z<CR>", "o<Esc>"}, {"@.", ""}, {":s/$/<C-r>./<CR>", ":s/$//<CR>"}};
+
+/// Types some letters, or gives them at once as an app, and then one of those commands.
+static void last_run(
+    vim_world *world, uint32_t least, uint32_t size, uint32_t way, const char *keys) {
+    static const char letters[] =
+        "ion \xC3\xB1 un two \xC3\xA9 three - four five six \xE6\x97\xA5 seven eight";
+    char typed[sizeof(letters)] = {0};
+    uint32_t end = size;
+    while (((uint8_t)letters[end] & 0xC0U) == 0x80U) end += 1;
+    memcpy(typed, letters, end);
+    vim_world_open(world, vim_piece("one\ntwo"), 0, (vim_world_size){.least = least});
+    TEST_CHECK(vim_world_keys(world, "i") == BLK_OK);
+    if (way == 0) TEST_CHECK(vim_world_keys(world, typed) == BLK_OK);
+    if (way == 1) {
+        TEST_CHECK(blk_vim_text(world->vim, world->window, vim_piece(typed), 0) == BLK_OK);
+    }
+    if (way == 2) TEST_CHECK(vim_world_keys(world, "q<BS><CR>") == BLK_OK);
+    if (way == 2) TEST_CHECK(vim_world_keys(world, typed) == BLK_OK);
+    TEST_CHECK(vim_world_keys(world, "<Esc>") == BLK_OK);
+    TEST_CHECK(vim_world_command(world, "set cpo&") != BLK_BUSY); // The message of before goes.
+    (void)vim_world_keys(world, keys);
+}
+
+static const char last_is_lost[] = "The last insert was too long to be kept";
+
+/// With little room for an insert, who asks for the last one gets all of it, or nothing and a
+/// message. Never a part (#778).
+static void the_last_insert_is_whole_or_it_is_not_there(void) {
+    static char texts[3][LAST_TEXT_MAX];
+    uint32_t wrong = 0;
+    uint32_t lost = 0;
+    uint32_t kept = 0;
+    for (uint32_t run = 0; run < 3U * LAST_SIZES; run += 1) {
+        for (uint32_t index = 0; index < sizeof(last_readers) / sizeof(last_readers[0]);
+            index += 1) {
+            const last_reader *reader = &last_readers[index];
+            vim_world worlds[3];
+            for (uint32_t which = 0; which < 3U; which += 1) {
+                last_run(&worlds[which], which == 0 ? VIM_WORLD_LEAST_INSERT : 0U,
+                    LAST_SIZE_MIN + run / 3U, run % 3U, which < 2U ? reader->keys : reader->empty);
+                (void)vim_world_text(&worlds[which], texts[which], sizeof(texts[which]));
+            }
+            const blk_piece says = vim_world_state(&worlds[0]).message;
+            const bool is_lost = says.text_bytes == sizeof(last_is_lost) - 1U &&
+                                 memcmp(says.text, last_is_lost, says.text_bytes) == 0;
+            const char *wanted = texts[is_lost ? 2 : 1];
+            lost += is_lost ? 1U : 0U;
+            kept += is_lost ? 0U : 1U;
+            if (strcmp(texts[0], wanted) != 0) {
+                wrong += 1;
+                (void)fprintf(stderr, "%s after %u bytes, way %u: [%s], and not [%s]\n",
+                    reader->keys, LAST_SIZE_MIN + run / 3U, run % 3U, texts[0], wanted);
+            }
+            for (uint32_t which = 0; which < 3U; which += 1) vim_world_close(&worlds[which]);
+        }
+    }
+    TEST_CHECK(wrong == 0);
+    TEST_CHECK(lost > 100);
+    TEST_CHECK(kept > 100);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(the_registers_are_the_ones_of_a_model),
         TEST_CASE(a_delete_goes_to_the_clipboard), TEST_CASE(a_macro_is_what_was_typed),
@@ -575,6 +650,7 @@ int main(void) {
         TEST_CASE(a_block_is_as_wide_after_the_clipboard),
         TEST_CASE(a_copy_is_as_large_as_a_register), TEST_CASE(one_write_waits_for_each_clipboard),
         TEST_CASE(the_app_writes_the_register_without_a_name),
-        TEST_CASE(a_text_larger_than_the_registers_is_refused)};
+        TEST_CASE(a_text_larger_than_the_registers_is_refused),
+        TEST_CASE(the_last_insert_is_whole_or_it_is_not_there)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -257,6 +257,7 @@ static bool shift_keep_letter(bk_vim_window *window, const bk_vim_letter *letter
     if ((point < ' ' && point != '\n') || point == 0x7FU) bk_vim_build_fill(&build, 0x16U, 1);
     bk_vim_build_add(&build, (bk_vim_text){.bytes = letter->bytes, .size = letter->size});
     window->vim->has_insert_last = true;
+    window->vim->lost_insert_last = false;
     const bool is_kept = bk_vim_kept_set(&window->vim->insert_last, bk_vim_build_text(&build));
     BK_ASSERT(is_kept);
     return is_kept;

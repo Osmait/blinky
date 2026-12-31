@@ -36,7 +36,7 @@ usual ones are in parentheses.
 | The state of a window | `windows_max` (16) × 3.5 KiB, and 12 KiB of the lines of `:`, its message and its question | `blk_vim_window_open` answers `BLK_LIMIT_REACHED` |
 | Its jumps | 100 × 20 bytes, as in Vim | The oldest goes |
 | The changes of a document, for `g;` | 100 × 20 bytes, as in Vim, of the ones of its buffer | The oldest goes, and each window stays at its own |
-| The insert of a window | 5 × `insert_bytes_max` (64 KiB): what is typed, and what Replace took away | As what `.` repeats |
+| The insert of a window | 5 × `insert_bytes_max` (64 KiB): what is typed, and what Replace took away | As what `.` repeats. CTRL-A, `".p` and whoever else asks for the last insert get nothing of a longer one, and a message. Never a part of it |
 | A buffer | `windows_max` × 35 KiB | It has always one, for there is a place for each window |
 | The name of its file | 1 KiB, of those | A longer one is refused with `BLK_LIMIT_REACHED`, and its marks go away with it |
 | The marks `A` to `Z` of files without a window | 26 × 1,044 bytes, with the name of the file in each one | There is always a place, as there is one mark for each letter |

@@ -446,6 +446,7 @@ bool bk_vim_insert_register(bk_vim_window *window, uint32_t key) {
         bk_vim_ring(window);
         return true;
     }
+    if (key == '.' && !vim->has_insert_last) return bk_vim_put_untyped(window);
     bk_vim_register_text source = {0};
     const bk_vim_source got = bk_vim_register_source(window, key, &source);
     if (got == BK_VIM_SOURCE_WAITS) insert->paste = paste;

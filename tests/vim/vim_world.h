@@ -41,8 +41,9 @@ typedef struct vim_world {
 #define WORLD_BYTES_NOT_MISSING 12345U
 
 // Of `least`.
-#define VIM_WORLD_LEAST_KEYS 1U   // `keys_max`.
-#define VIM_WORLD_LEAST_TEXT 512U // `text_bytes_max`: the registers.
+#define VIM_WORLD_LEAST_KEYS 1U    // `keys_max`.
+#define VIM_WORLD_LEAST_INSERT 16U // `insert_bytes_max`: what `.` and CTRL-A write again.
+#define VIM_WORLD_LEAST_TEXT 512U  // `text_bytes_max`: the registers.
 
 /// `columns` and `rows` are of the window, or zero for one without a view.
 typedef struct vim_world_size {

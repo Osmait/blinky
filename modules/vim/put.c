@@ -645,6 +645,12 @@ bool bk_vim_put_nothing(bk_vim_window *window, uint32_t name) {
 
 bool bk_vim_put_untyped(bk_vim_window *window) {
     BK_ASSERT(!window->vim->has_insert_last);
+    if (window->vim->lost_insert_last) {
+        BK_SEEN(VIM_INSERT_LOST);
+        bk_vim_fail(
+            window, BK_VIM_TEXT("The last insert was too long to be kept"), (bk_vim_text){0});
+        return false;
+    }
     bk_vim_fail(window, BK_VIM_TEXT("E29: No inserted text yet"), (bk_vim_text){0});
     BK_ASSERT(window->message.size > 0);
     return false;

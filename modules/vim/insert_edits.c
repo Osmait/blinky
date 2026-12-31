@@ -21,6 +21,7 @@
 #include "vim/notation.h"
 #include "vim/operators.h"
 #include "vim/options.h"
+#include "vim/put.h"
 #include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
@@ -600,6 +601,7 @@ static bool insert_edits_copy(bk_vim_window *window, bool is_below) {
 static bool insert_edits_again(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(vim->insert_last.size <= vim->insert_last.room);
+    if (!vim->has_insert_last) return bk_vim_put_untyped(window);
     bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
     bk_vim_raw_read(bk_vim_kept_text(&vim->insert_last), &keys);
     BK_ASSERT(keys.count <= vim->insert_last.size);

@@ -29,6 +29,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: with a snippet open, `u` after an arrow, a click or `<C-g>u` in the middle of an insert also took away what was typed
   before it. It takes only what came after, as without a snippet, and `.` types only that again after a click. A Tab to the next
   place is no new step, as before.
+- **Vim**: after an insert longer than `insert_bytes_max`, which is 64 KiB, `<C-a>`, `".p`, `<C-r>.`, `:put .` and `@.` wrote only
+  a part of it, and said nothing. They write nothing now and say that it was too long, and `blk_vim_register_get` has nothing for
+  `.`. An app where people insert more at once makes the limit larger. Without any insert, `<C-a>` and `<C-r>.` say E29.
 - **Guide**: a new page, [Places, views and files](docs/guide/places.md): going to a line that may be in a closed fold, opening a
   file as it was left, a text that nobody writes, selecting a rectangle, and one file in two parts of the window.
 - **Vim**: with a snippet open, a key that is not for its places, as `<C-k>a:`, and another one after it in the same call wrote the

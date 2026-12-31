@@ -8,6 +8,7 @@
 #include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/notation.h"
+#include "vim/put.h"
 #include "vim/registers.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
@@ -26,6 +27,7 @@ typedef struct values_reader {
     bk_vim_text text;
     uint32_t at;
     bk_vim_build out;
+    bool is_lost; // It asks for the last insert, and that was too long.
 } values_reader;
 
 bk_vim_register_text bk_vim_value_register(const struct blk_vim *vim, uint32_t name) {
@@ -191,7 +193,11 @@ static bool values_register(values_reader *reader) {
     const uint8_t name = written == '@' ? '"' : written;
     BK_ASSERT(values_byte(reader->text, reader->at) == '@');
     if (name == 0 || !bk_vim_register_is_name(name)) return false;
-    bk_vim_build_add(&reader->out, bk_vim_value_register(reader->window->vim, name).text);
+    const struct blk_vim *vim = reader->window->vim;
+    // Nothing would be a wrong value. Without any insert it is what Vim has there.
+    reader->is_lost = name == '.' && vim->lost_insert_last;
+    if (reader->is_lost) return false;
+    bk_vim_build_add(&reader->out, bk_vim_value_register(vim, name).text);
     reader->at += 2U;
     BK_ASSERT(reader->at <= reader->text.size);
     return true;
@@ -252,6 +258,7 @@ bool bk_vim_value_read(
         reader.at += values_byte(written, reader.at + 1U) == '.' ? 2U : 1U;
         is_good = is_good && values_one(&reader);
     }
+    if (reader.is_lost) return bk_vim_put_untyped(window);
     if (!is_good) {
         bk_vim_fail(window, BK_VIM_TEXT("E15: Invalid expression: "), bk_vim_text_trim(written));
         BK_ASSERT(window->message_level == BK_VIM_FAILS);
