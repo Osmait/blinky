@@ -32,6 +32,7 @@ typedef struct bk_vim_rows_before {
     uint32_t row;
     uint32_t column;
     uint32_t size;
+    uint32_t blanks; // The bytes of its indentation, in a block.
 } bk_vim_rows_before;
 
 bk_vim_rows_before bk_vim_insert_rows_before(const bk_vim_window *window);

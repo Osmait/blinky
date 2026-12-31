@@ -62,6 +62,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   place starts at the cursor ends the count of an insert as any other one does.
 - **Vim**: a `.` whose keys leave no area this time, as `:'[,']normal! v` before a `d`, and a count for the motion that its operator
   waits for, as `2w`. It **stopped the program**.
+- **Vim**: CTRL-T and CTRL-D in the insert of a block, as `<C-v>jcone<Home><C-d>`, with the cursor before the end of what was typed, or
+  after a `0` or a `^`. The other lines got **letters that nobody typed**, or the program stopped.
 - **Vim**: a snippet of the app while the line of `<C-o>:` is open, if the command takes text away, as `:normal cc`. The program
   **stopped** when the command ended.
 - **Vim**: CTRL-G `j` and `k` after an arrow that took away the indentation of `cc`, `S`, `o` or Enter. They went to the column of

@@ -205,8 +205,50 @@ bk_vim_rows_before bk_vim_insert_rows_before(const bk_vim_window *window) {
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     BK_ASSERT(window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE);
     BK_ASSERT(window->change_depth > 0);
-    return (bk_vim_rows_before){
+    bk_vim_rows_before before = {
         .row = at.row, .column = at.column, .size = bk_vim_line_size(window, at.row)};
+    if (window->insert.rows_waiting + window->insert.block_count > 0) {
+        bk_vim_near line = bk_vim_near_open(window, at.row);
+        before.blanks = bk_vim_near_blanks(&line);
+    }
+    return before;
+}
+
+/// The `0` or the `^` before a CTRL-D goes with the indentation.
+static void block_letter_goes(bk_vim_insert *insert, bk_vim_rows_before *before) {
+    BK_ASSERT(before->column > 0);
+    BK_ASSERT(before->size >= before->column);
+    if (before->column <= insert->rows_start) {
+        insert->rows_start -= 1U;
+    } else if (before->column + insert->rows_tail > before->size) {
+        insert->rows_tail -= 1U;
+    }
+    before->size -= 1U;
+    before->column -= 1U;
+}
+
+/// CTRL-T or CTRL-D changed the indentation of the first line. The cursor may be anywhere in it, so
+/// only the line says how much it changed.
+static void block_shift(
+    bk_vim_insert *insert, const bk_vim_rows_before *before, const bk_vim_rows_before *now) {
+    BK_ASSERT(insert->rows_waiting > 0);
+    BK_ASSERT(insert->block_count == 0);
+    const uint32_t around = insert->rows_start + insert->rows_tail;
+    const uint32_t typed = before->size > around ? before->size - around : 0U;
+    const bool is_at_end = before->column + insert->rows_tail == before->size;
+    if (now->size >= before->size) {
+        // What is written before the indentation takes it too, as in Vim.
+        if (insert->rows_start > 0) insert->rows_start += now->size - before->size;
+    } else {
+        // The blanks before what was typed go first, then the ones of it, and then the others.
+        const uint32_t gone = before->size - now->size;
+        const uint32_t first = gone < insert->rows_start ? gone : insert->rows_start;
+        insert->rows_start -= first;
+        if (gone - first > typed) insert->rows_tail -= gone - first - typed;
+    }
+    // A tab may have taken the place of blanks on both sides of the cursor, which knows better.
+    if (is_at_end) insert->rows_tail = now->size - now->column;
+    if (is_at_end && insert->rows_start > now->column) insert->rows_start = now->column;
 }
 
 void bk_vim_insert_rows_follow(bk_vim_window *window, uint32_t key, bk_vim_rows_before before) {
@@ -215,12 +257,11 @@ void bk_vim_insert_rows_follow(bk_vim_window *window, uint32_t key, bk_vim_rows_
     const bk_vim_rows_before now = bk_vim_insert_rows_before(window);
     if (now.row != insert->rows_first || before.row != now.row) return; // They stay as they are.
     if (key == BK_VIM_CTRL('t') || key == BK_VIM_CTRL('d')) {
-        const int64_t shift = (int64_t)now.column - before.column;
-        const int64_t start = insert->rows_start + shift;
-        // What is written before the indentation takes it too, as in Vim.
-        if (insert->rows_start > 0) insert->rows_start = start > 0 ? (uint32_t)start : 0U;
-        insert->rows_tail = (uint32_t)(insert->rows_tail + ((int64_t)now.size - before.size) -
-                                       shift);
+        const bool is_less = now.size < before.size;
+        if (is_less && before.size - now.size != before.blanks - now.blanks) {
+            block_letter_goes(insert, &before);
+        }
+        block_shift(insert, &before, &now);
     } else if (now.size < before.size && insert->rows_start > now.column) {
         insert->rows_are_out = true; // It deleted what was there before, and only of this line.
     }
