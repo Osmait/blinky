@@ -4,6 +4,11 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- The package for the web has an editor that is ready, `blinky/editor`: `create(element, { text, language })` puts it in an element, with its
+  colours as variables of CSS, the keyboard, input methods, telephones, the clipboard, a box to find and a screen reader
+  ([how](docs/guide/page.md)). The web site and `examples/web/` use it. The core alone is `blinky`, as before.
+- The package has both builds of its module, and `blinky/fast` is the address of the second one. `load` reads its module in node too, without
+  being given its bytes, and says what came when an address gives something that is not a module.
 - `site/` has the web site, https://osmait.github.io/blinky/: a home page with a Blinky to try, all the documentation with a search, and
   `llms.txt` for agents. The preset `wasm` makes it, or `node site/build.mjs` after it ([how](site/README.md)). Nothing of it goes in an app.
 - An app that builds Blinky with its own code does not get our warnings: they are only for who works on Blinky (`BLK_DEVELOPER`). With the

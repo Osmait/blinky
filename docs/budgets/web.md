@@ -1,7 +1,7 @@
 # The package for the web
 
-Phase 8, ADR 0007 and ADR 0015. A module of WebAssembly with the core, the grammars and a small layer in C, and two
-files of JavaScript that a page loads as they are. The layer is an app of the core like any other: it only includes
+Phase 8, ADR 0007, ADR 0015 and ADR 0021. A module of WebAssembly with the core, the grammars and a small layer in C, and
+some files of JavaScript that a page loads as they are. The layer is an app of the core like any other: it only includes
 `blinky.h` and `blinky_grammars.h`.
 
 ## Parts
@@ -19,6 +19,8 @@ Each one only knows the ones before it.
 | Text (`web/text.c`) | Reads the text of a document or of a snapshot |
 | `web/memory.js` | Numbers, texts and structs of the memory of the module |
 | `web/blinky.js` | The same calls with the types of JavaScript, for a page |
+| `web/look.js`, `web/keys.js`, `web/find.js` | The colours and the styles, which key does what, and the box of find |
+| `web/editor.js` | An editor in an element of a page, over all of them |
 
 The loops that every app needs are in C and not in JavaScript: the widths that are missing, the colours that a command
 waits for, and the room that a document lacks. So a call from JavaScript is one command, whatever it needs.
@@ -34,6 +36,13 @@ waits for, and the room that a document lacks. So a call from JavaScript is one 
 
 A block of the heap may make the memory grow, and then every array of JavaScript over it is dead. The wrapper looks
 again at `memory.buffer` before each use, and gives copies, never arrays over the memory.
+
+## The editor of a page
+
+`web/editor.js` keeps, besides what the core has, one element for each row of the screen and nothing for the rows that are not on it. What
+an event asks is done at once, and painted once in the next frame of the browser. While all is replaced the commands wait in a list,
+in their order. Its scripts are 33 KB with gzip, `blinky.js` and `memory.js` among them. All the editors of a page have one module, and so
+one memory of 4 GiB. An editor that nobody destroys keeps its document until the page ends.
 
 ## Memory
 

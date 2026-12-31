@@ -35,7 +35,7 @@ with an ordinary document over a window of them (`docs/budgets/large.md`, ADR 00
 ## For the web
 
 `web/` is not a layer: it is an app over `blinky.h`, which includes nothing of `src/`. It becomes a module of WebAssembly
-with two files of JavaScript beside it (`docs/budgets/web.md`, ADR 0015).
+with some files of JavaScript beside it, one of which is an editor for a page (`docs/budgets/web.md`, ADR 0015 and ADR 0021).
 
 ## A module
 

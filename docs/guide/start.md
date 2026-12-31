@@ -23,7 +23,7 @@ the headers together. With two of them, the document of one is another type for 
 
 From another language, the target `blinky_shared` of CMake is one library that a program loads while it runs, as Python does with
 `ctypes`. `blk_layout_json` gives the size of each struct of `blinky.h` and the place of each field, so that nobody copies them by
-hand; the ones of the modules are only in their headers. For JavaScript there is a package already ([In a web page](web.md)).
+hand; the ones of the modules are only in their headers. For JavaScript there is a package already ([An editor in a page](page.md)).
 
 This page is a whole program. It opens a text, changes it, draws it and saves it.
 
