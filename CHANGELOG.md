@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- The lines that stay at the top (`blk_sticky_frame`) have the height that `blk_view_tall_add` gave to their row, and the ones below them
+  start after it. They had the usual one, so the letters of a larger font were cut there.
 - A next edit that a source offers (`blk_next_edit_offer`) after the width, the settings or the text changed, and before the next
   frame, does not **stop the program** any more. It happened when the lines wrap in another way now and the screen was not at the
   start, for an edit that comes after another one that was accepted, or with `BLK_OFFER_ASKED`. In other cases the Tab went to an

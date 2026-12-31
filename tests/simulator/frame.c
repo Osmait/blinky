@@ -196,6 +196,17 @@ static void frame_stamps_check(sim_editor *editor, const blk_frame *frame) {
     (void)memcpy(editor->rows, now, sizeof(now[0]) * frame->rows_count);
 }
 
+/// A line that stays at the top is as high as its row is where it is.
+static void frame_height_check(const sim_editor *editor, const blk_frame_row *row) {
+    const blk_text *text = blk_document_text(editor->of->document);
+    uint64_t start = 0;
+    uint64_t end = 0;
+    TEST_CHECK(blk_text_line(text, row->line, &start, &end) == BLK_OK);
+    blk_view_box box = {.size = sizeof(box)};
+    if (blk_view_box_get(editor->view, start, 0, &box) != BLK_OK) return; // It lacks a width.
+    TEST_CHECK(row->height == box.height);
+}
+
 void sim_frame_look(sim *self, sim_editor *editor) {
     blk_frame frame = {.size = sizeof(frame)};
     blk_result done = BLK_NEEDS_WIDTHS;
@@ -224,5 +235,6 @@ void sim_frame_look(sim *self, sim_editor *editor) {
     TEST_CHECK(done == BLK_OK && frame.rows_count <= BLK_STICKY_MAX);
     for (uint32_t index = 0; index < frame.rows_count; index += 1) {
         TEST_CHECK(frame.rows[index].line <= ends[index] && ends[index] < lines);
+        frame_height_check(editor, &frame.rows[index]);
     }
 }

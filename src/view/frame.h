@@ -119,6 +119,7 @@ typedef struct bk_frame_options {
 /// found then.
 typedef struct bk_frame_pick {
     int32_t top; // Pixels from the top of the screen.
+    uint32_t height;
     uint32_t line;
 } bk_frame_pick;
 

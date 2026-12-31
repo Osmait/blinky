@@ -120,7 +120,17 @@ static void one_starts_with_another(void) {
     view_close();
 }
 
-// What Monaco does: it looks at every one, with its place by how many there are around it.
+// `getLineHeightForPosition` of where a line starts.
+static uint32_t model_height(uint32_t line) {
+    const uint32_t seen = bk_projection_line_seen(&projection, line, true);
+    for (uint32_t row = 0; row < bk_projection_rows(&projection); row += 1) {
+        if (bk_projection_row(&projection, row).line != seen) continue;
+        return bk_vertical_row(&projection, row).height;
+    }
+    return ROW;
+}
+
+// What Monaco does: it looks at every one, with its place by the height of the ones around it.
 static uint32_t model_find(uint64_t top, uint32_t count_max, bk_sticky_line *lines) {
     uint32_t count = 0;
     for (uint32_t index = 0; index < folds.count && count < count_max; index += 1) {
@@ -128,7 +138,7 @@ static uint32_t model_find(uint64_t top, uint32_t count_max, bk_sticky_line *lin
         uint32_t used = 0;
         for (uint32_t up = bk_fold_list_parent(&folds, index); up != BK_FOLD_NONE;
             up = bk_fold_list_parent(&folds, up)) {
-            used += ROW;
+            used += model_height(bk_fold_list_at(&folds, up).start_line);
         }
         const bool is_seen = bk_projection_is_seen(&projection, (bk_line){fold.start_line});
         const uint32_t next = bk_projection_line_seen(&projection, fold.start_line, false);
@@ -146,9 +156,12 @@ static uint32_t model_find(uint64_t top, uint32_t count_max, bk_sticky_line *lin
         }
         const uint64_t place = top + used;
         if (place <= start_top || place > bottom) continue;
-        const uint64_t up = place + ROW > bottom ? place + ROW - bottom : 0;
-        lines[count] = (bk_sticky_line){
-            .line = fold.start_line, .end_line = fold.end_line, .top = (int32_t)used - (int32_t)up};
+        const uint32_t own = model_height(fold.start_line);
+        const uint64_t up = place + own > bottom ? place + own - bottom : 0;
+        lines[count] = (bk_sticky_line){.line = fold.start_line,
+            .end_line = fold.end_line,
+            .top = (int32_t)used - (int32_t)up,
+            .height = own};
         count += 1;
     }
     return count;
@@ -200,6 +213,12 @@ static void random_places(void) {
             bk_mark mark;
             const bk_zone_options zone = {.place = test_random_next(&random) % 40U, .height = 25};
             TEST_CHECK(bk_vertical_zone_add(&projection, &zone, &mark) == BK_OK);
+            if (round % 4U == 0) continue; // Some have no row with a height of its own.
+            const uint32_t start = test_random_next(&random) % 40U;
+            const bk_mark_range range = {
+                .start = start, .end = start + (test_random_next(&random) % 20U)};
+            const uint32_t parts = BK_ROW_PARTS * (1U + (test_random_next(&random) % 10U)) / 4U;
+            TEST_CHECK(bk_vertical_tall_add(&projection, range, parts, &mark) == BK_OK);
         }
         const uint64_t height = bk_vertical_height(&projection);
         for (uint64_t top = 0; top < height; top += 1U + (test_random_next(&random) % 7U)) {
@@ -212,6 +231,7 @@ static void random_places(void) {
                 TEST_CHECK(lines[index].line == expected[index].line);
                 TEST_CHECK(lines[index].end_line == expected[index].end_line);
                 TEST_CHECK(lines[index].top == expected[index].top);
+                TEST_CHECK(lines[index].height == expected[index].height);
             }
             found += count;
         }

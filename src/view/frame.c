@@ -1239,13 +1239,13 @@ static void picked_rows(frame_work *work) {
         const bk_frame_pick *pick = &source->picks[index];
         BK_ASSERT(index == 0 || pick->line > source->picks[index - 1U].line);
         BK_ASSERT(bk_projection_is_seen(work->projection, (bk_line){pick->line}));
+        BK_ASSERT(pick->height > 0);
         // Only now: with more long lines than are kept, the one before may have moved this one.
         const bk_byte start = {bk_reader_line(&reader, (bk_line){pick->line}).start};
         const uint32_t row = bk_projection_place_of(work->projection, start, BK_AFFINITY_NONE).row;
-        // What it starts may be lower than its row, and end just under the top of the screen.
+        // The start of everything is just over it, also if the rows moved since it was asked.
         const int64_t top = (int64_t)work->to->window.top + pick->top;
-        const bk_box box = {
-            .top = top > 0 ? (uint64_t)top : 0, .height = work->projection->row_height};
+        const bk_box box = {.top = top > 0 ? (uint64_t)top : 0, .height = pick->height};
         row_add(work, row, box);
     }
 }

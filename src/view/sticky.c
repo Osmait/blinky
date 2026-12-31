@@ -66,12 +66,23 @@ static uint64_t line_bottom(bk_projection *projection, uint32_t line) {
     return box.top + box.height;
 }
 
+// Of its first row, which may have a height of its own.
+static uint32_t line_height(bk_projection *projection, uint32_t line) {
+    BK_ASSERT(bk_projection_is_seen(projection, (bk_line){line}));
+    if (projection->heights.tall.count == 0) return projection->row_height;
+    const bk_reader reader = bk_document_reader(projection->document);
+    const bk_byte start = {bk_reader_line(&reader, (bk_line){line}).start};
+    const uint32_t row = bk_projection_place_of(projection, start, BK_AFFINITY_NONE).row;
+    const uint32_t height = bk_vertical_row(projection, row).height;
+    BK_ASSERT(height > 0);
+    return height;
+}
+
 // Its first line is hidden, and all of it is too but for the line after what hides it.
 uint32_t bk_sticky_find(bk_projection *projection, const bk_fold_list *folds, uint64_t top,
     uint32_t count_max, bk_sticky_line lines[BK_STICKY_MAX]) {
     BK_ASSERT(count_max <= BK_STICKY_MAX);
     BK_ASSERT(folds->count <= folds->count_max);
-    const uint32_t row_height = projection->row_height;
     uint32_t around = BK_FOLD_NONE;
     uint32_t count = 0;
     uint32_t used = 0; // Pixels of the ones that there are.
@@ -91,12 +102,15 @@ uint32_t bk_sticky_find(bk_projection *projection, const bk_fold_list *folds, ui
         }
         const uint64_t bottom = line_bottom(projection, fold.end_line);
         // It goes up with the end of what it starts.
-        const uint64_t own_bottom = height + row_height;
+        const uint32_t own_height = line_height(projection, fold.start_line);
+        const uint64_t own_bottom = height + own_height;
         const uint64_t up = own_bottom > bottom ? own_bottom - bottom : 0;
-        lines[count] = (bk_sticky_line){
-            .line = fold.start_line, .end_line = fold.end_line, .top = (int32_t)used - (int32_t)up};
+        lines[count] = (bk_sticky_line){.line = fold.start_line,
+            .end_line = fold.end_line,
+            .top = (int32_t)used - (int32_t)up,
+            .height = own_height};
         count += 1;
-        used += row_height;
+        used += own_height;
         around = found;
     }
     return count;

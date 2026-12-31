@@ -16,6 +16,7 @@ typedef struct bk_sticky_line {
     /// Pixels from the top of the screen. The last one goes up when what it starts is ending, so it
     /// may be over the one before.
     int32_t top;
+    uint32_t height; // Of its first row, which is the one that is painted.
 } bk_sticky_line;
 
 /// Up to `count_max` of them, from the outside in. `top` is where the screen starts, measured as in

@@ -239,7 +239,7 @@ on the screen: 1 2 4 5 6 7
 - **Arrows:** `blk_folds_at_line` gives the fold that starts in the line of a row, or `BLK_NOTHING_TO_DO`, also between an
   edit and the next `blk_folds_step`. For a click there is `blk_folds_press_do`.
 - **Lines that stay at the top:** `blk_sticky_frame` is a small frame that goes over the other one, with the first lines of
-  the folds that the screen is in.
+  the folds that the screen is in. Each row has its `height`, as the ones of the view: `blk_view_tall_add` is for both.
 
 An app keeps the folds of a file from one day to the next with `blk_folds_save` and `blk_folds_restore`: a fold comes back
 only if its lines are still the same.

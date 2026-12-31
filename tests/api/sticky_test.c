@@ -102,6 +102,27 @@ static void they_go_over_the_view(void) {
     world_close(&self);
 }
 
+// With a larger font in the first line, all of its letters are seen, and the next one is under it.
+static void one_with_its_own_height(void) {
+    static sticky_world self;
+    world_open(&self);
+    blk_mark tall;
+    TEST_CHECK(blk_view_tall_add(self.world.view, 0, 1, BLK_ROW_PARTS * 5U / 2U, &tall) == BLK_OK);
+    const uint32_t own = (uint32_t)(WORLD_ROW * 5U / 2U);
+    const uint64_t top = own + WORLD_ROW; // Where `c` starts.
+    const blk_frame frame = lines_at(&self, top, NULL);
+    TEST_CHECK(frame.rows_count == 2);
+    TEST_CHECK(frame.rows[0].top == top && frame.rows[0].height == own);
+    // `b` goes up with its last line, which is the third one of the screen.
+    TEST_CHECK(frame.rows[1].top == top + (2U * WORLD_ROW));
+    TEST_CHECK(frame.rows[1].height == WORLD_ROW);
+    const blk_frame before = lines_at(&self, WORLD_ROW, NULL);
+    TEST_CHECK(before.rows_count == 2);
+    TEST_CHECK(before.rows[0].top == WORLD_ROW && before.rows[0].height == own);
+    TEST_CHECK(before.rows[1].top == WORLD_ROW + own && before.rows[1].height == WORLD_ROW);
+    world_close(&self);
+}
+
 static void they_follow_the_text_and_the_folds(void) {
     static sticky_world self;
     world_open(&self);
@@ -329,27 +350,28 @@ static void the_first_lines_are_very_long(void) {
     }
 }
 
-// A block of four lines at the start whose rows have a part of the usual height, at a pixel. The
-// row that stays goes up with the end of the block, and no more than to the start of everything
-// (#264).
-static void low_block_check(sticky_world *self, uint64_t height, uint32_t space, uint64_t top) {
+// A block of four lines at the start whose rows have a height of their own, at a pixel. The row
+// that stays has it too, and goes up with the end of the block, and no more than to the start of
+// everything (#264).
+static void low_block_check(
+    sticky_world *self, uint32_t rows, uint32_t own, uint32_t space, uint64_t top) {
+    const uint64_t end = space + ((uint64_t)rows * own);
     TEST_CHECK(blk_view_scroll_set(self->world.view, top, 0) == BLK_OK);
     TEST_CHECK(view_world_frame(&self->world).scroll_top == top);
     blk_frame frame = {.size = sizeof(frame)};
     TEST_CHECK(blk_sticky_frame(self->sticky, &frame, NULL) == BLK_OK);
-    if (top <= space || top > space + height) { // There it is just over the screen.
+    if (top <= space || top > end) { // There it is just over the screen.
         TEST_CHECK(frame.rows_count == 0);
         return;
     }
     TEST_CHECK(frame.rows_count == 1);
     TEST_CHECK(frame.rows[0].line == 0);
-    const uint64_t end = space + height;
-    const uint64_t up = end > LOW_ROW ? end - LOW_ROW : 0;
-    TEST_CHECK(frame.rows[0].top == (top < up ? top : up));
+    TEST_CHECK(frame.rows[0].height == own);
+    TEST_CHECK(frame.rows[0].top == (top < end - own ? top : end - own));
 }
 
-static void the_first_block_is_low(void) {
-    static const uint32_t percents[] = {100, 90, 75, 50, 20};
+static void the_rows_of_a_block_have_their_height(void) {
+    static const uint32_t percents[] = {100, 90, 250, 50, 20};
     static const uint32_t spaces[] = {0, 3, 30};
     for (uint32_t index = 0; index < 30U; index += 1) {
         const uint32_t percent = percents[index % 5U];
@@ -368,9 +390,10 @@ static void the_first_block_is_low(void) {
         const blk_folds_command fold = {
             .size = sizeof(fold), .kind = BLK_FOLDS_DO_FOLD_ALL, .levels = 1};
         if (is_folded) TEST_CHECK(blk_folds_do(self.folds, &fold) == BLK_OK);
-        const uint64_t height = (is_folded ? UINT64_C(1) : 4U) * (LOW_ROW * percent / 100U);
-        for (uint64_t top = 0; top < space + height + LOW_ROW; top += 1) {
-            low_block_check(&self, height, space, top);
+        const uint32_t own = LOW_ROW * percent / 100U;
+        const uint32_t rows = is_folded ? 1 : 4;
+        for (uint64_t top = 0; top < space + (rows * own) + LOW_ROW; top += 1) {
+            low_block_check(&self, rows, own, space, top);
         }
         world_close(&self);
     }
@@ -379,6 +402,7 @@ static void the_first_block_is_low(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(they_go_over_the_view),
+        TEST_CASE(one_with_its_own_height),
         TEST_CASE(they_follow_the_text_and_the_folds),
         TEST_CASE(two_that_start_in_one_line_are_one),
         TEST_CASE(what_is_asked_is_checked),
@@ -386,7 +410,7 @@ int main(void) {
         TEST_CASE(after_a_jump),
         TEST_CASE(they_do_not_scroll),
         TEST_CASE(the_first_lines_are_very_long),
-        TEST_CASE(the_first_block_is_low),
+        TEST_CASE(the_rows_of_a_block_have_their_height),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
