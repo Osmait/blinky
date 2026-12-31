@@ -156,6 +156,14 @@ void sim_model_open(sim_model *self, const blk_document *document, blk_piece tex
     model_content_check(self);
 }
 
+/// Each change takes one number at most. A call may write something and take it back, as `:d|u` of
+/// Vim, and nobody saw the number that is there again after a redo.
+static uint32_t model_content_last(const sim_model *self, const blk_document_info *info) {
+    const uint32_t most = self->content_last + (uint32_t)(info->version - self->version);
+    const bool is_most = info->content == most || sim_content_is_after(info->content, most);
+    return is_most ? info->content : most - 1U;
+}
+
 void sim_model_follow(sim_model *self, blk_document *document) {
     static uint8_t now[SIM_TEXT_MAX];
     blk_document_info info = {.size = sizeof(info)};
@@ -174,8 +182,8 @@ void sim_model_follow(sim_model *self, blk_document *document) {
     model_utf8_check(now, now_bytes);
     (void)memcpy(self->text, now, now_bytes);
     self->text_bytes = now_bytes;
+    self->content_last = model_content_last(self, &info);
     self->version = info.version;
     self->content = info.content;
-    if (sim_content_is_after(info.content, self->content_last)) self->content_last = info.content;
     model_content_check(self);
 }

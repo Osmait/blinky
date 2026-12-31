@@ -149,6 +149,8 @@ static const struct {
         "edit:f69f95c681f4f21 edit:7938e7a3162a19d vim_keys:4a261458b1841ab view:62e824f68 "
         "vim_reader:ed5f9a63411f57c4",
         HAS_NO_PLACE("the error was of the simulator")},
+    {"a command wrote and took it back, so nobody saw the number of the text of its redo",
+        "x0 vim_line:47 history:b3b91b919bc", HAS_NO_PLACE("the error was of the simulator")},
 };
 
 static void simulator_found(void) {

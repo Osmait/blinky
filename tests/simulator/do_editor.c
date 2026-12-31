@@ -70,8 +70,10 @@ static blk_result editor_once(
     // something to redo, or to undo again (#803).
     const bool is_history = command->kind == BLK_DO_UNDO || command->kind == BLK_DO_REDO ||
                             command->kind == BLK_DO_SEQUENCE_CANCEL;
-    if (is_history && !self->has_ended)
+    if (is_history && !self->has_ended) {
         TEST_CHECK(!sim_content_is_after(of->model.content, content_last));
+        of->model.content_last = content_last;
+    }
     // What waited goes away whole.
     const bool is_cancelled = was_open && !editor->is_open &&
                               command->kind == BLK_DO_SEQUENCE_CANCEL;
