@@ -41,19 +41,25 @@ static uint32_t run_scratch_kept(const struct blk_vim *vim) {
     return used;
 }
 
-void bk_vim_run_start(bk_vim_window *window, uint64_t time_ms) {
+void bk_vim_run_resume(bk_vim_window *window, uint64_t time_ms) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(window->buffer != NULL);
     vim->time_ms = time_ms;
     bk_vim_letters_moved(vim); // The app may have asked for room since the last call.
     bk_vim_scratch_return(&vim->scratch, run_scratch_kept(vim));
     vim->scratch.is_full = false;
-    vim->keys_done = 0;
     // While it is asked for, it is still what lacks.
     if (vim->blocked.request != BLK_VIM_REQUEST_ROOM) window->missing_bytes = 0;
     bk_vim_events_clean(&vim->events);
     bk_vim_follow(window, (bk_vim_told){0});
     BK_ASSERT(window->version == bk_vim_version(window));
+}
+
+void bk_vim_run_start(bk_vim_window *window, uint64_t time_ms) {
+    BK_ASSERT(window->vim != NULL);
+    window->vim->keys_done = 0;
+    bk_vim_run_resume(window, time_ms);
+    BK_ASSERT(window->vim->keys_done == 0);
 }
 
 blk_result bk_vim_run_end(bk_vim_window *window) {

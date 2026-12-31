@@ -28,8 +28,9 @@
 #define RANDOM_KEYS (RANDOM_APP + 2U)   // The first key.
 #define RANDOM_MORE 255U // The next byte says which one it is, of this one and the ones after it.
 #define UNDO_MAX 20000U
-#define RANDOM_PLACES 4U  // Of a snippet that are selected at once.
-#define RANDOM_BLANKS 64U // The longest line that is looked at.
+#define ANSWERS_MAX 1000000U // Of a key that is typed: Vim does no more keys than that after it.
+#define RANDOM_PLACES 4U     // Of a snippet that are selected at once.
+#define RANDOM_BLANKS 64U    // The longest line that is looked at.
 // The least room of one key that there is, and lines around it: some fit once, and some never.
 #define STARVED_WORK_BYTES (1U << 16U)
 #define STARVED_DOCUMENT_BYTES (1U << 18U) // A count of eleven digits fills it, a line at a time.
@@ -134,11 +135,14 @@ static void random_clipboard(vim_world *world, blk_vim_reply *reply) {
 /// All that waits has its answer, until nothing does.
 static void random_answers(vim_world *world) {
     blk_vim_event event = {.size = sizeof(event)};
+    uint32_t answers = 0;
     while (blk_vim_event_next(world->vim, &event) == BLK_OK) {
         TEST_CHECK(event.kind != BLK_VIM_EVENT_REQUEST || event.request_number > 0);
         if (event.kind != BLK_VIM_EVENT_REQUEST || (event.flags & BLK_VIM_EVENT_WAITS) == 0) {
             continue;
         }
+        answers += 1;
+        TEST_CHECK(answers <= ANSWERS_MAX);
         blk_vim_reply reply = {.size = sizeof(reply)};
         if (event.request == BLK_VIM_REQUEST_ROOM) {
             TEST_CHECK(event.missing_bytes > 0);
@@ -917,8 +921,10 @@ static void random_ask(vim_world *world, random_asked *asked) {
 /// The answers, until nothing waits.
 static void random_answer_all(vim_world *world, random_asked *asked) {
     static const char *const texts[] = {"xy", "from\nafar", "one two\n", "J"};
+    const uint32_t before = asked->count;
     while (asked->number != 0) {
         const uint32_t which = asked->count % 9U;
+        TEST_CHECK(asked->count - before <= ANSWERS_MAX);
         const blk_vim_reply reply = {.size = sizeof(reply),
             .is_failed = !asked->is_clipboard || which == 8U ? 1U : 0U,
             .text = vim_piece(texts[which % 4U])};

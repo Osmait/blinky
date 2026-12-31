@@ -122,7 +122,7 @@ a view it takes two more, at the cursor that it shows.
   how many keys waited below them; when only those are left, the frame goes on with its next line, or ends. A `.` after CTRL-O
   knows its own keys in the same way. What a person types while the app looks for something goes below all of them, and
   `typeahead.c` adds it to each of those numbers. The loop that takes keys is one, in `run.c`. It takes at most 1,000,000 for
-  each one that a person types: then `E169`.
+  each one that a person types: then `E169`. An answer of the app, and the end of a wait, go on with the same count.
 - **A macro with a count.** `typeahead.c`. The keys of one turn wait, and below them a mark with how many turns are left and
   one copy of the keys, which gives the next turn. So `99999@a` takes as much as `2@a`, and when a command fails all of it
   goes away with the keys. A mapping that needs one key more than the turn has takes it from the next one. `@:` is the same.

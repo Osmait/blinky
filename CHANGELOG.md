@@ -34,6 +34,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: what a person types after `<C-o>.` while the app looks for its clipboard, if the change took something from it, as
   `"+p`. The keys were **done as commands**, as `dd`, and not typed in the insert, and some of them stopped the program. Now they do
   the same whenever the answer comes.
+- **Vim**: a macro that calls itself and asks something of the app in each turn, as `qa"+p@aq@a`, **had no end**: an app that
+  answers at once stayed there, and the text grew. It ends with `E169: Command too recursive` after a million keys, as the others.
 - **Vim**: a click in Insert mode while the app looks for its clipboard. The answer **stopped the program** if the insert had a
   count, as `3i<C-r><C-o>+`, and without one it wrote the letter `+`. The register goes where the click was now, and a count ends
   there. After an app that says it has no clipboard, the first letter that was typed was lost.

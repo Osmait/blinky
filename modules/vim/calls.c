@@ -70,7 +70,7 @@ static blk_result calls_start(bk_vim_window *window, uint64_t time_ms) {
         if (!vim->waits_mapping) return BLK_BUSY; // A `:g` asks something there.
         bk_vim_window *other = &vim->windows[vim->keys_window - 1U];
         BK_ASSERT(vim->waits_mapping);
-        bk_vim_run_start(other, time_ms);
+        bk_vim_run_resume(other, time_ms);
         bk_vim_run(vim, true);
         const blk_result done = bk_vim_run_end(other);
         if (done != BLK_OK) return done;
@@ -239,7 +239,7 @@ blk_result blk_vim_wait_end(blk_vim *vim, uint64_t time_ms) {
     }
     BK_ASSERT(vim->keys_window != 0);
     bk_vim_window *window = &vim->windows[vim->keys_window - 1U];
-    bk_vim_run_start(window, time_ms);
+    bk_vim_run_resume(window, time_ms);
     bk_vim_run(vim, true);
     return bk_vim_run_end(window);
 }
@@ -304,7 +304,7 @@ blk_result blk_vim_answer(
         return BLK_OK;
     }
     bk_vim_window *window = &vim->windows[vim->blocked.window - 1U];
-    bk_vim_run_start(window, time_ms); // A click before the answer finds what still waits for it.
+    bk_vim_run_resume(window, time_ms); // A click before the answer finds what still waits for it.
     window->missing_bytes = 0;
     if (own.is_failed != 0) bk_vim_run_forget_asked(window);
     const bk_vim_blocked blocked = vim->blocked;

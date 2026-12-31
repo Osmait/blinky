@@ -5,6 +5,7 @@
 #include "blinky_vim.h"
 
 #include "test.h"
+#include "vim/structs.h"
 #include "vim_world.h"
 
 #include <stdint.h>
@@ -22,6 +23,8 @@
 #define WORK_BYTES (1U << 16U)
 /// How long the lines are.
 #define LONG_LINES 7U
+/// Of the ones that are done for each one that is typed: a million takes too long in a test.
+#define KEYS_LEAST 20000U
 #define LONG_BYTES_MIN 200U
 #define LONG_BYTES_MAX 3200U
 #define LONG_STEP 40U
@@ -222,6 +225,54 @@ static void any_room_of_a_key_ends_nothing(void) {
     TEST_CHECK(refused > 0);
 }
 
+/// Answers what waits, until nothing does. How many answers there were.
+static uint32_t answer_all(vim_world *world) {
+    uint32_t answers = 0;
+    blk_vim_event event = {.size = sizeof(event)};
+    while (blk_vim_event_next(world->vim, &event) == BLK_OK) {
+        if ((event.flags & BLK_VIM_EVENT_WAITS) == 0) continue;
+        const blk_vim_reply reply = {.size = sizeof(reply), .text = vim_piece("c")};
+        if (event.request == BLK_VIM_REQUEST_ROOM) {
+            TEST_CHECK(blk_document_reserve(world->document, event.missing_bytes) == BLK_OK);
+        }
+        TEST_CHECK(blk_vim_answer(world->vim, event.request_number, &reply, world->time) == BLK_OK);
+        answers += 1;
+        TEST_CHECK(answers <= KEYS_LEAST);
+    }
+    return answers;
+}
+
+/// A macro that calls itself ends after so many keys, also if the app answers something in each
+/// turn: nobody typed a key since (#787). There is a row for each request that waits.
+static void a_macro_that_calls_itself_ends(void) {
+    static const struct {
+        const char *keys;
+        uint32_t document_bytes;
+        uint32_t answers; // At least.
+    } rows[] = {{"qavrb@aq@a", 0, 0}, {"qav\"+p@aq@a", 0, 1000}, {"qa:Go<CR>@aq@a", 0, 1000},
+        {"qaax<Esc>@aq@a", 64, 1}};
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece("ab"), 0,
+            (vim_world_size){.document_bytes = rows[index].document_bytes, .undo_steps = 64});
+        TEST_CHECK(
+            blk_vim_command_define(world.vim, vim_piece("Go"), 2, BLK_VIM_COMMAND_WAITS) == BLK_OK);
+        struct blk_vim *vim = world.vim;
+        vim->keys_budget = KEYS_LEAST;
+        TEST_CHECK(vim_world_keys(&world, rows[index].keys) == BLK_OK);
+        const uint32_t answers = answer_all(&world);
+        const blk_vim_state state = vim_world_state(&world);
+        TEST_CHECK(answers >= rows[index].answers);
+        TEST_CHECK((state.flags & BLK_VIM_STATE_WAITING) == 0);
+        TEST_CHECK(state.message.text_bytes > 4 && memcmp(state.message.text, "E169", 4) == 0);
+        // The next key is another one.
+        TEST_CHECK(vim_world_keys(&world, "<Esc><Esc>ccz<Esc>") == BLK_OK);
+        (void)answer_all(&world);
+        vim_world_check(&world, "z", 0);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(the_last_insert_inside_of_a_line),
         TEST_CASE(a_macro_ends_in_half_a_command),
@@ -229,6 +280,6 @@ int main(void) {
         TEST_CASE(what_a_put_took_out_comes_back), TEST_CASE(a_put_of_an_insert_is_no_command),
         TEST_CASE(a_change_again_ends_the_insert),
         TEST_CASE(any_room_of_the_document_ends_the_same),
-        TEST_CASE(any_room_of_a_key_ends_nothing)};
+        TEST_CASE(any_room_of_a_key_ends_nothing), TEST_CASE(a_macro_that_calls_itself_ends)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

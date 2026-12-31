@@ -9,8 +9,13 @@
 #include <stdint.h>
 
 /// Before a call of the app does something: the room of the key and of the events that were taken
-/// is free again, and the window sees what the app changed by itself.
+/// is free again, and the window sees what the app changed by itself. How many keys may be done
+/// starts again.
 void bk_vim_run_start(bk_vim_window *window, uint64_t time_ms);
+
+/// The same before an answer of the app, or the end of a wait. Nobody typed a key: the ones of
+/// before go on, and how many of them were done is not forgotten.
+void bk_vim_run_resume(bk_vim_window *window, uint64_t time_ms);
 
 /// Does the keys that wait, until there are none, a mapping may need one more or the app has to
 /// answer. With `is_late`, a mapping does not wait more.
