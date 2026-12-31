@@ -3,6 +3,7 @@
 
 #include "base/assert.h"
 #include "base/memory.h"
+#include "base/seen.h"
 #include "base/utf8.h"
 
 #include "vim/key.h"
@@ -59,6 +60,42 @@ static void typeahead_moves(struct blk_vim *vim, uint32_t from, uint32_t added, 
         typeahead_move(&insert->one_command_keys, from, added, removed);
     }
     if (vim->area_keys.is_repeated) typeahead_move(&vim->area_keys.below, from, added, removed);
+}
+
+/// How many keys wait below a command that is done again when the app answers: the ones that were
+/// typed after it. Its own go first, and what is left of its frames and of its macro.
+static uint32_t typeahead_below(const struct blk_vim *vim) {
+    const bk_vim_blocked *blocked = &vim->blocked;
+    const uint32_t own = !blocked->is_unit ? blocked->keys_again : vim->room.has_key ? 1U : 0U;
+    BK_ASSERT(own <= vim->typeahead.count);
+    uint32_t below = vim->typeahead.count - own;
+    if (vim->frames_count > 0 && vim->frames[0].keys_below < below) {
+        below = vim->frames[0].keys_below;
+    }
+    while (below > 0 && !vim->typeahead.keys[below - 1U].is_typed) below -= 1;
+    BK_ASSERT(below <= vim->typeahead.count);
+    return below;
+}
+
+bool bk_vim_type_next(struct blk_vim *vim, const uint32_t *keys, uint32_t count, bk_vim_typed as) {
+    bk_vim_typeahead *typeahead = &vim->typeahead;
+    const bk_vim_blocked *blocked = &vim->blocked;
+    BK_ASSERT(keys != NULL || count == 0);
+    const bool is_again = blocked->number != 0 && (blocked->is_unit || blocked->keys_again > 0);
+    if (!is_again) return bk_vim_type_first(vim, keys, count, as);
+    if (!typeahead_has_room(typeahead, count)) return false;
+    if (count > 0) BK_SEEN(VIM_KEYS_FIRST);
+    const uint32_t below = typeahead_below(vim);
+    bk_vim_typed *next = typeahead->keys + below;
+    bk_memory_move(next + count, next, (uint64_t)(typeahead->count - below) * sizeof(bk_vim_typed));
+    for (uint32_t index = 0; index < count; index += 1) {
+        next[count - 1U - index] = as;
+        next[count - 1U - index].key = keys[index];
+    }
+    typeahead->count += count;
+    typeahead_moves(vim, below, count, 0);
+    BK_ASSERT(typeahead->count <= typeahead->max);
+    return true;
 }
 
 bool bk_vim_type_last(struct blk_vim *vim, const uint32_t *keys, uint32_t count, bk_vim_typed as) {

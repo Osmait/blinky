@@ -83,7 +83,8 @@
     EACH(VIM_CLICK_WHILE_WAITING) /* a click while an insert waits for a register */ \
     EACH(VIM_REPEAT_LEFT) /* a click that ends an insert whose count waits for room */ \
     EACH(VIM_AREA_WAITS) /* a `.` that leaves no area this time, so its operator waits */ \
-    EACH(VIM_QUESTION_MARK) /* an edit ends the question of another window, with its mark */
+    EACH(VIM_QUESTION_MARK) /* an edit ends the question of another window, with its mark */ \
+    EACH(VIM_KEYS_FIRST) /* keys of the app while a command waits to be done again */
 // clang-format on
 
 typedef enum bk_situation {

@@ -8,6 +8,7 @@
 #include "vim/structs.h"
 #include "vim_world.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -273,6 +274,102 @@ static void a_macro_that_calls_itself_ends(void) {
     }
 }
 
+/// The next request that waits, or false.
+static bool event_waits(vim_world *world, blk_vim_event *event) {
+    *event = (blk_vim_event){.size = sizeof(*event)};
+    while (blk_vim_event_next(world->vim, event) == BLK_OK) {
+        const bool waits = (event->flags & BLK_VIM_EVENT_WAITS) != 0;
+        if (event->kind == BLK_VIM_EVENT_REQUEST && waits) return true;
+    }
+    return false;
+}
+
+/// Types keys. The first requests are refused, and while the next one waits the app gives others
+/// with `BLK_VIM_KEYS_FIRST`, after `then` was typed.
+static void type_first(
+    vim_world *world, const char *keys, uint32_t refused, const char *first, const char *then) {
+    TEST_CHECK(
+        blk_vim_keys(world->vim, world->window, vim_piece(keys), BLK_VIM_KEYS_MAP, 0) == BLK_OK);
+    blk_vim_event event;
+    for (uint32_t count = 0; event_waits(world, &event); count += 1) {
+        blk_vim_reply reply = {.size = sizeof(reply), .is_failed = count < refused ? 1U : 0U};
+        if (count == refused) {
+            TEST_CHECK(blk_vim_keys(world->vim, world->window, vim_piece(then), 0, 0) == BLK_OK);
+            TEST_CHECK(blk_vim_keys(world->vim, world->window, vim_piece(first), BLK_VIM_KEYS_FIRST,
+                           0) == BLK_OK);
+        }
+        if (event.request == BLK_VIM_REQUEST_ROOM && reply.is_failed == 0) {
+            TEST_CHECK(blk_document_reserve(world->document, event.missing_bytes) == BLK_OK);
+        }
+        if (event.request == BLK_VIM_REQUEST_CLIPBOARD_READ) reply.text = vim_piece("clip");
+        TEST_CHECK(blk_vim_answer(world->vim, event.request_number, &reply, 0) == BLK_OK);
+    }
+    TEST_CHECK((vim_world_state(world).flags & BLK_VIM_STATE_WAITING) == 0);
+}
+
+/// The keys that the app gives first go before the ones that wait, and the ones of the command that
+/// asked do not wait: it is half done, and it is done again (#794).
+static void the_keys_of_the_app_go_after_the_command_that_asked(void) {
+    static const struct {
+        const char *text;
+        const char *before; // Everything has its answer.
+        const char *keys;
+        uint32_t refused; // The letters of an insert, which fit. The next one is its count.
+        const char *first;
+        const char *then;
+        const char *after;
+    } rows[] = {{"one two", "", "dw", 0, "x", "", "wo"},
+        {"one two", "", "dw", 0, "x", "iY<Esc>", "Ywo"}, {"one two", "", "dw", 0, "x", "x", "o"},
+        {"one two", "", ":put +<CR>", 0, "x", "", "one two\nlip"},
+        {"one two", "", "\"+P", 0, "x", "", "clione two"},
+        {"one two", "", "i<C-r>+", 0, "x", "", "clipxone two"},
+        {"one two", "", "i<C-r>+", 0, "<Esc>", "x", "clione two"},
+        {"one two", "", ":<C-r>+", 0, "x", "<CR>", "one two"},
+        {"one two", "", "i<C-o>\"+P", 0, "x", "y<Esc>", "clipxyone two"},
+        {"o a", "", "3ia<Esc>", 1, "<Esc>", "", "aaao a"},
+        {"o a", "", "3ia<Esc>", 1, "<Left>x", "", "aao a"},
+        {"o a", "", "3ia<Esc>", 1, "<C-o>x", "", "aao a"},
+        {"o a", "", "3iab<Esc>", 2, "x", "", "ababao a"},
+        {"o a", "", "3iab<Esc>", 2, "x", "iY<Esc>", "ababaYo a"},
+        {"a b\na b", "", ":g/a/put +<CR>", 0, "x", "", "a b\nclip\na b\nlip"},
+        {"one two", "", ":normal \"+P<CR>", 0, "x", "", "clione two"},
+        {"one two", "", ":normal \"+PA.<CR>", 0, "x", "", "clipone two"},
+        {"one two", "qa\"+PA.<Esc>q", "@a", 0, "x", "", "clipone twoclip."}};
+    uint32_t wrong = 0;
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        vim_world world;
+        const uint32_t size = (uint32_t)strlen(rows[index].text) + rows[index].refused;
+        vim_world_open(
+            &world, vim_piece(rows[index].text), 0, (vim_world_size){.document_bytes = size});
+        if (rows[index].before[0] != 0) type_first(&world, rows[index].before, 0, "", "");
+        type_first(
+            &world, rows[index].keys, rows[index].refused, rows[index].first, rows[index].then);
+        char after[NOW_BYTES];
+        (void)vim_world_text(&world, after, sizeof(after));
+        if (strcmp(after, rows[index].after) != 0) {
+            wrong += 1;
+            (void)fprintf(stderr, "%s, and %s first, gives [%s] and not [%s]\n", rows[index].keys,
+                rows[index].first, after, rows[index].after);
+        }
+        vim_world_close(&world);
+    }
+    TEST_CHECK(wrong == 0);
+}
+
+/// What an action of the app waits for is not half done: what the app types for it is before the
+/// rest of its mapping.
+static void the_keys_of_an_action_go_before_the_rest_of_its_mapping(void) {
+    vim_world world;
+    vim_world_open(&world, vim_piece("one two three"), 4, (vim_world_size){0});
+    TEST_CHECK(blk_vim_action_define(
+                   world.vim, vim_piece("word"), BLK_VIM_ACTION_WAITS, vim_piece("")) == BLK_OK);
+    TEST_CHECK(blk_vim_map(world.vim, BLK_VIM_MAP_NORMAL | BLK_VIM_MAP_AGAIN, vim_piece("X"),
+                   vim_piece("<Plug>(word)d")) == BLK_OK);
+    type_first(&world, "X", 0, "viw", "x");
+    vim_world_check(&world, "one three", 4);
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(the_last_insert_inside_of_a_line),
         TEST_CASE(a_macro_ends_in_half_a_command),
@@ -280,6 +377,8 @@ int main(void) {
         TEST_CASE(what_a_put_took_out_comes_back), TEST_CASE(a_put_of_an_insert_is_no_command),
         TEST_CASE(a_change_again_ends_the_insert),
         TEST_CASE(any_room_of_the_document_ends_the_same),
-        TEST_CASE(any_room_of_a_key_ends_nothing), TEST_CASE(a_macro_that_calls_itself_ends)};
+        TEST_CASE(any_room_of_a_key_ends_nothing), TEST_CASE(a_macro_that_calls_itself_ends),
+        TEST_CASE(the_keys_of_the_app_go_after_the_command_that_asked),
+        TEST_CASE(the_keys_of_an_action_go_before_the_rest_of_its_mapping)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -148,8 +148,10 @@ blk_result blk_vim_key(
 // `t` and `r` take it whole, and with `blk_vim_key` they only have its first code point.
 blk_result blk_vim_text(blk_vim *vim, uint32_t window_number, blk_piece text, uint64_t time_ms);
 
-#define BLK_VIM_KEYS_MAP 1U   // The mappings of the person see them.
-#define BLK_VIM_KEYS_FIRST 2U // They go before the ones that wait.
+#define BLK_VIM_KEYS_MAP 1U // The mappings of the person see them.
+// They go before the ones that wait. While a command waits for the clipboard or for room it is half
+// done, and they go after it, as if they were typed then.
+#define BLK_VIM_KEYS_FIRST 2U
 
 // Keys as Vim writes them: `ciw`, `<Esc>`, `<C-v>jI#<Esc>`. BLK_INVALID if they make no sense.
 blk_result blk_vim_keys(

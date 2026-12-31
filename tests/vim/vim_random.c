@@ -42,6 +42,7 @@
 #define ROWS_LINES 70U
 #define ROWS_BYTES_MAX 16384U
 #define SESSION_KEYS_MAX 16U
+#define KEY_BYTES 32U // The longest name of a key.
 
 static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W", "B", "E", "0",
     "^", "$", "G", "gg", "H", "M", "L", "{", "}", "(", ")", "%", "ge", "f ", "Fa", "to", "T(", ";",
@@ -975,6 +976,55 @@ static void random_late_keys(uint32_t choice, const uint8_t *phrase, vim_phrase 
     }
 }
 
+/// The next key of some, as Vim writes it: a letter, or a name between `<` and `>`.
+static const char *random_key_next(const char *keys, char key[KEY_BYTES]) {
+    const char *end = keys + 1;
+    const char *close = keys[0] == '<' ? strchr(keys, '>') : NULL;
+    if (close != NULL && strchr("CSl", keys[1]) == NULL && (keys[1] < 'A' || keys[1] > 'Z')) {
+        close = NULL; // As in the range `<,>`.
+    }
+    if (close != NULL) end = close + 1;
+    while (((uint8_t)*end & 0xC0U) == 0x80U) end += 1;
+    TEST_CHECK((size_t)(end - keys) < KEY_BYTES);
+    (void)memcpy(key, keys, (size_t)(end - keys));
+    key[end - keys] = 0;
+    return end;
+}
+
+/// Types some keys, one by one. If one of them makes the app look for something, the app gives
+/// others first in one world, and in the other one they are typed when that command is done: they
+/// are not of the command that waits, and they are before what is typed later (#794).
+static void random_first(vim_world *soon, vim_world *late, const char *keys, uint32_t choice) {
+    static const char *const firsts[] = {"x", "<Esc>", "<Left>x", "<C-o>x", "j", "dd", "Z", "."};
+    const blk_piece first = vim_piece(firsts[choice % (sizeof(firsts) / sizeof(firsts[0]))]);
+    random_asked asked = {.number = 0};
+    random_asked asked_late = {.number = 0};
+    char key[KEY_BYTES];
+    while (*keys != 0) {
+        keys = random_key_next(keys, key);
+        if (random_is_too_many(soon, key)) return;
+        const blk_piece typed = vim_piece(key);
+        TEST_CHECK(blk_vim_keys(soon->vim, soon->window, typed, 0, 0) != BLK_INVALID);
+        random_ask(soon, &asked);
+        TEST_CHECK(blk_vim_keys(late->vim, late->window, typed, 0, 0) != BLK_INVALID);
+        const bool waits = (vim_world_state(late).flags & BLK_VIM_STATE_WAITING) != 0;
+        if (waits) {
+            const blk_result given = blk_vim_keys(
+                late->vim, late->window, first, BLK_VIM_KEYS_FIRST, 0);
+            TEST_CHECK(given == BLK_OK);
+        }
+        random_ask(late, &asked_late);
+        asked_late.count = asked.count; // So the answers are the same ones.
+        random_answer_all(soon, &asked);
+        random_answer_all(late, &asked_late);
+        if (!waits) continue;
+        TEST_CHECK(blk_vim_keys(soon->vim, soon->window, first, 0, 0) != BLK_INVALID);
+        random_ask(soon, &asked);
+        random_answer_all(soon, &asked);
+        random_same(soon, late);
+    }
+}
+
 /// The answers of the app come late in one of them, and the person goes on typing. Those keys wait,
 /// so when the answers come changes nothing (#780).
 static void random_run_late(
@@ -984,6 +1034,10 @@ static void random_run_late(
     random_asked asked = {.number = 0};
     random_asked asked_late = {.number = 0};
     vim_world_open(&soon, text, 0, window);
+    // Half of the times it has no room either, and asks for it.
+    if (data[0] % 2U != 0 && data[1] % 2U != 0) {
+        window.document_bytes = (uint32_t)text.text_bytes + (data[1] / 2U);
+    }
     vim_world_open(&late, text, 0, window);
     for (uint32_t at = 3; at < size && at < KEYS_MAX; at += 1) {
         const uint32_t choice = random_choice(data, size, &at);
@@ -991,7 +1045,10 @@ static void random_run_late(
         if (choice == RANDOM_PHRASE) random_phrase_read(data, size, &at, choices);
         vim_phrase keys;
         random_late_keys(choice, choices, &keys);
+        const bool is_first = asked_late.number == 0 && data[0] % 2U != 0;
         for (uint32_t step = 0; step < keys.count; step += 1) {
+            if (is_first) random_first(&soon, &late, keys.steps[step], data[2] / 16U + step);
+            if (is_first) continue;
             if (random_is_too_many(&soon, keys.steps[step])) continue;
             const blk_piece typed = vim_piece(keys.steps[step]);
             TEST_CHECK(blk_vim_keys(soon.vim, soon.window, typed, 0, 0) != BLK_INVALID);

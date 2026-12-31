@@ -10,6 +10,11 @@
 /// Puts keys before the ones that wait, or after them. False if they do not fit, and then none
 /// does.
 bool bk_vim_type_first(struct blk_vim *vim, const uint32_t *keys, uint32_t count, bk_vim_typed as);
+
+/// The ones that the app gives before the ones that wait. A command that asked for the clipboard or
+/// for room is done again, and its keys do not wait: these are for after it, as if a person typed
+/// them then.
+bool bk_vim_type_next(struct blk_vim *vim, const uint32_t *keys, uint32_t count, bk_vim_typed as);
 bool bk_vim_type_last(struct blk_vim *vim, const uint32_t *keys, uint32_t count, bk_vim_typed as);
 
 /// Keys of the engine, before the ones that wait. If they do not fit, the command ends.

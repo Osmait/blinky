@@ -209,7 +209,7 @@ blk_result blk_vim_keys(
     const bool is_first = (flags & BLK_VIM_KEYS_FIRST) != 0;
     bool fits = !vim->scratch.is_full;
     if (makes_sense && fits) {
-        fits = is_first ? bk_vim_type_first(vim, read.all, read.count, as)
+        fits = is_first ? bk_vim_type_next(vim, read.all, read.count, as)
                         : bk_vim_type_last(vim, read.all, read.count, as);
     }
     if (!makes_sense || !fits) {
