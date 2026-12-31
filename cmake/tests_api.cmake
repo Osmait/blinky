@@ -95,6 +95,8 @@ blinky_test(api_command_next_test tests/api/command_next_test.c tests/api/comman
 target_link_libraries(api_command_next_test PRIVATE blinky_grammars)
 blinky_test(api_editor_edit_test tests/api/editor_edit_test.c tests/api/editor_edit_model.c
   tests/text/app.c)
+blinky_test(api_memory_said_test tests/api/memory_said_test.c tests/text/app.c)
+target_link_libraries(api_memory_said_test PRIVATE blinky_grammars)
 blinky_test(api_limits_test tests/api/limits_test.c tests/api/limits_model.c tests/text/app.c)
 blinky_test(api_room_each_test tests/api/room_each_test.c tests/api/command_world.c
   tests/growth/sweep_commands.c tests/text/app.c)

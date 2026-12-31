@@ -540,7 +540,7 @@ static void test_cursors_go_with_the_text(void) {
     close(&other);
 }
 
-static void test_seen_says_how_much_room_it_needs(void) {
+static void test_seen_says_how_much_room_is_enough(void) {
     person self;
     person other;
     open_with(&self, "one", 1, NULL);
@@ -550,7 +550,12 @@ static void test_seen_says_how_much_room_it_needs(void) {
     uint64_t size = 0;
     TEST_CHECK(blk_together_seen(other.together, seen, 1, &size) == BLK_LIMIT_REACHED);
     TEST_CHECK(size > 1 && size <= sizeof(seen));
-    TEST_CHECK(blk_together_seen(other.together, seen, size, &size) == BLK_OK);
+    // It is the most that it could write, so with less it does not try.
+    const uint64_t enough = size;
+    TEST_CHECK(blk_together_seen(other.together, seen, enough - 1U, &size) == BLK_LIMIT_REACHED);
+    TEST_CHECK(size == enough);
+    TEST_CHECK(blk_together_seen(other.together, seen, enough, &size) == BLK_OK);
+    TEST_CHECK(size < enough);
     TEST_CHECK(blk_together_message_kind(self.together, seen, size) == BLK_TOGETHER_MESSAGE_SEEN);
     TEST_CHECK(blk_together_receive(self.together, seen, size, 0) == BLK_INVALID); // For `missing`.
     const blk_piece theirs = {.text = seen, .text_bytes = size};
@@ -1106,7 +1111,7 @@ int main(void) {
         TEST_CASE(test_a_text_that_is_there_cuts_nothing),
         TEST_CASE(test_cursors_go_with_the_text),
         TEST_CASE(test_a_name_stays_as_long_as_it_is_said),
-        TEST_CASE(test_seen_says_how_much_room_it_needs),
+        TEST_CASE(test_seen_says_how_much_room_is_enough),
         TEST_CASE(test_all_save_the_same_bytes),
         TEST_CASE(test_the_last_one_decides_how_it_is_saved),
         TEST_CASE(test_a_session_of_before_is_the_same),

@@ -173,7 +173,7 @@ only what is not there. It is the same for somebody new, for somebody who was aw
 app does it when a connection opens, and when messages wait for a while: `waiting` of the answer says so.
 
 It is some 10 bytes for each person who ever wrote, so no room is enough for ever. Without any, `blk_together_seen`
-says how much it needs.
+says how much is enough, which is some bytes more than what it writes.
 
 ```c
 static void desk_ask(const desk *self, const desk *other) {

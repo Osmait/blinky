@@ -1341,7 +1341,7 @@ typedef struct blk_document_colours_options {
     blk_document *document;         // It lives longer.
 } blk_document_colours_options;
 
-// **Allocates**, once, 2.3 MiB and 4 bytes for each line. `*colours` lives until it is destroyed.
+// **Allocates**, once, 2.4 MiB and 4 bytes for each line. `*colours` lives until it is destroyed.
 // BLK_LIMIT_REACHED if too many objects follow the document: `BLK_FOLLOWERS_MAX`.
 blk_result blk_document_colours_create(
     const blk_document_colours_options *options, blk_document_colours **colours);
@@ -1438,7 +1438,7 @@ typedef struct blk_bracket_pair {
     uint32_t reserved;
 } blk_bracket_pair;
 
-#define BLK_BRACKET_BESIDE 0U    // `matchBracket`: one of its brackets is at the place.
+#define BLK_BRACKET_BESIDE 0U    // `matchBracket`: a closed one, with a bracket at the place.
 #define BLK_BRACKET_ENCLOSING 1U // `findEnclosingBrackets`: the closest closed one around it.
 #define BLK_BRACKET_AROUND 2U    // The closest one around it, also if nothing closes it.
 
@@ -2542,7 +2542,7 @@ typedef struct blk_document_indents_options {
     uint64_t reserved;
 } blk_document_indents_options;
 
-// **Allocates**, once: four bytes for each line. It reads nothing yet.
+// **Allocates**, once, 4.2 bytes for each line, and 100 KiB. It reads nothing yet.
 blk_result blk_document_indents_create(
     const blk_document_indents_options *options, blk_document_indents **indents);
 // After the editors that use it.
@@ -2879,7 +2879,7 @@ typedef struct blk_completion_options {
     const blk_completion_settings *settings;
 } blk_completion_options;
 
-// **Allocates**, once: 1.8 MiB with the usual limits. From then on it knows what
+// **Allocates**, once: 1.9 MiB with the usual limits. From then on it knows what
 // `blk_editor_do`, `blk_editor_select` and `blk_editor_snippet` do, and also a find and an echo.
 // BLK_BUSY if the editor has other ones.
 blk_result blk_completion_create(
@@ -4219,7 +4219,7 @@ typedef struct blk_pattern blk_pattern;
 #define BLK_PATTERN_LOOK_LIMITS 128U
 #define BLK_PATTERN_GROUPS_MAX 24U // With the whole match, which is the first one.
 
-// **Allocates**, once, some 1.5 MiB. It has no pattern yet.
+// **Allocates**, once, 1.6 MiB. It has no pattern yet.
 blk_result blk_pattern_create(const blk_allocator *allocator, blk_pattern **pattern);
 void blk_pattern_destroy(blk_pattern *pattern);
 

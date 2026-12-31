@@ -186,8 +186,8 @@ blk_result blk_together_step(blk_together *together, uint32_t work, blk_together
 void blk_together_forget_waiting(blk_together *together);
 
 // How much of what each one did is here. It goes to another copy, which answers with
-// `blk_together_missing`. BLK_LIMIT_REACHED if it does not fit, and `message_bytes` is how much it
-// needs.
+// `blk_together_missing`. BLK_LIMIT_REACHED if it may not fit, and `message_bytes` is the room that
+// is always enough: some bytes more than what it writes then.
 blk_result blk_together_seen(
     const blk_together *together, uint8_t *message, uint64_t message_max, uint64_t *message_bytes);
 

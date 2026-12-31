@@ -8,6 +8,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   of a file. It read every line that the command changed in one call: 350 ms with 20,000 places in 10 MB of C, and 2.4 ms now with
   1,000 lines for each call. While it answers 0 there is more, as before. A frame did the same if the brackets have no colours or
   have the tokens of the app: 58 ms, and 3.2 ms now. It says `is_late` meanwhile.
+- The headers said less than what is so about the memory of three objects: `blk_document_indents_create` takes 100 KiB besides its
+  lines, the colours 2.4 MiB and not 2.3, and the completion 1.9 MiB and not 1.8. BLK_BRACKET_BESIDE only finds a pair that is
+  closed, and `blk_together_seen` says how much room is always enough, which is some bytes more than what it writes.
 - `BLK_DO_MARK_SET` in a document without room for one more place says BLK_FULL_ANCHORS in `limit_full`: a larger `anchors_max` helps.
   It said BLK_FULL_FIXED, that nothing does.
 - **Several people**: accepting a proposal leaves what another person wrote at the cursor while the list was open, and only takes the

@@ -31,6 +31,8 @@ static void the_pairs_of_a_text(void) {
     TEST_CHECK(blk_document_brackets_pair(self.brackets, BLK_BRACKET_AROUND, 15, &pair) == BLK_OK);
     TEST_CHECK(pair.open.start == 14 && pair.is_closed == 0);
     TEST_CHECK(pair.close.start == pair.end && pair.close.end == pair.end);
+    TEST_CHECK(blk_document_brackets_pair(self.brackets, BLK_BRACKET_BESIDE, 14, &pair) ==
+               BLK_NOTHING_TO_DO);
     TEST_CHECK(blk_document_brackets_pair(self.brackets, BLK_BRACKET_ENCLOSING, 0, &pair) ==
                BLK_NOTHING_TO_DO);
     TEST_CHECK(blk_document_brackets_pair(self.brackets, 3, 0, &pair) == BLK_UNSUPPORTED);
