@@ -69,7 +69,7 @@ static bool set_is_byte(const bk_pattern_set *set, uint16_t *byte) {
     const uint64_t bits = set->ascii[half];
     if (bits == 0 || (bits & (bits - 1U)) != 0) return false;
     if (half == 0 && set->ascii[1] != 0) return false;
-    *byte = (uint16_t)((half * 64U) + (uint32_t)__builtin_ctzll(bits));
+    *byte = (uint16_t)((half * 64U) + bk_bits_first(bits));
     return true;
 }
 

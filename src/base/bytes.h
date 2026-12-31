@@ -26,6 +26,15 @@ static inline uint32_t bk_byte_hex(uint8_t byte) {
     return small >= 'a' && small <= 'f' ? small - (uint32_t)'a' + 10U : BK_BYTE_NOT_HEX;
 }
 
+/// The place of the lowest bit that is one. There has to be one. In 32 bits gcc may call a function
+/// of its own library to look at 64 of them, and an app may not have that library.
+static inline uint32_t bk_bits_first(uint64_t bits) {
+    if (sizeof(void *) == sizeof(uint64_t)) return (uint32_t)__builtin_ctzll(bits);
+    const uint32_t low = (uint32_t)bits;
+    if (low != 0) return (uint32_t)__builtin_ctz(low);
+    return 32U + (uint32_t)__builtin_ctz((uint32_t)(bits >> 32U));
+}
+
 /// Two bytes, and how far one is from the other. Each one may be any of a few.
 typedef struct bk_byte_pair {
     uint32_t distance;

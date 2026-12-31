@@ -27,6 +27,15 @@ static void every_place_is_found(void) {
     }
 }
 
+static void the_first_bit_is_the_lowest_one(void) {
+    for (uint32_t place = 0; place < 64; place += 1) {
+        const uint64_t only = 1ULL << place;
+        TEST_CHECK(bk_bits_first(only) == place);
+        TEST_CHECK(bk_bits_first(only | 1ULL << 63U) == place);
+        TEST_CHECK(bk_bits_first(UINT64_MAX << place) == place);
+    }
+}
+
 static void one_byte_is_also_a_pair(void) {
     static uint8_t text[TEXT_BYTES];
     const bk_byte_pair pair = {.distance = 0, .ways = 1, .first = {0xF0}, .last = {0xF0}};
@@ -108,6 +117,7 @@ static void misuse_stops_the_program(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(every_place_is_found),
+        TEST_CASE(the_first_bit_is_the_lowest_one),
         TEST_CASE(one_byte_is_also_a_pair),
         TEST_CASE(each_byte_may_be_one_of_a_few),
         TEST_CASE(the_letters_of_a_word),

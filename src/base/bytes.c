@@ -61,7 +61,7 @@ static uint32_t lanes_first(bytes_lanes found) {
     const bytes_words words = (bytes_words)found;
     BK_ASSERT((words[0] | words[1]) != 0);
     const uint32_t word = words[0] != 0 ? 0 : 1;
-    const uint32_t lane = (word * 8U) + ((uint32_t)__builtin_ctzll(words[word]) / 8U);
+    const uint32_t lane = (word * 8U) + (bk_bits_first(words[word]) / 8U);
     BK_ASSERT(lane < VECTOR_BYTES);
     return lane;
 }

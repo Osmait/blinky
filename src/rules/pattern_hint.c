@@ -95,7 +95,7 @@ static uint32_t set_letters(const bk_pattern_workshop *shop, const bk_pattern_se
     for (uint32_t half = 0; half < 2; half += 1) {
         for (uint64_t bits = set->ascii[half]; bits != 0; bits &= bits - 1U) {
             if (count == BK_BYTE_WAYS_MAX) return 0;
-            letters[count] = (half * 64U) + (uint32_t)__builtin_ctzll(bits);
+            letters[count] = (half * 64U) + bk_bits_first(bits);
             count += 1;
         }
     }

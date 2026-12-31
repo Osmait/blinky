@@ -51,7 +51,7 @@ jobs:
             | sudo tee /etc/apt/sources.list.d/llvm.list
           sudo apt-get update
           sudo apt-get install --yes clang-23 clang-format-23 clang-tidy-23 lld-23 llvm-23 \
-            libclang-rt-23-dev gcc gcc-multilib ninja-build
+            libclang-rt-23-dev gcc gcc-multilib g++-multilib ninja-build
           echo "/usr/lib/llvm-23/bin" >> "$GITHUB_PATH"
       - name: Install Zig 0.17.1
         run: |
