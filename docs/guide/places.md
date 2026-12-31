@@ -119,7 +119,8 @@ An app that keeps lines and columns asks for the places with `blk_text_position_
 ## A text that nobody writes
 
 A log, or the output of a program. `BLK_SETTING_READ_ONLY` is for the person **and** for `blk_editor_edit`, which answers
-`BLK_NOTHING_TO_DO`. The app adds its lines with `blk_document_edit`, and the cursors of every editor go with the text.
+`BLK_NOTHING_TO_DO`. With [the keys of Vim](vim.md), what would change the text says E21. The app adds its lines with
+`blk_document_edit`, and the cursors of every editor go with the text.
 
 ```c
 static void log_open(const part *self) {

@@ -221,7 +221,48 @@ static void random_scrolled(vim_world *world, const char *keys, uint32_t line) {
     TEST_CHECK(random_is_seen(world, random_line(world)));
 }
 
-static blk_result random_type(vim_world *world, const char *keys) {
+/// An editor is read-only, or not any more.
+static void random_closed_set(blk_editor *editor, bool is_closed) {
+    blk_editor_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_editor_settings_get(editor, &settings) == BLK_OK);
+    settings.flags &= ~BLK_SETTING_READ_ONLY;
+    if (is_closed) settings.flags |= BLK_SETTING_READ_ONLY;
+    TEST_CHECK(blk_editor_settings_set(editor, &settings) == BLK_OK);
+}
+
+/// Somebody else has the file for the next keys, also in the middle of a command.
+static void random_close(vim_world *world) {
+    if (world->closed != NULL) random_closed_set(world->closed, false);
+    world->closed = world->editor;
+    world->closed_keys = 1U + (uint32_t)(world->time / 10U % 6U);
+    random_closed_set(world->closed, true);
+}
+
+static blk_document_info random_info(const vim_world *world) {
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(world->document, &info) == BLK_OK);
+    return info;
+}
+
+static bool random_inserts(uint32_t mode) {
+    return mode == BLK_VIM_INSERT || mode == BLK_VIM_REPLACE;
+}
+
+/// In an editor that is read-only no key writes, and none starts to insert. An insert that was open
+/// stays so, also after CTRL-O.
+static void random_closed_check(
+    vim_world *world, const blk_vim_state *before, uint64_t version, bool is_same_window) {
+    const bool was_insert = random_inserts(before->mode) ||
+                            (before->flags & BLK_VIM_STATE_ONE_COMMAND) != 0;
+    TEST_CHECK(random_info(world).version == version);
+    if (is_same_window && !was_insert) TEST_CHECK(!random_inserts(vim_world_state(world).mode));
+    world->closed_keys -= 1U;
+    if (world->closed_keys > 0) return;
+    random_closed_set(world->closed, false);
+    world->closed = NULL;
+}
+
+static blk_result random_type_open(vim_world *world, const char *keys) {
     if (random_is_too_many(world, keys)) return BLK_OK;
     const uint32_t line = random_line(world);
     world->has_moved_lines = world->has_moved_lines || strstr(keys, "m0") != NULL ||
@@ -242,6 +283,16 @@ static blk_result random_type(vim_world *world, const char *keys) {
     world->time = until > world->time ? until : world->time;
     TEST_CHECK(blk_vim_wait_end(world->vim, world->time) != BLK_INVALID);
     random_answers(world);
+    return done;
+}
+
+static blk_result random_type(vim_world *world, const char *keys) {
+    if (world->closed != world->editor) return random_type_open(world, keys);
+    const blk_vim_state before = vim_world_state(world);
+    const uint32_t window = world->window;
+    const uint64_t version = random_info(world).version;
+    const blk_result done = random_type_open(world, keys);
+    random_closed_check(world, &before, version, world->window == window);
     return done;
 }
 
@@ -497,7 +548,7 @@ static bool random_is_blank(vim_world *world, uint32_t line) {
 /// Another person writes between an Enter and the next key: what Enter wrote by itself goes away
 /// when the insert leaves the line, as with nobody else.
 static void random_enter(vim_world *world) {
-    if (vim_world_state(world).mode != BLK_VIM_INSERT) return;
+    if (vim_world_state(world).mode != BLK_VIM_INSERT || world->closed != NULL) return;
     if (random_type(world, "<CR>") != BLK_OK) return;
     if (vim_world_state(world).mode != BLK_VIM_INSERT) return;
     // With the cursor after them, they are not of who typed them before.
@@ -522,6 +573,8 @@ static void random_enter(vim_world *world) {
 /// What the app does by itself between two keys.
 static void random_app(vim_world *world, uint32_t what) {
     world->time += 10;
+    const bool is_closed = world->closed == world->editor;
+    const uint64_t version = random_info(world).version;
     if (what == 0) {
         TEST_CHECK(blk_vim_escape(world->vim, world->window, world->time) != BLK_INVALID);
     } else if (what == 1) {
@@ -543,10 +596,14 @@ static void random_app(vim_world *world, uint32_t what) {
         random_snippet(world);
     } else if (what == 12) {
         random_enter(world);
+    } else if (what == 13) {
+        random_close(world);
     } else {
         random_go(world);
     }
     random_answers(world);
+    const bool is_of_vim = what < 2 || what == 8; // The others are of the app, which may write.
+    if (is_closed && is_of_vim) TEST_CHECK(random_info(world).version == version);
 }
 
 /// One step back and forward leaves the text as it was.

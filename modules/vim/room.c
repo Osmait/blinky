@@ -3,6 +3,7 @@
 
 #include "base/assert.h"
 #include "base/memory.h"
+#include "base/seen.h"
 
 #include "blinky.h"
 #include "blinky_vim.h"
@@ -166,7 +167,7 @@ bool bk_vim_room_close(bk_vim_window *window) {
 void bk_vim_room_go_back(bk_vim_window *window) {
     const bk_vim_window *before = &window->vim->room.window;
     BK_ASSERT(!window->vim->room.is_open);
-    if (!window->vim->scratch.is_full || before->id != window->id) return;
+    if (before->id != window->id) return;
     if (before->version != bk_vim_version(window)) return;
     // The line of `:` moves the cursor while it is typed, and its end puts it back by itself.
     if (before->mode == BK_VIM_COMMAND_LINE || window->mode == BK_VIM_COMMAND_LINE) return;
@@ -221,6 +222,30 @@ static blk_result room_look(const bk_vim_window *window, const blk_command *comm
     return result;
 }
 
+bool bk_vim_room_may_write(bk_vim_window *window) {
+    blk_editor_settings settings = {.size = sizeof(settings)};
+    BK_ASSERT(window->editor != NULL);
+    const blk_result got = blk_editor_settings_get(window->editor, &settings);
+    BK_ASSERT(got == BLK_OK);
+    if ((settings.flags & BLK_SETTING_READ_ONLY) == 0) return true;
+    BK_SEEN(VIM_READ_ONLY);
+    window->vim->room.lack = BK_VIM_LACK_LEAVE;
+    window->vim->scratch.is_full = true;
+    return false;
+}
+
+bool bk_vim_room_refused(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(vim->room.lack <= BK_VIM_LACK_LEAVE);
+    if (!vim->scratch.is_full || vim->room.lack != BK_VIM_LACK_LEAVE) return false;
+    BK_ASSERT(!vim->room.is_lacking);
+    vim->scratch.is_full = false;
+    vim->room.lack = BK_VIM_LACK_NONE;
+    bk_vim_fail(
+        window, BK_VIM_TEXT("E21: Cannot make changes, 'modifiable' is off"), (bk_vim_text){0});
+    return true;
+}
+
 /// Whether the next edit is the first one of a unit, and nobody asked for it.
 static bool room_has_question(const bk_vim_room *room) {
     BK_ASSERT(!room->is_lacking || room->is_open);
@@ -232,7 +257,7 @@ static bool room_question(
     bk_vim_window *window, const blk_command *command, uint64_t edits, uint64_t bytes) {
     struct blk_vim *vim = window->vim;
     bk_vim_room *room = &vim->room;
-    if (vim->scratch.is_full) return false;
+    if (vim->scratch.is_full || !bk_vim_room_may_write(window)) return false;
     BK_ASSERT(!room->is_lacking);
     if (!room_has_question(room)) return true;
     // The operator of `gU:` comes after the line, when what the line wrote cannot be taken back.
@@ -345,6 +370,7 @@ bk_vim_room_undo bk_vim_room_ask_undo(bk_vim_window *window, bool is_redo) {
     const bk_vim_room *room = &window->vim->room;
     BK_ASSERT(window->buffer != NULL);
     BK_ASSERT(!room->is_lacking);
+    if (!bk_vim_room_may_write(window)) return BK_VIM_UNDO_WAITS;
     if (!room->is_open || (room->is_last && !room->has_edits)) return BK_VIM_UNDO_FITS;
     blk_answer answer = {.size = sizeof(answer)};
     const blk_result result = blk_document_undo_room(
@@ -385,7 +411,7 @@ void bk_vim_room_answered(struct blk_vim *vim, bool is_last) {
 void bk_vim_room_explain(bk_vim_window *window) {
     const bk_vim_lack lack = window->vim->room.lack;
     BK_ASSERT(!window->vim->scratch.is_full);
-    BK_ASSERT(lack <= BK_VIM_LACK_STEPS);
+    BK_ASSERT(lack <= BK_VIM_LACK_STEPS); // `bk_vim_room_refused` says the other one.
     window->vim->room.lack = BK_VIM_LACK_NONE;
     if (lack == BK_VIM_LACK_ROOM) {
         bk_vim_say(window, BK_VIM_FAILS, BK_VIM_TEXT("The document has no room for it"));

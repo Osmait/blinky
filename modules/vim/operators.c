@@ -401,7 +401,7 @@ static bool operators_change_chars(
     if (start != end && !bk_vim_change_gone(window, start, end)) return false;
     window->cursor = start;
     bk_vim_change_marks(window, start, start);
-    bk_vim_insert_open(window, BK_VIM_INSERT_CHANGE, 1, false);
+    if (!bk_vim_insert_open(window, BK_VIM_INSERT_CHANGE, 1, false)) return false;
     BK_ASSERT(window->mode == BK_VIM_INSERT);
     return true;
 }
@@ -421,7 +421,7 @@ static bool operators_change_lines(
     if (region->end.row > row) bk_vim_last_line_forget(window);
     window->cursor = start + indent;
     bk_vim_change_marks(window, start, start);
-    bk_vim_insert_open(window, BK_VIM_INSERT_CHANGE, 1, false);
+    if (!bk_vim_insert_open(window, BK_VIM_INSERT_CHANGE, 1, false)) return false;
     if (window->buffer->options.indents) window->insert.indent_row = row;
     BK_ASSERT(window->mode == BK_VIM_INSERT);
     return true;
@@ -453,8 +453,7 @@ static bool operators_change_block(
                         bk_vim_column_byte(window, row, left, true);
     }
     if (count == 0) { // No line gets to the block: the text goes where the cursor is.
-        bk_vim_insert_open(window, BK_VIM_INSERT_BLOCK_CHANGE, 1, false);
-        return true;
+        return bk_vim_insert_open(window, BK_VIM_INSERT_BLOCK_CHANGE, 1, false);
     }
     const bk_vim_insert_rows inserted = {.places = places, .count = count, .main = main};
     BK_ASSERT(main < rows);
@@ -680,13 +679,11 @@ static bool operators_refuse(
     if (op != BK_VIM_OP_CHANGE) return false;
     bk_vim_ring(window);
     bk_vim_change_begin(window);
-    if (region->kind == BK_VIM_BLOCK) {
-        const bool is_open = operators_change_block(window, region, reg);
-        if (!is_open) bk_vim_change_end(window);
-        return is_open;
-    }
-    bk_vim_insert_open(window, BK_VIM_INSERT_CHANGE, 1, false);
-    return true;
+    const bool is_open = region->kind == BK_VIM_BLOCK
+                             ? operators_change_block(window, region, reg)
+                             : bk_vim_insert_open(window, BK_VIM_INSERT_CHANGE, 1, false);
+    if (!is_open) bk_vim_change_end(window);
+    return is_open;
 }
 
 /// Whether an operator has nothing to change and Vim keeps its line for `U` all the same. `D` and

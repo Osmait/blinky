@@ -64,6 +64,7 @@ blk_result bk_vim_run_end(bk_vim_window *window) {
 
 blk_result bk_vim_run_end_told(bk_vim_window *window, bool is_still) {
     struct blk_vim *vim = window->vim;
+    (void)bk_vim_room_refused(window); // What is not of a unit, as Escape after a count.
     const bool was_full = vim->scratch.is_full;
     BK_ASSERT(window->buffer != NULL);
     vim->scratch.is_full = false;
@@ -463,12 +464,14 @@ static void run_key(bk_vim_window *window) {
     window->is_unhandled = false;
     const uint32_t frames = vim->frames_count;
     bk_vim_area_key(window, typed.key);
-    const bool is_done = run_dispatch(window, typed);
+    bool is_done = run_dispatch(window, typed);
     bk_vim_follow_places(window);
     if (bk_vim_room_close(window)) {
         run_waits(vim);
         return;
     }
+    const bool is_refused = bk_vim_room_refused(window);
+    if (is_refused) is_done = false;
     vim->recorded_last = 0;
     bk_vim_area_done(window, is_done);
     if (!is_done) bk_vim_run_abort(window);
@@ -482,10 +485,8 @@ static void run_key(bk_vim_window *window) {
     if (window->mode != BK_VIM_COMMAND_LINE && is_complete) {
         bk_vim_screen_follow_key(window, typed.is_typed);
     }
-    if (vim->scratch.is_full) {
-        bk_vim_room_go_back(window);
-        return;
-    }
+    if (vim->scratch.is_full || is_refused) bk_vim_room_go_back(window);
+    if (vim->scratch.is_full) return;
     bk_vim_scratch_return(&vim->scratch, run_scratch_kept(vim));
     BK_ASSERT(vim->scratch.used <= vim->scratch.size);
 }
@@ -550,6 +551,8 @@ static bool run_frame(struct blk_vim *vim) {
         run_waits(vim);
         return true;
     }
+    const bool is_refused = bk_vim_room_refused(window);
+    if (is_refused) is_done = false;
     if (!is_done) {
         window->is_failed = true;
         bk_vim_run_abort(window);
@@ -562,7 +565,7 @@ static bool run_frame(struct blk_vim *vim) {
     if (step == BK_VIM_STEP_ENDS && kind == BK_VIM_FRAME_REPEAT) {
         bk_vim_screen_follow_key(window, false);
     }
-    bk_vim_room_go_back(window);
+    if (vim->scratch.is_full || is_refused) bk_vim_room_go_back(window);
     BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
     return true;
 }

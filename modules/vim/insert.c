@@ -35,7 +35,8 @@
 
 #define PAGE_ROWS 20U // CTRL-F of Insert mode, which knows nothing about the screen.
 
-void bk_vim_insert_open(
+/// Also in an editor that is read-only, for an insert that goes on after a CTRL-O.
+static void insert_open(
     bk_vim_window *window, bk_vim_insert_kind kind, uint32_t count, bool replaces) {
     bk_vim_insert *insert = &window->insert;
     BK_ASSERT(window->change_depth > 0);
@@ -81,6 +82,15 @@ void bk_vim_insert_open(
     window->mode = replaces ? BK_VIM_REPLACE : BK_VIM_INSERT;
 }
 
+bool bk_vim_insert_open(
+    bk_vim_window *window, bk_vim_insert_kind kind, uint32_t count, bool replaces) {
+    BK_ASSERT(window->change_depth > 0);
+    BK_ASSERT(count > 0);
+    if (!bk_vim_room_may_write(window)) return false;
+    insert_open(window, kind, count, replaces);
+    return true;
+}
+
 bool bk_vim_insert_open_rows(bk_vim_window *window, bk_vim_insert_kind kind, uint32_t count,
     const bk_vim_insert_rows *rows) {
     struct blk_vim *vim = window->vim;
@@ -92,7 +102,7 @@ bool bk_vim_insert_open_rows(bk_vim_window *window, bk_vim_insert_kind kind, uin
     // Another window that writes in a block goes on only where its cursor is.
     if (vim->block_window != 0) bk_vim_insert_alone(&vim->windows[vim->block_window - 1U]);
     window->cursor = rows->places[rows->main];
-    bk_vim_insert_open(window, kind, count, false);
+    if (!bk_vim_insert_open(window, kind, count, false)) return false;
     bk_memory_copy(vim->block_places, rows->places, (uint64_t)rows->count * sizeof(uint32_t));
     window->insert.block_count = rows->count;
     window->insert.block_main = rows->main;
@@ -145,7 +155,8 @@ bool bk_vim_insert_open_line(bk_vim_window *window, bool is_below, uint32_t coun
         window->cursor = start + size;
         bk_vim_last_line_forget(window);
     }
-    bk_vim_insert_open(window, is_below ? BK_VIM_INSERT_BELOW : BK_VIM_INSERT_ABOVE, count, false);
+    const bk_vim_insert_kind kind = is_below ? BK_VIM_INSERT_BELOW : BK_VIM_INSERT_ABOVE;
+    if (!bk_vim_insert_open(window, kind, count, false)) return false;
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     window->insert.start = window->cursor - at.column;
     window->insert.start_first = window->insert.start;
@@ -643,7 +654,7 @@ void bk_vim_insert_after_command(bk_vim_window *window) {
     insert_go_after(window);
     insert_command_repeats(window);
     bk_vim_change_begin(window);
-    bk_vim_insert_open(window, BK_VIM_INSERT_PLAIN, 1, insert->one_command_replaces);
+    insert_open(window, BK_VIM_INSERT_PLAIN, 1, insert->one_command_replaces);
     insert->one_command_at_end = false;
     insert->start_first = place; // For the first key, as in Vim.
     insert->has_moved = true;

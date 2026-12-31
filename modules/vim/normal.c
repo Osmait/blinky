@@ -345,9 +345,10 @@ static bool normal_insert(bk_vim_window *window, uint32_t key) {
         return bk_vim_changed(window, is_open);
     }
     const bk_vim_insert_kind kind = key == 'A' ? BK_VIM_INSERT_END : BK_VIM_INSERT_PLAIN;
-    bk_vim_insert_open(window, kind, count, key == 'R');
-    window->insert.count_want = want;
-    return bk_vim_changed(window, true);
+    const bool is_open = bk_vim_insert_open(window, kind, count, key == 'R');
+    if (is_open) window->insert.count_want = want;
+    if (!is_open) bk_vim_change_end(window);
+    return bk_vim_changed(window, is_open);
 }
 
 static normal_done normal_operator(bk_vim_window *window, uint32_t key) {

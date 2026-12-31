@@ -17,6 +17,7 @@
 #include "vim/lines.h"
 #include "vim/operators.h"
 #include "vim/pending.h"
+#include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/typeahead.h"
@@ -643,7 +644,8 @@ static bool ex_run_next(bk_vim_window *window, bk_vim_text line, bk_vim_text *re
     const bool is_quiet = vim->is_quiet;
     vim->is_quiet = was_quiet;
     BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
-    return is_done || (is_quiet && !vim->scratch.is_full);
+    if (is_done || !is_quiet) return is_done;
+    return bk_vim_room_refused(window) || !vim->scratch.is_full;
 }
 
 bool bk_vim_ex_open(bk_vim_window *window, bk_vim_text line) {

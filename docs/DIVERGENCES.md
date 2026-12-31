@@ -284,6 +284,11 @@ What nobody has recorded, and is not as Vim either:
   steps are known: it stops at an older one, and says so. A count that is too large goes to the end. A step of the app has
   no time, so it goes with the step before it, or alone if it is the last one. `:earlier 1f` is E475: the app may write the
   file by itself, and nobody tells it to the module.
+- In an editor that is read-only, a command that would change the text is E21, as with `'nomodifiable'`, and the cursor stays where
+  it was: Neovim leaves it at the start of what `diw` or `cc` would take, and `vp` leaves the area. One that has nothing to
+  change says what it always says, as `x` in an empty line or `p` with an empty register, and there it is E21 too. `g-` and
+  `:earlier` change the text there, `gI` starts an insert, and an insert that was open goes on writing in its line: here none of
+  them does.
 - A command that changes nothing, as CTRL-A in a line without a number, `x` in an empty line or `:s/$//`, is no step of undo.
   In Neovim one `u` is spent on it, and `U` is of that line.
 - After an insert that deleted letters from before its start, as `A` and CTRL-W, `` `[ `` is where the new text starts. In Vim it

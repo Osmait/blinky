@@ -76,8 +76,10 @@ static bool prefixed_insert(bk_vim_window *window, uint32_t key) {
         window->pending.repeats = (uint64_t)1 << (window->pending.keys_count - 1U);
     }
     bk_vim_change_begin(window);
-    bk_vim_insert_open(window, BK_VIM_INSERT_PLAIN, bk_vim_count(window), key == 'R');
-    return bk_vim_changed(window, true);
+    const bool is_open = bk_vim_insert_open(
+        window, BK_VIM_INSERT_PLAIN, bk_vim_count(window), key == 'R');
+    if (!is_open) bk_vim_change_end(window);
+    return bk_vim_changed(window, is_open);
 }
 
 /// `ga` and `g8`: what the letter is.

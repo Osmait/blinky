@@ -47,6 +47,9 @@ static bool places_do(bk_vim_window *window, const blk_editor_command *command) 
     blk_editor_answer said = {.size = sizeof(said)};
     BK_ASSERT(window->change_depth > 0);
     BK_ASSERT(command->kind != 0);
+    const bool moves = command->kind == BLK_DO_SNIPPET_NEXT ||
+                       command->kind == BLK_DO_SNIPPET_PREVIOUS;
+    if (!moves && !bk_vim_room_may_write(window)) return false;
     const blk_result done = blk_editor_do(window->editor, command, &said);
     bk_vim_letters_moved(window->vim); // Also if it is refused.
     const blk_answer answer = {.size = sizeof(answer),

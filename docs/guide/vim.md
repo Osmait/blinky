@@ -341,6 +341,7 @@ for (k; k < 4; k++) f();
 | The state has `BLK_VIM_STATE_ALMOST_FULL` | Reserves, so that no key has to wait |
 | It has an action of its own, as going to a definition | `blk_vim_action_define` with a name, and `blk_vim_map` with some keys to `<Plug>(name)`. It comes back as a request |
 | It has a command that takes lines or a name, as `:w other.c` | Defines it with `BLK_VIM_COMMAND_RANGE` or `BLK_VIM_COMMAND_ARGUMENTS` too. Vim refuses what the flags do not say, so here `:w other.c` is an error, and does not write this file |
+| Nobody may write in a text, as in [a log](places.md) | Sets `BLK_SETTING_READ_ONLY` in its editor. A key that would change the text says E21 and fails, and an insert that was open stays without writing. An action or a command of the app comes as always, and it looks at the setting by itself |
 | It wrote a snippet while Vim inserts | Calls `blk_vim_window_follow`. The keys go to Vim as always, and Vim writes in all the places |
 | The search is to be seen | `blk_vim_matches` gives the ones of a part of the text |
 | It has nothing to do | `blk_view_step`, as without Vim. The keys that go by rows of the screen measure what they need, so they are right before it too |

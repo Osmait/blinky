@@ -9,6 +9,7 @@
 #include "vim/lines.h"
 #include "vim/operators.h"
 #include "vim/pending.h"
+#include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 
@@ -231,6 +232,8 @@ bool bk_vim_ask(
     const uint32_t row = bk_vim_place_of(window, window->cursor).row;
     BK_ASSERT(name.size > 0);
     BK_ASSERT(window->buffer != NULL);
+    // What the app does for `gq` is a change of Vim. In the other ones it knows what it does.
+    if (bk_vim_text_is(name, BK_VIM_TEXT("format")) && !bk_vim_room_may_write(window)) return false;
     bk_vim_event event = {.request = BLK_VIM_REQUEST_ACTION,
         .count = bk_vim_count(window),
         .reg = window->pending.reg,

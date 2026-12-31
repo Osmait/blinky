@@ -852,6 +852,7 @@ typedef enum bk_vim_lack {
     BK_VIM_LACK_NONE,  // It is larger than the rooms of the engine.
     BK_VIM_LACK_ROOM,  // The document has to be larger.
     BK_VIM_LACK_STEPS, // The document cannot undo so many edits at once.
+    BK_VIM_LACK_LEAVE, // Nothing lacks: the editor is read-only.
 } bk_vim_lack;
 
 /// What a unit may change before its first edit, as it was (`room.h`).

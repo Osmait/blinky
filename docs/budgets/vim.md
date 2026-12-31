@@ -63,6 +63,9 @@ a view it takes two more, at the cursor that it shows.
 - **The room of one key.** A block that only grows, and is empty again before the next key. Who writes past its end sets
   `is_full` and writes nothing. Nobody has to look at each piece, because there is one door to the document,
   `edits.c`, and it is closed while `is_full`. So a command that does not fit changes nothing.
+  An editor that is read-only closes it in the same way: `bk_vim_room_may_write` is the only question, and the unit ends as one
+  that failed, with E21. Where Vim writes without that door, in a snippet or with an undo, and where an insert starts, the same
+  question is asked.
 - **Lines.** Most keys need only what is around the cursor. `near.c` reads a line by pieces of 256 bytes, which are in the
   variable of who asks and cost no room: what it does takes as long as the letters that it goes over, and not as the line. The
   columns before a place are counted over the pieces of the document as they are, 16 letters of ASCII at once.

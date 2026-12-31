@@ -13,6 +13,7 @@
 #include "vim/lines.h"
 #include "vim/matches.h"
 #include "vim/operators.h"
+#include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/search.h"
 #include "vim/structs.h"
@@ -918,6 +919,8 @@ bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *comman
     if (scratch->is_full) return false;
     if (!bk_vim_ex_count(window, &range, parts.count)) return false;
     if (!substitute_mean(window, parts.flags, &how)) return false;
+    // Before it looks for anything, or asks: the pattern is still the one of before.
+    if (!how.only_counts && !bk_vim_room_may_write(window)) return false;
     how.keeps_end = bk_vim_ex_leaves_end(window, &range);
     // Both may be made of the ones before, so who starts again needs those.
     bk_vim_search *search = &window->vim->search;

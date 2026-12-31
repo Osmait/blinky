@@ -76,6 +76,11 @@ void blk_vim_destroy(blk_vim *vim);
 // marks are of all of them. A window is closed before its document, its editor and its view, as
 // destroying one of them first stops the program. BLK_INVALID if they are of other ones.
 //
+// If the editor has BLK_SETTING_READ_ONLY, no key of its window changes the text: the command fails
+// with E21, as with `nomodifiable` in Vim, and no insert starts. The keys that only move, look or
+// yank work, and so does another window of the document whose editor has not that setting. The app
+// still gets its actions and its commands, but for `format`.
+//
 // It starts in Normal mode. `*window_number` is from 1 on.
 blk_result blk_vim_window_open(blk_vim *vim, blk_document *document, blk_editor *editor,
     blk_view *view, uint32_t *window_number);

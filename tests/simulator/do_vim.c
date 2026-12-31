@@ -114,6 +114,12 @@ static void vim_cursor_check(const sim *self, const sim_editor *editor) {
     TEST_CHECK(!is_end || model->text[state.cursor - 1U] == '\n');
 }
 
+static bool vim_is_closed(const sim_editor *editor) {
+    blk_editor_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_editor_settings_get(editor->editor, &settings) == BLK_OK);
+    return (settings.flags & BLK_SETTING_READ_ONLY) != 0;
+}
+
 void sim_vim_did(
     sim *self, sim_editor *editor, const char *name, blk_result result, uint32_t allowed) {
     // It forgets the oldest undo without saying it when a letter does not fit.
@@ -121,10 +127,13 @@ void sim_vim_did(
         sim_document *of = &self->documents[index];
         if (self->text_bytes_max == 0 || self->undo_steps_max != 0) of->may_forget = true;
     }
+    const uint64_t version = editor == NULL ? 0U : editor->of->model.version;
     sim_did(self, name, result, allowed);
     if (self->has_ended) return;
     vim_events(self);
     if (editor == NULL || editor->editor == NULL || editor->window == 0) return;
+    // No key writes in an editor that is read-only, whatever was typed before it.
+    if (vim_is_closed(editor)) TEST_CHECK(editor->of->model.version == version);
     const blk_vim_state now = vim_state(self, editor);
     sim_say(self, "  mode %u, from %u to %u", now.mode, (uint32_t)now.anchor, (uint32_t)now.cursor);
     if (result != BLK_BUSY) vim_cursor_check(self, editor);
@@ -189,14 +198,24 @@ static bool vim_is_too_many(const sim *self, const sim_editor *editor, const cha
     return true;
 }
 
+static bool vim_inserts(uint32_t mode) {
+    return mode == BLK_VIM_INSERT || mode == BLK_VIM_REPLACE;
+}
+
 static void vim_type(sim *self, sim_editor *editor, const char *keys) {
     if (self->has_ended || vim_is_too_many(self, editor, keys)) return;
     self->vim_letters_at = 0;
     self->time += KEY_TIME;
     sim_say(self, "  window %u: %s", editor->number, keys);
+    const blk_vim_state before = vim_state(self, editor);
     const blk_result done = blk_vim_keys(
         self->vim, editor->window, sim_piece(keys), BLK_VIM_KEYS_MAP, self->time);
     sim_vim_did(self, editor, "blk_vim_keys", done, VIM_ALLOWED);
+    if (self->has_ended || !vim_is_closed(editor)) return;
+    // Nor does an insert start there. One that was open goes on.
+    const bool was_open = vim_inserts(before.mode) ||
+                          (before.flags & BLK_VIM_STATE_ONE_COMMAND) != 0;
+    TEST_CHECK(was_open || !vim_inserts(vim_state(self, editor).mode));
 }
 
 void sim_vim_escape(sim *self, sim_editor *editor) {

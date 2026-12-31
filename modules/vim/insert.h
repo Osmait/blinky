@@ -10,8 +10,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/// Starts at the cursor.
-void bk_vim_insert_open(
+/// Starts at the cursor. False in an editor that is read-only, and the change is still open.
+bool bk_vim_insert_open(
     bk_vim_window *window, bk_vim_insert_kind kind, uint32_t count, bool replaces);
 
 /// Where the text goes, one place for each row of a block.
@@ -21,7 +21,7 @@ typedef struct bk_vim_insert_rows {
     uint32_t main;
 } bk_vim_insert_rows;
 
-/// False if there are more rows than there is room for.
+/// False if there are more rows than there is room for, or as the one before.
 bool bk_vim_insert_open_rows(
     bk_vim_window *window, bk_vim_insert_kind kind, uint32_t count, const bk_vim_insert_rows *rows);
 

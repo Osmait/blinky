@@ -497,7 +497,10 @@ static bool visual_insert_plain(bk_vim_window *window, bool is_append) {
     BK_ASSERT(cursor <= bk_vim_size(window));
     window->cursor = cursor;
     bk_vim_change_begin(window);
-    bk_vim_insert_open(window, BK_VIM_INSERT_PLAIN, count, false);
+    if (!bk_vim_insert_open(window, BK_VIM_INSERT_PLAIN, count, false)) {
+        bk_vim_change_end(window);
+        return false;
+    }
     bk_vim_command_changed(window, &size); // With `.` it is an area as large as this one.
     BK_ASSERT(window->mode == BK_VIM_INSERT);
     return true;
