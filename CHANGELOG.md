@@ -75,6 +75,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   command**, and with an insert with a count they stopped the program. They go after it, and before what was typed later.
 - **Vim**: `p` and `P` over an area, as `<C-v>jly` and then `jlvp`, in a document with little room left. The area **went away and
   nothing took its place**, and the app was not asked for room. Now it is asked for all that both need, before anything goes.
+- **Vim**: what is typed in an insert after a change of the app, as a format that answers late, or of another window of the document. It
+  went **in the step of undo of that change**, with its `tag`: one undo took back both, and the undo of a rename in several documents
+  took away what was typed later. Now it is a step of its own.
 - **Vim**: a snippet of the app while the line of `<C-o>:` is open, if the command takes text away, as `:normal cc`. The program
   **stopped** when the command ended.
 - **Vim**: CTRL-G `j` and `k` after an arrow that took away the indentation of `cc`, `S`, `o` or Enter. They went to the column of

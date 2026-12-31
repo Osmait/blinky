@@ -285,6 +285,9 @@ What nobody has recorded, and is not as Vim either:
   changed. After an undo inside of a mapping, what the same mapping changes later goes back to where that change was.
 - The undo of a document is one line and not a tree, so `g-` and `g+` go where `u` and CTRL-R go, and `:earlier 3` is three
   undos. In Vim, after an undo and another change, `g-` goes back to the text that the undo had left. Here that text is gone.
+- What the app writes in the middle of an insert is a step of undo of its own, and what is typed after it is another one, as in an
+  editor without Vim. In Neovim a change of Lua there is a part of the insert, and one `u` takes back all of it. An app that wants
+  that says `BLK_COMMAND_CONTINUES`.
 - `:earlier 10s`, and with `m`, `h` or `d`, go by the clock that the app gives with each key. The seconds of the last 1,024
   steps are known: it stops at an older one, and says so. A count that is too large goes to the end. A step of the app has
   no time, so it goes with the step before it, or alone if it is the last one. `:earlier 1f` is E475: the app may write the

@@ -68,10 +68,12 @@ typedef struct sim_document {
     uint32_t anchors_count;
     uint32_t anchors_max;
     uint32_t language;
-    uint32_t number; // Another one for each document that is opened.
-    uint32_t server; // Its number in the client of the server, or zero.
-    bool may_forget; // It has little room for undo, so the first text may be lost.
-    bool is_untold;  // The server has to be told of a change.
+    uint32_t number;      // Another one for each document that is opened.
+    uint32_t server;      // Its number in the client of the server, or zero.
+    uint32_t app_tag;     // Of the last step of undo that the app opened, or zero.
+    uint32_t app_content; // The text that the app left with it.
+    bool may_forget;      // It has little room for undo, so the first text may be lost.
+    bool is_untold;       // The server has to be told of a change.
     sim_model model;
 } sim_document;
 
@@ -151,9 +153,10 @@ struct sim {
     uint64_t choices_first;
     uint64_t refills;
     uint32_t clock;
-    uint32_t numbers; // The last one of a document, an editor or an event.
-    bool is_said;     // Each call is printed.
-    bool has_ended;   // A text is too long to go on.
+    uint32_t numbers;  // The last one of a document, an editor or an event.
+    uint32_t tag_last; // Of an edit of the app. Each one has another.
+    bool is_said;      // Each call is printed.
+    bool has_ended;    // A text is too long to go on.
     sim_document documents[SIM_DOCUMENTS_MAX];
     sim_editor editors[SIM_EDITORS_MAX];
     sim_snapshot snapshots[SIM_SNAPSHOTS_MAX];

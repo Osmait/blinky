@@ -110,6 +110,8 @@ static const struct {
         "x6aa9d614124119f8 select:44ab19d0dbcf1ebf snippet:26 snippet:0 find_go:0 find_go:9 "
         "complete:0 replace_all:41156adba9ca45c hide:0 command:0 complete:0",
         GETS_TO(REPLACE_CURSORS_BACK)},
+    {"what is typed after an edit of the app went in its step of undo (#797)",
+        "x0 vim_insert:0 type_apart:0 vim_keys:0", GETS_TO(VIM_STEP_IS_CUT)},
     {"keys that waited in another window wrote, and this one is read-only",
         "x12530b24 vim_line:6e3fcba4 open:23e40a window:712017e01d03c10e vim_keys:ca "
         "vim_half:50f613672b7e80a2",

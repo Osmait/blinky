@@ -90,6 +90,79 @@ static void the_proposals_hear_what_is_typed(void) {
     vim_world_close(&world);
 }
 
+/// The text and what undo leaves, step by step, until there is nothing to undo.
+static void undo_check(vim_world *world, const char *const texts[]) {
+    static char text[2048];
+    for (uint32_t step = 0; texts[step] != NULL; step += 1) {
+        (void)vim_world_text(world, text, sizeof(text));
+        if (strcmp(text, texts[step]) != 0) {
+            (void)fprintf(stderr, "after %u undos: [%s], and not [%s]\n", step, text, texts[step]);
+        }
+        TEST_CHECK(strcmp(text, texts[step]) == 0);
+        const bool is_last = texts[step + 1U] == NULL;
+        TEST_CHECK((blk_document_undo(world->document, NULL) == BLK_OK) == !is_last);
+    }
+}
+
+static void other_edit(vim_world *world, uint64_t place, const char *text, uint32_t flags) {
+    const blk_edit edit = {
+        .start = place, .end = place, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    const blk_command command = {
+        .size = sizeof(command), .flags = flags, .edits = &edit, .count = 1, .tag = 7};
+    TEST_CHECK(blk_document_edit(world->document, &command, NULL) == BLK_OK);
+}
+
+/// Somebody else writes in the middle of an insert: the app, another window, or the undo of
+/// another window. What is typed after it is another step of undo (#797).
+static void what_is_typed_after_another_one_is_another_step(void) {
+    static const char *const start = "one two\nthree\n";
+    vim_world world;
+    uint32_t tag = 0;
+    open_text(&world, start);
+    TEST_CHECK(vim_world_keys(&world, "ihi") == BLK_OK);
+    other_edit(&world, 12, "NEW", 0);
+    TEST_CHECK(blk_document_undo_tag(world.document, 0, &tag) == BLK_OK && tag == 7);
+    TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+    TEST_CHECK(blk_document_undo_tag(world.document, 0, &tag) == BLK_OK);
+    TEST_CHECK(tag >= BLK_VIM_TAG_FIRST);
+    TEST_CHECK(vim_world_keys(&world, "y<Esc>") == BLK_OK);
+    undo_check(&world, (const char *const[]){"hixyone two\nthNEWree\n", "hione two\nthNEWree\n",
+                           "hione two\nthree\n", start, NULL});
+    vim_world_close(&world);
+
+    // If the app says that it goes on with the step that is open, all of it is one.
+    open_text(&world, start);
+    TEST_CHECK(vim_world_keys(&world, "ihi") == BLK_OK);
+    other_edit(&world, 12, "NEW", BLK_COMMAND_CONTINUES);
+    TEST_CHECK(vim_world_keys(&world, "x<Esc>") == BLK_OK);
+    undo_check(&world, (const char *const[]){"hixone two\nthNEWree\n", start, NULL});
+    vim_world_close(&world);
+
+    // Another window of the same document writes, and goes back.
+    open_text(&world, start);
+    vim_world_split(&world);
+    TEST_CHECK(vim_world_keys(&world, "ihi ") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "j$x") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "there ") == BLK_OK);
+    undo_check(&world, (const char *const[]){"hi there one two\nthre\n", "hi one two\nthre\n",
+                           "hi one two\nthree\n", start, NULL});
+    vim_world_close(&world);
+    open_text(&world, start);
+    vim_world_split(&world);
+    TEST_CHECK(vim_world_keys(&world, "jx") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "ihi ") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK); // The `hi `, so nothing of it is left.
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "there ") == BLK_OK);
+    undo_check(
+        &world, (const char *const[]){"there one two\nhree\n", "one two\nhree\n", start, NULL});
+    vim_world_close(&world);
+}
+
 typedef struct text_world {
     char text[256];
     char line[256];
@@ -1544,6 +1617,7 @@ int main(void) {
         TEST_CASE(a_step_of_undo_is_what_one_key_did),
         TEST_CASE(a_long_macro_does_all_of_its_changes),
         TEST_CASE(a_text_is_keys_outside_of_insert_mode),
+        TEST_CASE(what_is_typed_after_another_one_is_another_step),
         TEST_CASE(a_key_that_is_forgotten_is_unused_in_every_mode)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -271,6 +271,15 @@ static void check_finding(sim *self) {
 
 // All of it ---------------------------------------------------------------------------------------
 
+/// The header says it of `blk_document_undo_tag`: while a document says the tag of the app, undo
+/// takes back what the app wrote, and nothing that somebody wrote later (#797).
+static void check_app_step(const sim_document *of) {
+    uint32_t tag = 0;
+    if (of->app_tag == 0) return;
+    if (blk_document_undo_tag(of->document, 0, &tag) != BLK_OK || tag != of->app_tag) return;
+    TEST_CHECK(of->model.content == of->app_content);
+}
+
 /// The text is read after each call, and everything else after some of them, as an app that paints
 /// later than it edits.
 static void check_all(sim *self, bool is_refused) {
@@ -282,6 +291,7 @@ static void check_all(sim *self, bool is_refused) {
         sim_model_follow(&of->model, of->document);
         if (of->model.is_too_long) self->has_ended = true;
         if (self->has_ended) return;
+        check_app_step(of);
         TEST_CHECK(!is_refused || of->model.content == content);
         if (of->model.version != version) of->is_untold = true;
     }

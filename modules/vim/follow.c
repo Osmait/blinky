@@ -390,6 +390,7 @@ void bk_vim_follow_others(bk_vim_window *window, uint64_t before) {
         follow_text(other, false);
         bk_vim_follow_editor(other, &sides);
         other->version = window->version;
+        other->change_has_others = true;
     }
     for (uint32_t index = 0; index < vim->frames_count; index += 1) {
         bk_vim_frame *frame = &vim->frames[index];
@@ -491,6 +492,23 @@ static void follow_selection(
     window->wants_again = true;
 }
 
+/// Somebody else wrote in the middle of a step of undo that is open here, as an insert between two
+/// keys, or a `:g` that waits. What comes now is another step, or it would go with the one of the
+/// app, or of another window. If the last step is still the one of here, it goes on: the app wrote
+/// in it, or it was another person, whose edits are not undone in this document.
+static void follow_step(bk_vim_window *window) {
+    uint32_t tag = 0;
+    BK_ASSERT(window->buffer != NULL);
+    if (!window->change_has_others) return;
+    window->change_has_others = false;
+    if (window->change_depth == 0 || !window->change_has_edits) return;
+    const blk_result found = blk_document_undo_tag(window->buffer->document, 0, &tag);
+    if (found == BLK_OK && tag == window->change_tag) return;
+    BK_SEEN(VIM_STEP_IS_CUT);
+    bk_vim_change_again(window);
+    BK_ASSERT(!window->change_has_edits);
+}
+
 void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
     const blk_document *document = window->buffer->document;
     const uint64_t version = bk_vim_version(window);
@@ -522,6 +540,8 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
         bk_vim_undo_second_after(window); // Of the app: since the last key, so it is of now.
     }
     follow_clamp(window);
+    if (told.has_edits && !window->wrote_places) window->change_has_others = true;
+    follow_step(window);
     if (told.has_edits) bk_vim_insert_indent_goes(window);
     if (!is_same) {
         follow_selection(window, &main, count, told);

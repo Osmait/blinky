@@ -461,6 +461,8 @@ void sim_do_snippet(sim *self) {
         .clipboard = {.text = self->clipboard, .text_bytes = self->clipboard_bytes}};
     sim_say_piece(self, "snippet", snippet.text);
     blk_editor_answer answer = {.size = sizeof(answer)};
+    // This one goes on with the last step on purpose, also with the one of an edit of the app.
+    if ((snippet.flags & BLK_SNIPPET_JOINED_TO_LAST) != 0) editor->of->app_tag = 0;
     const blk_result done = blk_editor_snippet(editor->editor, &snippet, &answer);
     if (answer.undo_forgotten > 0) editor->of->may_forget = true;
     sim_did(self, "blk_editor_snippet", done,

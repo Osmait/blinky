@@ -373,6 +373,7 @@ static void edits_move_others(bk_vim_window *window, const bk_vim_edits *edits, 
         if (other->version != before) continue;
         edits_move_window(other, edits);
         other->version = window->version;
+        other->change_has_others = true;
     }
 }
 

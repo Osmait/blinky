@@ -20,16 +20,32 @@ static void app_answer(sim_document *of, const blk_answer *answer) {
     if (answer->undo_forgotten > 0) of->may_forget = true;
 }
 
+/// After an edit of the app. Its step has the text that the app left, and nobody writes in it.
+static void app_wrote(sim_document *of, uint32_t tag) {
+    uint32_t last = 0;
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(of->document, &info) == BLK_OK);
+    if (blk_document_undo_tag(of->document, 0, &last) != BLK_OK) return;
+    if (tag != 0 && last == tag) of->app_tag = tag;
+    // With BLK_COMMAND_CONTINUES it goes on with the step of before, which may be another one.
+    if (of->app_tag != 0 && last == of->app_tag) of->app_content = info.content;
+}
+
 blk_result sim_edit(
     sim *self, sim_document *of, const blk_edit *edits, uint32_t count, uint32_t flags) {
     const bool is_busy = sim_is_busy(self, of);
     const uint32_t allowed = SIM_LIMITS | SIM_BIT(BLK_NOTHING_TO_DO) |
                              (is_busy ? SIM_BIT(BLK_BUSY) : 0U);
-    const blk_command command = {
-        .size = sizeof(command), .flags = flags, .edits = edits, .count = count};
+    self->tag_last += 1;
+    const blk_command command = {.size = sizeof(command),
+        .flags = flags,
+        .edits = edits,
+        .count = count,
+        .tag = self->tag_last};
     blk_answer answer = {.size = sizeof(answer)};
     blk_result done = blk_document_edit(of->document, &command, &answer);
     app_answer(of, &answer);
+    if (done == BLK_OK) app_wrote(of, command.tag);
     sim_did(self, "blk_document_edit", done, allowed);
     const bool has_no_room = done == BLK_LIMIT_REACHED || done == BLK_SNAPSHOT_HOLDS_MEMORY;
     if (!has_no_room || answer.missing_bytes == 0 || !sim_gives_room(self)) return done;
@@ -37,6 +53,7 @@ blk_result sim_edit(
     // With the room that it asked for, it fits.
     done = blk_document_edit(of->document, &command, &answer);
     app_answer(of, &answer);
+    if (done == BLK_OK) app_wrote(of, command.tag);
     sim_did(self, "blk_document_edit again", done, SIM_BIT(BLK_NOTHING_TO_DO));
     return done;
 }
@@ -104,6 +121,7 @@ void sim_do_promise(sim *self) {
             answer = (blk_answer){.size = sizeof(answer)};
             const blk_result done = blk_document_edit(of->document, &command, &answer);
             app_answer(of, &answer);
+            if (done == BLK_OK) app_wrote(of, 0);
             sim_did(self, "an edit that was promised", done, SIM_BIT(BLK_NOTHING_TO_DO));
             if (self->has_ended) return;
             edit = app_little_edit(self, of);
@@ -220,6 +238,7 @@ void sim_do_newline(sim *self) {
     blk_answer answer = {.size = sizeof(answer)};
     const blk_result done = blk_document_newline_set(of->document, newline, flags, &answer);
     app_answer(of, &answer);
+    if (done == BLK_OK) app_wrote(of, 0);
     sim_did(self, "blk_document_newline_set", done,
         SIM_LIMITS | SIM_BIT(BLK_NOTHING_TO_DO) | SIM_BIT(BLK_BUSY));
     if (done != BLK_OK || self->has_ended) return;
