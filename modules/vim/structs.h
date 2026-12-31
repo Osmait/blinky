@@ -597,6 +597,7 @@ typedef struct bk_vim_window {
     uint32_t change_depth;
     uint32_t change_cursor;
     uint32_t change_next_cursor; // For the next step of undo, or BK_VIM_NOWHERE.
+    bool change_is_undone;       // After an undo in it, its step starts where the next edit does.
     uint32_t typed_cursor;       // Where the last command was typed: undo goes back there.
     bool has_typed_cursor;       // Nothing changed the text since then.
     uint32_t change_mark;        // Where `. goes, or BK_VIM_NOWHERE.

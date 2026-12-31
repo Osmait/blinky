@@ -640,6 +640,7 @@ static bool edits_do(bk_vim_window *window, const bk_vim_edits *edits) {
         // A step that does more than to move some lines is not known.
         window->buffer->undo_moved[window->change_tag % BK_VIM_UNDO_MOVED].tag = 0;
         window->change_has_edits = window->change_has_edits || is_edit;
+        window->change_is_undone = window->change_is_undone && !is_edit;
         if (is_edit) window->has_typed_cursor = false; // It is of the step that has it now.
         window->change_has_own = window->change_has_own || !edits->are_same;
         window->change_mark = window->change_next_mark; // The one of an edit before is old.
@@ -778,6 +779,10 @@ void bk_vim_change_begin(bk_vim_window *window) {
             window->change_tag = edits_tag_next(window->vim);
             window->ends_places_step = window->has_places_step;
         }
+        window->change_is_undone = false;
+    } else if (window->change_is_undone && !window->change_has_edits) {
+        window->change_cursor = window->cursor;
+        window->change_is_around = false;
     }
     window->change_depth += 1;
     BK_ASSERT(window->change_tag >= BLK_VIM_TAG_FIRST);

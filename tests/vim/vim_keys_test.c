@@ -230,6 +230,26 @@ static void an_undo_with_a_count_is_one_command(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// What a `:normal` changes after an undo is another step, which starts where that change does and
+/// not where the line was typed.
+static void a_change_after_an_undo_starts_there(void) {
+    static const char text[] = "a\nb\nc\nd";
+    static const typed_case cases[] = {
+        {text, "GA-<Esc>gg:normal uAZ<CR>u", text, 6},
+        {text, "GA-<Esc>gg:normal ux<CR>u", text, 6},
+        {text, "GA-<Esc>gg:normal uAZ<CR>jyyp2u", text, 6},
+        {text, "GA-<Esc>gg:normal uggAZ<CR>u", text, 0},
+        {text, "GA-<Esc>gg:normal uggjAZ<CR>u", text, 2},
+        {text, "GA-<Esc>gg:g/a/normal uAZ<CR>u", text, 6},
+        {text, "GA-<Esc>gg:normal u:s/$/Z/<C-v><CR><CR>u", text, 6},
+        {text, "GA-<Esc>gg:normal uk<CR>jx:undo|normal kAZ<CR>u", text, 4},
+        {text, "jyyp:normal uAZ<CR>u", text, 2},
+        {text, "jyyp:undo|s/$/Z/<CR>u", text, 2},
+        {text, ":normal jAZ<CR>u", text, 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// The undo is one line, so `g-` and `g+` go back and on as `u` and CTRL-R.
 static void a_moment_is_a_number_of_steps(void) {
     static const char text[] = "one two three\nfour five six\nseven eight nine\nten eleven twelve";
@@ -3339,12 +3359,12 @@ static const test_case cases[] = {TEST_CASE(an_undo_takes_the_place_of_the_last_
     TEST_CASE(the_undo_of_a_put_goes_where_its_area_was_typed),
     TEST_CASE(an_undo_goes_where_the_command_was_typed),
     TEST_CASE(an_undo_of_nothing_ends_what_types_it), TEST_CASE(a_moment_is_a_number_of_steps),
-    TEST_CASE(an_undo_with_a_count_is_one_command), TEST_CASE(a_moment_that_is_not_one_is_refused),
-    TEST_CASE(a_redo_knows_the_line_that_was_cut), TEST_CASE(only_u_measures_the_column_again),
-    TEST_CASE(big_u_puts_the_last_line_back), TEST_CASE(big_u_is_a_change_as_the_others),
-    TEST_CASE(big_u_is_of_a_line_that_changed_alone), TEST_CASE(big_u_forgets_the_line),
-    TEST_CASE(big_u_of_an_insert), TEST_CASE(big_u_after_a_substitution),
-    TEST_CASE(a_letter_may_be_made_with_control_v),
+    TEST_CASE(an_undo_with_a_count_is_one_command), TEST_CASE(a_change_after_an_undo_starts_there),
+    TEST_CASE(a_moment_that_is_not_one_is_refused), TEST_CASE(a_redo_knows_the_line_that_was_cut),
+    TEST_CASE(only_u_measures_the_column_again), TEST_CASE(big_u_puts_the_last_line_back),
+    TEST_CASE(big_u_is_a_change_as_the_others), TEST_CASE(big_u_is_of_a_line_that_changed_alone),
+    TEST_CASE(big_u_forgets_the_line), TEST_CASE(big_u_of_an_insert),
+    TEST_CASE(big_u_after_a_substitution), TEST_CASE(a_letter_may_be_made_with_control_v),
     TEST_CASE(a_carriage_return_over_a_letter_is_a_line_break),
     TEST_CASE(a_command_that_is_not_here_takes_all_of_its_keys),
     TEST_CASE(a_put_with_indentation_takes_the_place_of_an_area),

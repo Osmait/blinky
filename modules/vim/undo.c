@@ -266,6 +266,7 @@ static blk_result undo_one(bk_vim_window *window, bool is_redo) {
         window, bk_vim_mark_place(window, &window->buffer->specials[BK_VIM_MARK_CHANGE]), 0);
     bk_vim_scratch_return(&window->vim->scratch, used);
     bk_vim_change_again(window); // What a line of commands, or a macro, does after it.
+    window->change_is_undone = window->change_depth > 0;
     window->has_typed_cursor = false;
     BK_ASSERT(window->version != before);
     return BLK_OK;
