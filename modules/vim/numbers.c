@@ -234,7 +234,8 @@ bool bk_vim_add(bk_vim_window *window, int64_t amount) {
     numbers_number number = {0};
     if (line.is_cut) return false;
     BK_ASSERT(at.column <= line.size);
-    if (!numbers_find(window, line, at.column, false, &number)) return false;
+    // In an empty line it does nothing, and the keys after it go on. Without a number it fails.
+    if (!numbers_find(window, line, at.column, false, &number)) return line.size == 0;
     const bk_vim_text text = numbers_change(window, line, &number, amount);
     const uint32_t start = bk_vim_line_start(window, at.row) + number.start;
     bk_vim_change_begin(window);

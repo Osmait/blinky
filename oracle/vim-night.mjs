@@ -259,6 +259,12 @@ const kinds = [
 		return `:imap Q ${one(['a', 'ab ', ''])}${key()}${one(['x', 'x ', ''])}${maybe(2, key)}b<CR>${one(['i', 'A', 'o'])}${one(['', 'é ', 'one'])}Q<Esc>`;
 	}],
 	[1, () => `:nmap Q ${one([':d<C-v><CR>', 'iZ<C-v><Esc>', '<C-v><C-a>', ':s/o/x/e<C-v><CR>', 'A;<C-v><Esc>:-1t.<C-v><CR>', 'm\`<C-v><C-o>'])}${one(['', 'x', '~'])}<CR>Q`],
+	// A number in every line that has letters, changed by a macro, a mapping or a `:normal`: an empty line is no error for them, and one without a number is.
+	[1, () => {
+		const change = () => `${one(['', '', '5'])}${one(['<C-a>', '<C-x>'])}`;
+		return `:g/${one(['.', '.', 'o', '^$'])}/s/^/${one(['7 ', '-1 ', ''])}/<CR>gg0` + one([() => `qa${change()}jq9@a`, () => `:nnoremap Q ${change().replace('<', '<lt>')}${one(['iX<lt>Esc>', 'j', 'A;<lt>Esc>j'])}<CR>QQQ`,
+			() => `:%normal ${change().replace('<', '<C-v><')}A;<CR>`, () => `${change()}j.j.${one(['', 'x'])}`])();
+	}],
 	// Mappings that call each other and start with the same letters. The Escape says that none of them is longer.
 	[1, () => {
 		const from = () => `,${many(2, () => one(['a', 'b']))}`;

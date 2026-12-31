@@ -1303,6 +1303,26 @@ static void a_mapping_calls_one_with_the_same_first_key(void) {
     CHECK_ROWS(rows);
 }
 
+/// CTRL-A in an empty line does nothing, and what comes after it goes on. In one that has letters
+/// and no number it fails, and that ends a macro (#826).
+static void an_empty_line_has_no_number_to_miss(void) {
+#define COLUMN "5\n6\n\n7\n8"
+    static const commands_row rows[] = {{COLUMN, "qa<C-a>jq9@a", "6\n7\n\n8\n9", ANYWHERE, NULL},
+        {COLUMN, "qa<C-x>jq9@a", "4\n5\n\n6\n7", ANYWHERE, NULL},
+        {COLUMN, "qa5<C-a>jq9@a", "10\n11\n\n12\n13", ANYWHERE, NULL},
+        {"5\n6\nx\n7\n8", "qa<C-a>jq9@a", "6\n7\nx\n7\n8", 4, NULL},
+        {"5\n6\n \n7\n8", "qa<C-a>jq9@a", "6\n7\n \n7\n8", 4, NULL},
+        {COLUMN, ":nnoremap Q <lt>C-a>iX<lt>Esc><CR>jjQ", "5\n6\nX\n7\n8", 4, ""},
+        {"", ":nnoremap Q <lt>C-x>iX<lt>Esc><CR>Q", "X", 0, ""},
+        {COLUMN, ":%normal <C-v><C-a>A;<CR>", "6;\n7;\n;\n8;\n9;", ANYWHERE, NULL},
+        {"5\n\nx\n7", ":%normal <C-v><C-a>A;<CR>", "6;\n;\nx\n8;", ANYWHERE, NULL},
+        // It is what `.` does again.
+        {"55 b\n\n7 c", "xj<C-a>j.", "5 b\n\n8 c", 5, NULL},
+        {"55 b\n\n7 c", "xj<C-x>gg3.", "2 b\n\n7 c", 0, NULL}};
+#undef COLUMN
+    CHECK_ROWS(rows);
+}
+
 /// And one with a backslash or a CTRL-V before is of the mapping.
 static void a_bar_ends_a_mapping(void) {
     static const commands_row rows[] = {
@@ -2960,7 +2980,8 @@ int main(void) {
         TEST_CASE(a_normal_goes_over_the_numbers_of_the_lines),
         TEST_CASE(the_end_of_the_text_stays), TEST_CASE(the_empty_line_at_the_end_may_be_named),
         TEST_CASE(an_empty_line_is_left_by_a_global),
-        TEST_CASE(a_mapping_calls_one_with_the_same_first_key), TEST_CASE(a_bar_ends_a_mapping),
+        TEST_CASE(a_mapping_calls_one_with_the_same_first_key),
+        TEST_CASE(an_empty_line_has_no_number_to_miss), TEST_CASE(a_bar_ends_a_mapping),
         TEST_CASE(a_bar_ends_every_mapping_command), TEST_CASE(each_alternative_has_its_own_cut),
         TEST_CASE(a_match_after_a_cut_is_seen), TEST_CASE(a_class_with_a_backslash_and_no_number),
         TEST_CASE(quotes_again_after_a_letter_of_two_bytes),
