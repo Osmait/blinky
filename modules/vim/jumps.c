@@ -66,6 +66,11 @@ void bk_vim_jumps_restore(bk_vim_window *window) {
     window->jump_at = before->at < window->jumps_count ? before->at : window->jumps_count;
 }
 
+static uint32_t jumps_row(const bk_vim_window *window, uint32_t index) {
+    BK_ASSERT(index < window->jumps_count);
+    return bk_vim_place_of(window, bk_vim_mark_place(window, &window->jumps[index])).row;
+}
+
 static void jumps_add(bk_vim_window *window, uint32_t place) {
     const uint32_t row = bk_vim_place_of(window, place).row;
     BK_ASSERT(window->jumps_count <= BK_VIM_JUMPS_MAX);
@@ -133,7 +138,16 @@ bool bk_vim_jump_go(bk_vim_window *window, uint32_t count, bool is_back) {
     BK_ASSERT(count > 0);
     BK_ASSERT(window->jump_at <= window->jumps_count);
     jumps_keep(window);
+    // At the end of the list, the last one is no place to go to if the cursor is in its line. It
+    // goes away, also if there is no other.
+    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    const uint32_t last = window->jumps_count;
+    if (last > 0 && window->jump_at == last && jumps_row(window, last - 1U) == row) {
+        jumps_drop(window, last - 1U);
+        window->jump_at = window->jumps_count;
+    }
     if (is_back) {
+        if (count > window->jump_at) return false;
         // The place where it goes back from can be reached with CTRL-I.
         if (window->jump_at == window->jumps_count) {
             jumps_add(window, window->cursor);

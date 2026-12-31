@@ -32,9 +32,17 @@ typedef struct bk_vim_mark_line {
     bool is_taken; // Its line went in a change that left another number of them.
 } bk_vim_mark_line;
 
+/// What an undo does with a mark whose line it takes away.
+typedef enum bk_vim_mark_lost {
+    BK_VIM_MARK_WITH_TEXT, // It goes to where its line was.
+    BK_VIM_MARK_LEAVES,    // Nobody set it: `''` is the one before then.
+    BK_VIM_MARK_STAYS,     // In that line and column, which are now of another text.
+} bk_vim_mark_lost;
+
 /// A mark that is of no letter: `` `^ `` and the ones of the jumps.
 typedef struct bk_vim_mark_other {
     bk_vim_mark *mark;
+    bk_vim_mark_lost lost;
     bk_vim_mark_line line;
 } bk_vim_mark_other;
 

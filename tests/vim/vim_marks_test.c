@@ -553,6 +553,62 @@ static void the_place_before_is_the_first_line(void) {
     }
 }
 
+/// Undo and redo are jumps, one for each step, and with nothing to undo they are none. When the
+/// step takes the line of `''` away, that is the one before, and a place of the list of jumps stays
+/// in its row and column. The answers are of Neovim 0.13.
+static void an_undo_is_a_jump(void) {
+#define LINES "aa\nba\ncc\ndd"
+#define LONGER "nxab\nendef\nabcde"
+    static const vim_row rows[] = {
+        {LINES, "jm`jxkku``rZ", "Za\nba\ncc\ndd", 0},
+        {LINES, "jm`jxkkuG<C-r>``rZ", "aa\nba\nc\nZd", 8},
+        {LINES, "jm`jxkk:undo<CR>``rZ", "Za\nba\ncc\ndd", 0},
+        {LINES, "jm`jxkkg-``rZ", "Za\nba\ncc\ndd", 0},
+        {LINES, "jm`jxkk:earlier 1<CR>``rZ", "Za\nba\ncc\ndd", 0},
+        {LINES, "jm`jxkk:normal u<CR>``rZ", "Za\nba\ncc\ndd", 0},
+        {LINES, "jxjxjxgg3u``rZ", "aa\nba\nZc\ndd", 6},
+        {LINES, "jxjxjxgg3u<C-o><C-o>rZ", "aa\nba\ncc\nZd", 9},
+        {LINES, "jm`Gxggu<C-o>rZ", "Za\nba\ncc\ndd", 0},
+        {LINES, "jm`Gu``rZ", "aa\nZa\ncc\ndd", 3},
+        {LINES, "jm`GxkU``rZ", "aa\nZa\ncc\ndd", 3},
+        {LINES, "jm`Gxu``rZ", "aa\nZa\ncc\ndd", 3},
+        {LINES, "jm`Gxgg:g/b/normal u<CR>``rZ", "Za\nba\ncc\ndd", 0},
+        {LONGER, "jm`gyyplluj``rZ", "nxab\nZndef\nabcde", 5},
+        {LONGER, "jm`gyyplluj<C-o>rZ", "nxab\nZndef\nabcde", 5},
+        {LONGER, "yypllujj``rZ", "Zxab\nendef\nabcde", 0},
+        {LONGER, "yypllujj<C-o>rZ", "nxab\nenZef\nabcde", 7},
+        {LONGER, "jobcdefg<Esc>02luk``rZ", "Zxab\nendef\nabcde", 0},
+        {LONGER, "jobcdefg<Esc>02luk<C-o>rZ", "nxab\nendef\nabZde", 13},
+        {LONGER, "jddull<C-r>k<C-o>rZ", "nxab\nabZde", 7},
+        {LONGER, "jjddull<C-r>k``rZ", "nxab\nZndef", 5},
+    };
+#undef LONGER
+#undef LINES
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
+/// At the end of the list, the last place is none to go back to if the cursor is in its line, and
+/// it goes away also if there is no other. The answers are of Neovim 0.13.
+static void ctrl_o_leaves_no_place_of_its_line(void) {
+#define LINES "a\nb\nc\nd\ne"
+    static const vim_row rows[] = {
+        {LINES, "jjm`<C-o>jm`<C-o>rZ", "a\nb\nc\nZ\ne", 6},
+        {LINES, "jjm`<C-i>jm`<C-o><C-o>rZ", "a\nb\nc\nZ\ne", 6},
+        {LINES, "<C-o>jm`<C-o>rZ", "a\nZ\nc\nd\ne", 2},
+        {LINES, "<C-o>jjG<C-o>rZ", "a\nb\nZ\nd\ne", 4},
+        {LINES, "jm`jm`jm`5<C-o>jm`<C-o>rZ", "a\nb\nZ\nd\ne", 4},
+        {LINES, "jm`jm`jm`j5<C-o>jm`<C-o>rZ", "a\nb\nc\nZ\ne", 6},
+        {LINES, "jm`jm`jm`j3<C-o>rZ", "a\nZ\nc\nd\ne", 2},
+        {LINES, "jm`jm`jm`2<C-o>2<C-i>rZ", "a\nb\nc\nZ\ne", 6},
+        {LINES, "jm`jm`jm`2<C-o><C-i><C-i><C-i>rZ", "a\nb\nc\nZ\ne", 6},
+        {LINES, "jm`jm`jm`5<C-o>``rZ", "a\nb\nc\nZ\ne", 6},
+        {LINES, "jm`jm`jm`<C-o>jjm`<C-o><C-o>rZ", "a\nb\nZ\nd\ne", 4},
+        {"a\nb\n\n\n", "jjm`<C-o>jm`<C-o>x", "a\nb\n\n\n", 5},
+    };
+#undef LINES
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
 /// A command that jumps and ends where it started leaves `''` as it was, whatever goes between. The
 /// mark of each row is in the second line.
 static void a_jump_that_comes_back_is_none(void) {
@@ -598,7 +654,8 @@ static void a_jump_that_comes_back_is_none(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(the_place_before_is_the_first_line),
-        TEST_CASE(a_jump_that_comes_back_is_none),
+        TEST_CASE(a_jump_that_comes_back_is_none), TEST_CASE(an_undo_is_a_jump),
+        TEST_CASE(ctrl_o_leaves_no_place_of_its_line),
         TEST_CASE(a_mark_of_a_line_is_in_its_first_letter),
         TEST_CASE(a_mark_goes_away_with_its_line), TEST_CASE(a_mark_keeps_its_column),
         TEST_CASE(a_mark_of_a_file_keeps_its_column), TEST_CASE(each_mark_is_as_in_a_list_of_lines),

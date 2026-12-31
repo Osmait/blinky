@@ -275,6 +275,11 @@ bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo, bool rings
         if (room == BK_VIM_UNDO_LATER) return undo_later(window, left, is_redo, rings);
         if (room == BK_VIM_UNDO_WAITS) return false;
         (void)bk_vim_want(window); // The one of the cursor where it is now.
+        // Going back to another text is a jump, as Neovim does since 0.13.
+        uint32_t tag = 0;
+        const bool has_step = blk_document_undo_tag(
+                                  window->buffer->document, is_redo ? 1U : 0U, &tag) == BLK_OK;
+        if (has_step) bk_vim_jump_add(window, window->cursor);
         const blk_result done = undo_one(window, is_redo);
         if (!rings) window->wants_again = false; // Only `u` and CTRL-R measure it again.
         if (done == BLK_OK) continue;

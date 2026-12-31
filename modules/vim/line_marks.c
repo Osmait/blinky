@@ -180,12 +180,12 @@ static bk_vim_mark_line line_marks_line_of(const bk_vim_window *window, const bk
 
 /// Also one in the first column: with little room the document takes the text of a step out and
 /// then puts the other one there, and an anchor would stay before it.
-static void line_marks_add(
-    const bk_vim_window *window, bk_vim_marks_undo *undo, bk_vim_mark *mark) {
+static void line_marks_add(const bk_vim_window *window, bk_vim_marks_undo *undo, bk_vim_mark *mark,
+    bk_vim_mark_lost lost) {
     BK_ASSERT(undo->others != NULL);
     if (!mark->is_set) return;
     undo->others[undo->others_count] = (bk_vim_mark_other){
-        .mark = mark, .line = line_marks_line_of(window, mark)};
+        .mark = mark, .lost = lost, .line = line_marks_line_of(window, mark)};
     undo->others_count += 1;
     undo->has_any = true;
     BK_ASSERT(undo->others_count > 0);
@@ -207,19 +207,20 @@ static void line_marks_others(bk_vim_window *window, bk_vim_marks_undo *undo) {
     }
     for (uint32_t index = 0; index < BK_VIM_MARK_SPECIALS; index += 1) {
         if (!bk_vim_special_keeps_column(index)) continue;
-        line_marks_add(window, undo, &buffer->specials[index]);
+        line_marks_add(window, undo, &buffer->specials[index],
+            index == BK_VIM_MARK_INSERT ? BK_VIM_MARK_LEAVES : BK_VIM_MARK_WITH_TEXT);
     }
     for (uint32_t index = 0; index < buffer->changes_count; index += 1) {
-        line_marks_add(window, undo, &buffer->changes[index]);
+        line_marks_add(window, undo, &buffer->changes[index], BK_VIM_MARK_WITH_TEXT);
     }
     for (uint32_t at = 0; at < vim->windows_max; at += 1) {
         bk_vim_window *other = &vim->windows[at];
         if (other->buffer != buffer) continue;
         for (uint32_t index = 0; index < other->jumps_count; index += 1) {
-            line_marks_add(window, undo, &other->jumps[index]);
+            line_marks_add(window, undo, &other->jumps[index], BK_VIM_MARK_STAYS);
         }
-        line_marks_add(window, undo, &other->jump_mark);
-        line_marks_add(window, undo, &other->jump_mark_before);
+        line_marks_add(window, undo, &other->jump_mark, BK_VIM_MARK_LEAVES);
+        line_marks_add(window, undo, &other->jump_mark_before, BK_VIM_MARK_LEAVES);
     }
     BK_ASSERT(undo->others_count <= most);
 }
@@ -361,6 +362,17 @@ static void line_marks_go_with(
     bk_vim_mark_to_column(window, mark, start.row, (uint32_t)line->column);
 }
 
+/// The step took its line away.
+static void line_marks_lose(const bk_vim_window *window, const bk_vim_mark_other *other) {
+    const uint32_t last = bk_vim_row_last(window);
+    BK_ASSERT(other->line.is_gone || other->line.is_taken);
+    BK_ASSERT(other->line.row >= 0);
+    if (other->lost == BK_VIM_MARK_LEAVES) bk_vim_mark_clear(window, other->mark);
+    if (other->lost != BK_VIM_MARK_STAYS || !other->mark->is_set) return;
+    const uint32_t row = other->line.row < last ? (uint32_t)other->line.row : last;
+    bk_vim_mark_to_column(window, other->mark, row, (uint32_t)other->line.column);
+}
+
 /// The marks as they were on the other side of the step. One that somebody set since then is
 /// another one: it goes away with its line, and only then the one of before comes back.
 static void line_marks_give_back(
@@ -387,11 +399,9 @@ void bk_vim_marks_undo_done(bk_vim_window *window, bk_vim_marks_undo *undo, uint
         line_marks_go_with(window, &window->buffer->marks[index], &undo->lines[index]);
     }
     for (uint32_t index = 0; index < undo->others_count; index += 1) {
-        const bk_vim_mark_line *line = &undo->others[index].line;
-        bk_vim_mark *mark = undo->others[index].mark;
-        const bool is_insert = mark == &window->buffer->specials[BK_VIM_MARK_INSERT];
-        line_marks_go_with(window, mark, line);
-        if (is_insert && (line->is_gone || line->is_taken)) bk_vim_mark_clear(window, mark);
+        const bk_vim_mark_other *other = &undo->others[index];
+        line_marks_go_with(window, other->mark, &other->line);
+        if (other->line.is_gone || other->line.is_taken) line_marks_lose(window, other);
     }
     if (tag < BLK_VIM_TAG_FIRST) return; // It is a step of the app.
     const blk_document_info info = line_marks_info(window);
