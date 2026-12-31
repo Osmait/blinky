@@ -39,13 +39,27 @@ static void search_show(bk_vim_window *window) {
     bk_vim_search_tell(window);
 }
 
-bool bk_vim_search_keep(bk_vim_window *window, bk_vim_text pattern, bool is_forward) {
-    bk_vim_search *search = &window->vim->search;
+/// The pattern is the one of the last `/` too.
+static bool search_keep_slash(bk_vim_search *search) {
     BK_ASSERT(search->slash.room == search->pattern.room);
-    if (!bk_vim_search_keep_sub(window, pattern, is_forward)) return false;
     const bool is_kept = bk_vim_kept_set(&search->slash, bk_vim_kept_text(&search->pattern));
     BK_ASSERT(is_kept); // It has the same room.
     return is_kept;
+}
+
+bool bk_vim_search_keep(bk_vim_window *window, bk_vim_text pattern, bool is_forward) {
+    if (!bk_vim_search_keep_sub(window, pattern, is_forward)) return false;
+    return search_keep_slash(&window->vim->search);
+}
+
+/// What `n` looks for from now on.
+static bool search_set(struct blk_vim *vim, bk_vim_text own, bool is_forward) {
+    BK_ASSERT(own.bytes != NULL || own.size == 0);
+    bk_vim_room_keep_pattern(vim);
+    if (!bk_vim_kept_set(&vim->search.pattern, own)) return false;
+    vim->search.is_forward = is_forward;
+    BK_ASSERT(vim->search.pattern.size == own.size);
+    return true;
 }
 
 bool bk_vim_search_keep_sub(bk_vim_window *window, bk_vim_text pattern, bool is_forward) {
@@ -53,12 +67,18 @@ bool bk_vim_search_keep_sub(bk_vim_window *window, bk_vim_text pattern, bool is_
     // It may be the one that is there.
     const bk_vim_text own = bk_vim_text_keep(&vim->scratch, pattern);
     BK_ASSERT(pattern.bytes != NULL || pattern.size == 0);
-    bk_vim_room_keep_pattern(vim);
-    if (own.size < pattern.size || !bk_vim_kept_set(&vim->search.pattern, own)) return false;
-    vim->search.is_forward = is_forward;
+    if (own.size < pattern.size || !search_set(vim, own, is_forward)) return false;
     bk_vim_history_add(&vim->searches_done, own, vim->options.history);
-    BK_ASSERT(vim->search.pattern.size == pattern.size);
     return true;
+}
+
+bool bk_vim_search_let(bk_vim_window *window, bk_vim_text pattern) {
+    struct blk_vim *vim = window->vim;
+    const bk_vim_text own = bk_vim_text_keep(&vim->scratch, pattern);
+    BK_ASSERT(pattern.bytes != NULL || pattern.size == 0);
+    if (own.size < pattern.size || !search_set(vim, own, true)) return false;
+    vim->search.offset = (bk_vim_search_offset){0};
+    return search_keep_slash(&vim->search);
 }
 
 /// Makes the last pattern ready.

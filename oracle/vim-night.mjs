@@ -236,6 +236,8 @@ const kinds = [
 	// Where the insert goes on after a command of CTRL-O, and what CTRL-W and CTRL-U take there.
 	[2, () => `${one(['i', 'a', 'A', 'I', '$i', 'maA', 'A;<Esc>max0i'])}x<C-o>${one(['$', '$', '~', 'rZ', 'x', 'D', 'zz', ':<CR>', 'yl', 'h', '"ap', '"agp', '"aP', '"agP', '"bgp', '0', 'dd', '5~', '\`a'])}` +
 		`${one(['<C-w>', '<C-u>', 'Z', 'Z<C-w>', '<C-w><C-w>', '<BS>', ';<C-y>', '<C-r>z', ''])}<Esc>${one(['', '', '".P'])}`],
+	// The pattern that somebody writes in `@/`, after a search to any side.
+	[1, () => `:s/^/ab /<CR>${one(['/a<CR>', '/b/e<CR>', '?a<CR>', '?b?e<CR>', '?a?+1<CR>', '#', '*'])}:let @/${one(['=', '=', ' = ', '.='])}'${one(['a', 'b', 'b ', 'o'])}'<CR>${one(['n', 'N', '2n', 'dn', 'dgn', '/<CR>', '?<CR>', '/<C-p><CR>'])}`],
 	// The list of the jumps, from its end and from its middle, with more of them than there are, and with nothing in it.
 	[3, () => `${many(4, () => one(['jm\`', 'jm\`', 'm\`', 'G', 'gg', 'j', 'k', '2j', '<C-o>', 'dd']))}<C-o>${many(4, () => one(['jm\`', 'm\`', 'G', 'j', 'k', '<C-o>', '<C-o>', '2<C-o>', '5<C-o>', '<C-i>', '2<C-i>', '\`\`']))}x`],
 	[2, () => `:${one(['', '$', '2', '.,$', 'g/a/'])}${one(['k', 'mark ', 'k ', 'ma '])}a<CR>${maybe(2, () => one(['gg', 'G']))}${maybe(2, () => one(['d', 'y']))}\`a${maybe(2, () => 'x')}<Esc>`],

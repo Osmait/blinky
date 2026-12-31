@@ -51,6 +51,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: after `<C-o>gp` at the end of a line, and `` <C-o>`a `` to a mark there, what is typed goes after the last letter, as
   in Neovim. It went **before it**. And after `<C-o>$`, `<C-o>~` or `<C-o>x` there, `<C-w>` and `<C-u>` take all that is before
   the cursor.
+- **Vim**: after `:let @/ = 'x'`, `n` goes forward, as in Vim. It went backward if the last search did. `:let @/ .= 'x'` adds to
+  the pattern, and it took its place. And that pattern is not among the ones that Up gives.
 - **Guide**: a new page, [Places, views and files](docs/guide/places.md): going to a line that may be in a closed fold, opening a
   file as it was left, a text that nobody writes, selecting a rectangle, and one file in two parts of the window.
 - **Vim**: with a snippet open, a key that is not for its places, as `<C-k>a:`, and another one after it in the same call wrote the

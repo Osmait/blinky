@@ -271,11 +271,7 @@ static bool ex_notes_let(bk_vim_window *window, bk_vim_text argument) {
     rest = bk_vim_text_trim(bk_vim_text_part(rest, adds ? 2U : 1U, rest.size));
     bk_vim_text value = {0};
     if (!bk_vim_value_read(window, rest, NULL, &value)) return false;
-    if (name == '/') {
-        vim->search.offset = (bk_vim_search_offset){0};
-        return bk_vim_search_keep(window, value, vim->search.is_forward);
-    }
-    if (!bk_vim_register_is_writable(name)) return false;
+    if (name != '/' && !bk_vim_register_is_writable(name)) return false;
     if (adds) {
         const bk_vim_register_text old = bk_vim_value_register(vim, name);
         bk_vim_build build = bk_vim_build_open(&vim->scratch);
@@ -284,6 +280,7 @@ static bool ex_notes_let(bk_vim_window *window, bk_vim_text argument) {
         value = bk_vim_build_text(&build);
     }
     if (vim->scratch.is_full) return false;
+    if (name == '/') return bk_vim_search_let(window, value);
     const bool has_break = value.size > 0 && value.bytes[value.size - 1U] == '\n';
     const bk_vim_register_text text = {
         .text = value, .kind = has_break ? BK_VIM_LINES : BK_VIM_CHARS};

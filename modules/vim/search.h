@@ -47,6 +47,10 @@ bool bk_vim_search_keep(bk_vim_window *window, bk_vim_text pattern, bool is_forw
 /// The same for the one of a `:s`, which is not what `\\/` looks for.
 bool bk_vim_search_keep_sub(bk_vim_window *window, bk_vim_text pattern, bool is_forward);
 
+/// The one of `:let @/`. `n` goes forward from then on, and nobody looked for it, so it is not
+/// among the ones that Up gives.
+bool bk_vim_search_let(bk_vim_window *window, bk_vim_text pattern);
+
 /// Says why a search has nothing. Always false.
 bool bk_vim_search_missed(
     bk_vim_window *window, bk_vim_found found, bk_vim_text pattern, bool is_forward);
