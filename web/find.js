@@ -96,7 +96,7 @@ export class FindBox {
     }
 
     #keyDown(event) {
-        if (event.isComposing) return;
+        if (event.isComposing || event.keyCode === 229) return; // It is of an input method.
         if (event.key === "Escape") this.close();
         else if (event.key === "Enter" && event.target === this.#parts.instead) this.#do("replace");
         else if (event.key === "Enter" && event.target === this.#parts.wanted) {

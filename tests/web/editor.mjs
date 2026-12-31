@@ -68,6 +68,25 @@ const HELP = `Object.assign(window, {
         return [left + width / 4, top + height / 2];
     },
     said: () => $("#one .bk-says").textContent.trim(),
+    // The events of a browser, with what it does to the textarea before each input event.
+    play(steps) {
+        const keys = $("#one .bk-keys");
+        let before = null; // What it had when the composition started, or null.
+        for (const [type, one, data = null] of steps) {
+            if (type === "key") {
+                keys.dispatchEvent(new KeyboardEvent("keydown", { key: one, keyCode: 229, isComposing: before !== null, bubbles: true, cancelable: true }));
+            } else if (type === "input") {
+                if (/omposition/.test(one) && before !== null) keys.value = before + (data ?? "");
+                else if (one === "insertText") keys.value += data;
+                else if (one === "deleteContentBackward") keys.value = keys.value.slice(0, -1);
+                keys.dispatchEvent(new InputEvent("input", { inputType: one, data, isComposing: before !== null, bubbles: true }));
+            } else {
+                if (type === "start") before = one.length > 0 ? keys.value.slice(0, -one.length) : keys.value;
+                if (type === "end") before = null;
+                keys.dispatchEvent(new CompositionEvent("composition" + type, { data: one, bubbles: true }));
+            }
+        }
+    },
 }) && "ready"`;
 
 let isWrong = false;
@@ -135,6 +154,74 @@ test("writing", "an input method, and a telephone that deletes", async (page) =>
     await page.key("z", { ctrl: true });
     await page.key("z", { ctrl: true });
     await same(page, "editor.text", "ab");
+});
+
+// Each engine says in its own way what an input method wrote. The ones of WebKit were seen in Safari on a Mac
+// (issue #831), but for the syllable of Korean, of which only the text was seen. The ones of
+// Chromium were seen on Linux, with `Input.imeSetComposition`. The ones of Firefox and of Android are as the
+// documents of both say, and nobody saw them for this.
+const composed = (...words) => words.flatMap((word) => [["update", word], ["input", "insertCompositionText", word]]);
+const key = (name) => ["key", name];
+const WAYS = [
+    // The text of the end is the one that was chosen, and the key that chose it comes after it.
+    ["WebKit", "a word of Chinese that a space chooses", "你好", [["start", ""], ...composed("n", "ni", "ni h", "ni ha", "ni hao"),
+        ["input", "insertFromComposition", "你好"], ["end", "你好"], key(" ")]],
+    ["WebKit", "a word of Japanese that Enter accepts", "日本", [["start", ""], ...composed("に", "にほ", "日本"),
+        ["input", "insertFromComposition", "日本"], ["end", "日本"], key("Enter")]],
+    ["WebKit", "one that Escape takes back", "", [["start", ""], ...composed("g", "ご"),
+        ["input", "deleteCompositionText"], ["end", ""], key("Escape")]],
+    ["WebKit", "one that Backspace takes back", "", [["start", ""], ...composed("ㅎ"),
+        ["input", "deleteCompositionText"], ["end", ""], key("Backspace")]],
+    ["WebKit", "a syllable of Korean, and the space that ends it", "글 ", [["start", ""], ...composed("ㄱ", "그", "글"),
+        ["input", "insertFromComposition", "글 "], ["end", "글 "], key(" ")]],
+    ["WebKit", "a word that comes only at the end", "你", [["start", ""], ["input", "insertFromComposition", "你"], ["end", "你"], key(" ")]],
+    ["Chromium", "a word of Japanese that Enter accepts", "日本", [key("Process"), ["start", ""], ...composed("に", "にほ", "日本"),
+        key("Enter"), ["end", "日本"]]],
+    ["Chromium", "one that Escape takes back", "", [["start", ""], ...composed("ご", ""), key("Escape"), ["end", ""]]],
+    ["Firefox", "a word of Japanese that Enter accepts", "日本", [["start", ""], ...composed("に", "日本"), key("Enter"),
+        ["end", "日本"], ["input", "insertCompositionText", "日本"]]],
+    ["Firefox", "one that Escape takes back", "", [["start", ""], ...composed("ご"), key("Escape"), ["update", ""], ["end", ""],
+        ["input", "insertCompositionText", ""]]],
+    ["Android", "a word that is a composition until its space", "hi a", [key("Unidentified"), ["start", ""], ...composed("h", "hi"),
+        ["end", "hi"], key("Unidentified"), ["input", "insertText", " "], ["start", ""], ...composed("a"), ["end", "a"]]],
+    ["Android", "a letter less, in the word and out of it", "h", [["start", ""], ...composed("h", "ho", "h"), ["end", "h"],
+        ["input", "insertText", "x"], key("Unidentified"), ["input", "deleteContentBackward"]]],
+];
+for (const [engine, what, wanted, steps] of WAYS) {
+    test("writing", `${engine}: ${what}`, async (page) => {
+        await make(page, { text: "one \n" });
+        await page.evaluate("(() => { editor.focus(); editor.run('lineEnd'); })()");
+        await page.evaluate(`play(${JSON.stringify(steps)})`);
+        await same(page, "editor.text", `one ${wanted}\n`);
+        // What comes next is as always.
+        await page.write("z");
+        await same(page, "editor.text", `one ${wanted}z\n`);
+        await page.key("Enter");
+        await same(page, "editor.text", `one ${wanted}z\n\n`);
+        // And undo takes back all of it.
+        await page.evaluate("(() => { while (editor.run('undo') === 'ok'); })()");
+        await same(page, "editor.text", "one \n");
+    });
+}
+
+test("writing", "an input method over what is selected", async (page) => {
+    await make(page, { text: "" });
+    await page.evaluate("(() => { editor.text = 'old'; editor.run('selectAll'); })()");
+    await page.evaluate("play([['start', ''], ['update', 'ni'], ['input', 'insertFromComposition', '你'], ['end', '你'], ['key', ' ']])");
+    await same(page, "editor.text", "你");
+});
+
+test("writing", "an input method in the box to find", async (page) => {
+    await make(page, { text: "a b b b" });
+    await page.evaluate("(() => { editor.focus(); editor.findOpen(); })()");
+    await page.say("Input.insertText", { text: "b" });
+    await same(page, "$('.bk-found').textContent", "1 of 3");
+    // The Enter that accepts a word in WebKit is not the one that goes to the next.
+    await page.evaluate("$('.bk-wanted').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }))");
+    const place = "editor.core.selections[0].anchor";
+    assert.equal(await page.evaluate(place), 2);
+    await page.key("Enter");
+    await same(page, `[${place}, $('.bk-found').textContent]`, [4, "2 of 3"]);
 });
 
 test("writing", "the clipboard", async (page) => {

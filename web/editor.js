@@ -766,18 +766,21 @@ class Editor {
                 this.run("type", { text, keyboard: true });
             }
         });
+        const compose = (text) => {
+            // The first letters are typed, over what is selected. The others go in place of them.
+            const before = this.#composed;
+            if (text === before) return;
+            if (before === "") this.run("type", { text, keyboard: true });
+            else this.run("compose", { text, unitsBefore: before.length });
+            this.#composed = text;
+        };
         listen(keys, "compositionstart", () => {
             this.#composed = "";
             this.run("composeStart", { keyboard: true });
         });
-        listen(keys, "compositionupdate", ({ data }) => {
-            // The first letters are typed, over what is selected. The others go in place of them.
-            const before = this.#composed;
-            if (before === "") this.run("type", { text: data, keyboard: true });
-            else this.run("compose", { text: data, unitsBefore: before.length });
-            this.#composed = data;
-        });
-        listen(keys, "compositionend", () => {
+        listen(keys, "compositionupdate", ({ data }) => compose(data));
+        listen(keys, "compositionend", ({ data }) => {
+            compose(data); // What was chosen. Safari does not say it before.
             this.#composed = null;
             keys.value = BEFORE;
             this.run("composeEnd", { keyboard: true });
@@ -812,7 +815,9 @@ class Editor {
     }
 
     #keyDown(event) {
-        if (event.isComposing || ["Unidentified", "Shift", "Dead", "Process"].includes(event.key)) return;
+        // The key that ends a composition comes after its end in Safari, and says so with 229.
+        if (event.isComposing || event.keyCode === 229) return;
+        if (["Unidentified", "Shift", "Dead", "Process"].includes(event.key)) return;
         // A letter that some keyboards write with AltGr, which is Ctrl and Alt in Windows.
         if (event.key.length === 1 && event.getModifierState("AltGraph")) return;
         const name = keyOf(event, this.#isMac);

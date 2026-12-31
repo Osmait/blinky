@@ -125,7 +125,8 @@ paint();
 - `selections`, `cursors` and `guides` of the frame have their pixels too. `looks` of a piece are the names of your marks,
   and `bracket1` to `bracket6` for the brackets by how deep they are.
 - The keyboard is a `textarea` that nobody sees, and what comes from an input method are `composeStart`, `compose` and
-  `composeEnd`. `web/editor.js` has it.
+  `composeEnd`. Browsers do not agree: in Safari the text that was chosen is only in the `data` of `compositionend`, and the key
+  that chose it comes after, with `keyCode` 229, which is not a key of the editor. `web/editor.js` has all of it.
 
 ## Text from right to left
 
