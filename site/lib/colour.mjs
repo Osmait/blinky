@@ -3,13 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { escape } from "./markdown.mjs";
-import { THEME } from "../editor/theme.js";
 
 const NAMES = { sh: "shell", js: "javascript", ts: "typescript", h: "c", py: "python", md: "markdown", yml: "yaml" };
 const ROW = 10;
 
 export async function colourist(folder) {
     const { load, themed } = await import(pathToFileURL(path.join(folder, "blinky.js")));
+    const { TYPES } = await import(pathToFileURL(path.join(folder, "look.js")));
     const blinky = await load(fs.readFileSync(path.join(folder, "blinky.wasm")));
 
     // The HTML of each line.
@@ -27,7 +27,7 @@ export async function colourist(folder) {
             editor.scroll(top);
             for (const row of editor.frame().rows) {
                 lines[row.line] = row.content.pieces.map((piece) => {
-                    const colour = themed(THEME, piece.type);
+                    const colour = themed(TYPES, piece.type);
                     const looks = piece.looks.filter((look) => /^bracket(\d|Alone)$/.test(look)).map((look) => `l-${look}`);
                     const names = [...(colour ? [`t-${colour}`] : []), ...looks].join(" ");
                     return names === "" || piece.text.trim() === "" ? escape(piece.text)

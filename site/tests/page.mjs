@@ -2,7 +2,7 @@
 // It is given under `/blinky/` and nowhere else, as GitHub Pages does. `CHROMIUM` says where the browser is, as for the
 // package, and without it this is skipped.
 //
-// Usage: node page.mjs FOLDER [editor|reading]
+// Usage: node page.mjs FOLDER [editor|light|dark|reading]. The parts share nothing, so they run at the same time.
 import assert from "node:assert/strict";
 import { serve } from "../serve.mjs";
 import { browserStart } from "./browser.mjs";
@@ -101,7 +101,8 @@ const same = async (page, expression, wanted) => {
     }
 };
 
-if (only !== "reading") {
+const isAsked = (part) => only === undefined || only === part;
+if (isAsked("editor")) {
     await test(`with the keyboard and the mouse`, {}, async (page) => {
         await editorOpen(page, address);
         const first = "// This is Blinky, and you can type in it.";
@@ -138,16 +139,16 @@ if (only !== "reading") {
         await same(page, `${TEXT}.length`, rows);
         // Find, and replace everywhere.
         await page.key("f", { ctrl: true });
-        await page.until("document.activeElement.dataset.bk === 'wanted'");
+        await page.until("document.activeElement.classList.contains('bk-wanted')");
         await page.evaluate("document.activeElement.select()");
         await page.say("Input.insertText", { text: "frame" });
-        await page.until("/^\\d+ of \\d+$/.test(document.querySelector('[data-bk=found]').textContent)");
-        await page.evaluate("document.querySelector('[data-bk=instead]').focus()");
+        await page.until("/^\\d+ of \\d+$/.test(document.querySelector('.bk-found').textContent)");
+        await page.evaluate("document.querySelector('.bk-instead').focus()");
         await page.say("Input.insertText", { text: "scene" });
-        await press(page, "replaceAll");
+        await page.click(...await middleOf(page, "#editor .bk-replaceAll"));
         await page.until(`!${TEXT}.join().includes("frame") && ${TEXT}.join().includes("scene")`);
         await page.key("Escape");
-        await page.until("document.activeElement.className === 'bk-keys' && document.querySelector('[data-bk=find]').hidden");
+        await page.until("document.activeElement.className === 'bk-keys' && document.querySelector('.bk-find').hidden");
         // An input method writes a word in steps.
         await page.click(...await middleOf(page, "[data-file='notes.md']"));
         await same(page, `${TEXT}[0]`, "# Things to try");
@@ -231,7 +232,7 @@ if (only !== "reading") {
     // What a screen reader says: one place speaks, and only of what a person did.
     await test("what is said", {}, async (page) => {
         await editorOpen(page, address);
-        const said = "document.querySelector('[data-bk=said]').textContent.trim()";
+        const said = "document.querySelector('#editor .bk-says').textContent.trim()";
         assert.equal(await page.evaluate(said), "");
         await page.evaluate("document.querySelector('#editor .bk-keys').focus()");
         await page.key("ArrowDown");
@@ -270,10 +271,10 @@ if (only !== "reading") {
     });
 }
 
-if (only !== "editor") {
-    // What is read, in each size and with each theme.
+// What is read, in each size and with each theme.
+{
     const READ = ["docs/guide/start.html", "docs/DIVERGENCES.html", "docs/benchmarks/phase-4-monaco.html", "docs/changelog.html"];
-    for (const isDark of [false, true]) {
+    for (const isDark of [false, true].filter((one) => isAsked(one ? "dark" : "light"))) {
         for (const [width, isPhone] of [[320, true], [390, true], [768, true], [1440, false]]) {
             await test(`${isDark ? "dark" : "light"} ${width}`, { width, isDark, isPhone, isReduced: true }, async (page) => {
                 await editorOpen(page, address);
@@ -290,6 +291,9 @@ if (only !== "editor") {
         }
     }
 
+}
+
+if (isAsked("reading")) {
     // Nothing moves while a page loads: neither the module, nor the fonts, nor a script changes the place of a text.
     // The scripts and the fonts come late, or all is here before the first frame.
     const far = await serve(folder, 0, "/blinky/", 300);

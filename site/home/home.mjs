@@ -25,10 +25,6 @@ export function home({ link, colour }) {
 <div class="bk-bar bk-files" role="group" aria-label="Files">${files.map(({ name }, index) =>
         `<button type="button" data-file="${name}" aria-pressed="${index === 0}" disabled>${name}</button>`).join("")}
 <span class="bk-state" data-bk="state"></span></div>
-<div class="bk-find" data-bk="find" role="search" hidden>
-<input type="text" data-bk="wanted" aria-label="Find" placeholder="Find" autocomplete="off" autocapitalize="off" spellcheck="false">
-<input type="text" data-bk="instead" aria-label="Replace with" placeholder="Replace with" autocomplete="off" autocapitalize="off" spellcheck="false">
-${doing("next", "Next")}${doing("replaceAll", "Replace all")}${doing("close", "Close")}<span data-bk="found" role="status"></span></div>
 <div class="bk-screen" data-bk="screen"><pre class="bk-still">${colour.linesOf(first.text, first.language)
         .map((line) => `<span>${line}</span>`).join("")}</pre></div>
 <div class="bk-bar bk-doing"><div role="group" aria-label="Commands">${doing("cursors", "Add a cursor")}${doing("fold", "Fold all")}${

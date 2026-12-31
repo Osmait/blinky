@@ -52,8 +52,8 @@ code { font-family: var(--mono), ui-monospace, monospace; font-variant-ligatures
 .t-comment { color: var(--k-comment); } .t-string { color: var(--k-string); }
 .t-keyword { color: var(--k-keyword); } .t-number { color: var(--k-number); }
 .t-type { color: var(--k-type); } .t-function { color: var(--k-function); }
-.t-operator, .t-delimiter { color: var(--k-operator); } .t-name { color: var(--k-name); }
-.t-strong { font-weight: 700; } .t-invalid, .l-bracketAlone { color: var(--k-invalid); }
+.t-operator { color: var(--k-operator); } .t-name { color: var(--k-name); }
+.t-strong { font-weight: 700; } .t-emphasis { font-style: italic; } .t-invalid, .l-bracketAlone { color: var(--k-invalid); }
 .l-bracket1, .l-bracket4 { color: var(--k-bracket1); } .l-bracket2, .l-bracket5 { color: var(--k-bracket2); }
 .l-bracket3, .l-bracket6 { color: var(--k-bracket3); }
 .l-bracketMatch { outline: 1px solid var(--code-dim); outline-offset: -1px; }

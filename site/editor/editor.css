@@ -1,9 +1,17 @@
-/* The editor of the home page. Its colours and its font are in `site.css`. */
+/* What is around the editor of the home page, and its picture. The rows, the cursors and the rest are of the package, whose
+   colours come from `site.css`. */
 .bk { --bk-row: 22px; position: relative; display: flex; flex-direction: column; min-width: 0;
-    color: var(--code-text); background: var(--code-back); }
+    color: var(--code-text); background: var(--code-back);
+    --blinky-font: var(--mono), ui-monospace, monospace; --blinky-size: var(--bk-size, 14px); --blinky-row: var(--bk-row);
+    --blinky-back: transparent; --blinky-text: var(--code-text); --blinky-dim: var(--code-dim); --blinky-guide: var(--code-guide);
+    --blinky-selection: var(--code-selection); --blinky-cursor: var(--code-cursor); --blinky-match: var(--code-match);
+    --blinky-match-current: var(--code-selection); --blinky-comment: var(--k-comment); --blinky-keyword: var(--k-keyword);
+    --blinky-type: var(--k-type); --blinky-string: var(--k-string); --blinky-number: var(--k-number);
+    --blinky-operator: var(--k-operator); --blinky-name: var(--k-name); --blinky-function: var(--k-function);
+    --blinky-invalid: var(--k-invalid); --blinky-bracket1: var(--k-bracket1); --blinky-bracket2: var(--k-bracket2);
+    --blinky-bracket3: var(--k-bracket3); }
 .bk button, .bk input { font: inherit; color: inherit; }
 .bk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.bk [data-bk="find"][hidden] { display: none; }
 
 .bk-screen { position: relative; overflow: hidden; height: var(--bk-height, 352px);
     font: 400 var(--bk-size, 14px)/var(--bk-row) var(--mono), ui-monospace, monospace;
@@ -18,36 +26,9 @@
 
 /* What scrolls is only of the editor while it has the keyboard: before that the wheel, and always a
    finger that finds an end, are of the page. */
-.bk-scroll { position: absolute; inset: 0; overflow: hidden; scrollbar-gutter: stable; scrollbar-width: thin;
-    scrollbar-color: var(--code-dim) transparent; }
-.bk-focused > .bk-scroll { overflow: auto; }
-.bk-view { position: sticky; top: 0; left: 0; overflow: hidden; }
-.bk-margin, .bk-code { position: absolute; top: 0; bottom: 0; user-select: none; -webkit-user-select: none; }
-.bk-margin { left: 0; color: var(--code-dim); cursor: default; }
-.bk-code { right: 0; overflow: hidden; }
-.bk-backs, .bk-rows, .bk-fronts { position: absolute; top: 0; left: var(--left, 0); }
-.bk-backs > *, .bk-fronts > * { position: absolute; }
-.bk-row { position: absolute; left: 0; white-space: pre; }
-.bk-back { position: absolute; z-index: -1; }
-.bk-number { position: absolute; left: 0; right: 0; height: var(--bk-row); padding-right: 24px; text-align: right; }
-.bk-number.bk-active { color: var(--code-text); }
-.bk-fold { position: absolute; right: 0; top: 0; width: 24px; height: 100%; cursor: pointer; }
-.bk-fold::before { content: ""; position: absolute; left: 8px; top: calc(50% - 5px); width: 6px; height: 6px;
-    border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-.bk-folded::before { transform: rotate(-45deg); left: 6px; top: calc(50% - 4px); }
-.bk-keys { position: absolute; width: 1px; height: var(--bk-row); padding: 0; border: 0; opacity: 0; resize: none;
-    font-size: 16px; overflow: hidden; } /* With smaller letters, a telephone makes the page larger. */
+.bk .blinky:not(.bk-focused) .bk-scroll { overflow: hidden; }
 .bk-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-
-.bk-selection { background: var(--code-selection); }
-.bk-guide { background: var(--code-guide); }
-.bk-guide.bk-active { background: var(--code-dim); }
-.bk-cursor { background: var(--code-cursor); opacity: 0.45; }
-.bk-focused .bk-cursor { opacity: 1; animation: bk-blink 1.1s steps(1) infinite; }
-@keyframes bk-blink { 0%, 60% { opacity: 1; } 61%, 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .bk-focused .bk-cursor { animation: none; } }
-/* Who chose the colours of the system has theirs, and a cursor is only a ground. */
-@media (forced-colors: active) { .bk { border: 1px solid; } .bk-cursor { background: CanvasText; } .bk-selection { background: Highlight; opacity: 0.4; } }
+@media (forced-colors: active) { .bk { border: 1px solid; } }
 
 /* What is around the text is quiet. */
 .bk-bar button { min-height: 44px; padding: 0 10px; border: 0; background: none; color: var(--code-dim); cursor: pointer; }
@@ -55,10 +36,6 @@
 .bk-bar button:disabled { cursor: default; }
 .bk-doing > div { display: flex; }
 .bk-state, .bk-leave { margin: 0 0 0 auto; padding: 0 10px; color: var(--code-dim); font-variant-numeric: tabular-nums; }
-.bk-find { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 10px; }
-.bk-find input { flex: 1 1 140px; min-width: 0; min-height: 44px; padding: 0; border: 0; border-bottom: 1px solid var(--code-dim); background: none; }
-.bk-find input::placeholder { color: var(--code-dim); opacity: 1; }
-.bk-find button { min-height: 44px; padding: 0 10px; border: 0; background: none; cursor: pointer; }
 .bk noscript p { margin: 0; padding: 0 10px 12px; }
 @media (max-width: 620px) { .bk-state { width: 100%; margin: 0; min-height: 1.6em; } .bk-bar button { padding: 0 8px; } }
 

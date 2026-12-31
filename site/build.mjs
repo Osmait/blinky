@@ -219,12 +219,13 @@ write("index.html", `${headOf({ title: words.title, description: words.descripti
 for (const file of ["site.css", "home/home.css", "home/home.js", "home/picture.png", "docs/docs.css", "docs/docs.js"]) {
     copy(path.join(HERE, file), path.basename(file));
 }
-for (const file of ["editor.js", "editor.css", "theme.js"]) copy(path.join(HERE, "editor", file), `editor/${file}`);
+for (const file of ["editor.js", "editor.css"]) copy(path.join(HERE, "editor", file), `editor/${file}`);
 write("editor/files.js", `export const files = ${JSON.stringify(demo)};\n`);
 for (const file of [...FONTS, "OFL.txt"]) copy(path.join(HERE, "fonts", file), `fonts/${file}`);
 write("icon.svg", ICON);
 
-for (const file of ["blinky.js", "memory.js", "blinky.d.ts", "LICENSE", "THIRD_PARTY_NOTICES.md", "blinky.wasm"]) {
+for (const file of ["blinky.js", "memory.js", "editor.js", "find.js", "keys.js", "look.js", "LICENSE",
+    "THIRD_PARTY_NOTICES.md", "blinky.wasm"]) {
     copy(path.join(asked.package, file), `blinky/${file}`);
 }
 write("blinky/blinky.wasm.bin", zlib.gzipSync(fs.readFileSync(path.join(asked.package, "blinky.wasm")), { level: 9 }));

@@ -35,7 +35,7 @@ The last word is the only folder where the server has it, as in GitHub Pages. Wi
 | `words.mjs` | All that the home page says, and the files that its editor opens. Each number has its page beside |
 | `site.css` | The colours, the fonts and the code, for every page |
 | `home/` | The home page, and its picture for links |
-| `editor/` | The editor: the painting, the keyboard, the mouse and the finger over the package for the web |
+| `editor/` | The files and the buttons of the editor, which is the one of the package for the web, `blinky/editor` |
 | `docs/` | The styles and the script of the documentation |
 | `lib/pages.mjs` | Which pages of the repository are in the site. A new page of the guide enters by itself, from the list of the guide |
 | `lib/` | Markdown to HTML, and the colours of the code, which Blinky gives |
@@ -49,7 +49,7 @@ The last word is the only folder where the server has it, as in GitHub Pages. Wi
 ctest --test-dir build/wasm -R "^site_" --output-on-failure
 ```
 
-`site_files` looks at the files, and `site_editor` and `site_reading` need `CHROMIUM` to say where a browser is, or they are skipped and say so.
+`site_files` looks at the files, and `site_editor`, `site_light`, `site_dark` and `site_reading` need `CHROMIUM` to say where a browser is, or they are skipped and say so.
 Nobody has tried it with a screen reader yet: the tests only look at what one is given.
 
 ## What it weighs
