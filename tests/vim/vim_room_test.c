@@ -28,6 +28,15 @@
 #define NOW_BYTES ((1U << 21U) + 1U)
 #define COLUMNS 80U
 #define ROWS 22U
+/// The puts over an area that are made by chance.
+#define AREA_ROUNDS 1200U
+#define AREA_LINES 40U
+#define AREA_WORDS 600U // Of the long line.
+#define AREA_BYTES 8192U
+/// The room that is left, most of the times and at most.
+#define AREA_LITTLE 3000U
+#define AREA_MORE 40000U
+#define AREA_PLENTY (1U << 22U)
 
 static char lines_text[LITTLE_BYTES];
 static uint32_t lines_bytes;
@@ -860,6 +869,114 @@ static void a_refusal_leaves_the_marks_of_a_text(void) {
     refuse_each("one two\nf(oo) bar\none\nend", 10);
 }
 
+/// Whether both have the same text.
+static bool area_is(vim_world *world, vim_world *other) {
+    static char text[NOW_BYTES];
+    static char text_other[NOW_BYTES];
+    const uint32_t size = vim_world_text(world, text, sizeof(text));
+    return size == vim_world_text(other, text_other, sizeof(text_other)) &&
+           memcmp(text, text_other, size) == 0;
+}
+
+static const char *area_put(test_random *random) {
+    static const char *const puts[] = {"p", "p", "P", "3p", "gp", "2gP", "]p", "[p", "2]p"};
+    return puts[test_random_next(random) % (sizeof(puts) / sizeof(puts[0]))];
+}
+
+/// Lines with tabs and of any size, and the last one is long: what goes past it is written with it.
+static uint32_t area_text(test_random *random, char *text, uint32_t size) {
+    static const char *const lines[] = {"one two three", "", "a", "\tb\tc\td", "    \tfour five",
+        "  one\ttwo", "\t\t\t\tdeep", "ab \t cd"};
+    const uint32_t count = 2U + (test_random_next(random) % AREA_LINES);
+    const uint32_t words = test_random_next(random) % 3U == 0 ? 0U : AREA_WORDS;
+    uint32_t used = 0;
+    for (uint32_t line = 0; line < count; line += 1) {
+        used += (uint32_t)snprintf(text + used, size - used, "%s\n",
+            lines[test_random_next(random) % (sizeof(lines) / sizeof(lines[0]))]);
+    }
+    for (uint32_t word = 0; word < words; word += 1) {
+        used += (uint32_t)snprintf(text + used, size - used, "long ");
+    }
+    // The widest line of the block that is copied.
+    for (uint32_t word = 0; word < words / 4U; word += 1) {
+        used += (uint32_t)snprintf(text + used, size - used, "%swide", word == 0 ? "\n" : " ");
+    }
+    TEST_CHECK(used < size);
+    return used;
+}
+
+/// Copies something, and puts it over something else.
+static void area_keys(test_random *random, char *keys, uint32_t size) {
+    static const char *const starts[] = {
+        "gg", "gg", "ggl", "G", "ggjj", "Gk", "2G", ":set et sw=4<CR>gg"};
+    static const char *const copies[] = {"<C-v>jly", "<C-v>G$y", "<C-v>Gk$y", "yj", "yyyG", "yw",
+        "vjy", "vGy", "y$", "<C-v>3jy", "vjjly", "l<C-v>jjy"};
+    static const char *const goes[] = {
+        "", "gg", "ggj", "G", "G$", "Gk", "ggl", "gg3l", "G20l", "ggjl", "gg$"};
+    static const char *const areas[] = {"v", "v", "vl", "v$", "vj", "vG$", "V", "Vj", "VG", "<C-v>",
+        "<C-v>j", "<C-v>jl", "<C-v>G", "<C-v>G$", "<C-v>Gl"};
+    keys[0] = 0;
+    test_text_add(keys, size, starts[test_random_next(random) % 8U]);
+    test_text_add(keys, size, copies[test_random_next(random) % 12U]);
+    test_text_add(keys, size, goes[test_random_next(random) % 11U]);
+    test_text_add(keys, size, areas[test_random_next(random) % 15U]);
+    TEST_CHECK(strlen(keys) + 4U < size);
+}
+
+/// The area goes away first, and then nothing may be missing: the text is the one that a document
+/// with plenty of room has. If the app gives no room, all is done or nothing is (#790).
+static void a_put_over_an_area_waits_before_it(void) {
+    static char text[AREA_BYTES];
+    static char now[NOW_BYTES];
+    const test_part part = test_part_asked();
+    test_random random = {.state = 790};
+    uint32_t rooms = 0;
+    uint32_t refused = 0;
+    uint32_t wrong = 0;
+    for (uint32_t round = 0; round < AREA_ROUNDS; round += 1) {
+        char keys[64];
+        const uint32_t bytes = area_text(&random, text, sizeof(text));
+        area_keys(&random, keys, sizeof(keys));
+        const char *put = area_put(&random);
+        const uint32_t more = test_random_next(&random) %
+                              (test_random_next(&random) % 2U == 0 ? AREA_LITTLE : AREA_MORE);
+        if (round % part.count != part.at) continue;
+        const blk_piece piece = {.text = (const uint8_t *)text, .text_bytes = bytes};
+        vim_world plenty;
+        vim_world little;
+        vim_world none;
+        vim_world_open(&plenty, piece, 0, (vim_world_size){.document_bytes = AREA_PLENTY});
+        vim_world_open(&little, piece, 0, (vim_world_size){.document_bytes = bytes + 1U + more});
+        vim_world_open(&none, piece, 0, (vim_world_size){.document_bytes = bytes + 1U + more});
+        little.gives_room = true;
+        (void)vim_world_keys(&plenty, keys);
+        (void)vim_world_keys(&plenty, put);
+        (void)vim_world_keys(&little, keys);
+        (void)vim_world_keys(&little, put);
+        (void)vim_world_keys(&none, keys);
+        (void)vim_world_keys(&none, put);
+        refuse_all(&none);
+        TEST_CHECK((vim_world_state(&plenty).flags & BLK_VIM_STATE_WAITING) == 0);
+        const bool is_same = area_is(&little, &plenty) &&
+                             vim_world_state(&little).cursor == vim_world_state(&plenty).cursor;
+        const uint32_t size = vim_world_text(&none, now, sizeof(now));
+        const bool is_as_before = size == bytes && memcmp(now, text, bytes) == 0;
+        if (!is_same || (!is_as_before && !area_is(&none, &plenty))) {
+            wrong += 1;
+            (void)fprintf(stderr, "round %u: %s%s with %u more of %u: %s\n", round, keys, put, more,
+                bytes, is_same ? "half done after a refusal" : "not the same");
+        }
+        rooms += little.rooms_given;
+        refused += is_as_before ? 1U : 0U;
+        vim_world_close(&plenty);
+        vim_world_close(&little);
+        vim_world_close(&none);
+    }
+    TEST_CHECK(wrong == 0);
+    TEST_CHECK(rooms > AREA_ROUNDS / 8U / part.count);
+    TEST_CHECK(refused > AREA_ROUNDS / 8U / part.count);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_command_goes_on_after_the_room),
         TEST_CASE(a_command_that_waits_says_things_once),
@@ -879,6 +996,7 @@ int main(void) {
         TEST_CASE(a_click_ends_the_count_that_waits),
         TEST_CASE(any_answer_of_an_author_is_a_refusal),
         TEST_CASE(a_refusal_leaves_the_marks_of_a_line),
-        TEST_CASE(a_refusal_leaves_the_marks_of_a_text)};
+        TEST_CASE(a_refusal_leaves_the_marks_of_a_text),
+        TEST_CASE(a_put_over_an_area_waits_before_it)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

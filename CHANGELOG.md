@@ -73,6 +73,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   answered with `y` before. It **stopped the program**.
 - **Vim**: keys with `BLK_VIM_KEYS_FIRST` while a command waits for the clipboard or for room. They went **in the middle of that
   command**, and with an insert with a count they stopped the program. They go after it, and before what was typed later.
+- **Vim**: `p` and `P` over an area, as `<C-v>jly` and then `jlvp`, in a document with little room left. The area **went away and
+  nothing took its place**, and the app was not asked for room. Now it is asked for all that both need, before anything goes.
 - **Vim**: a snippet of the app while the line of `<C-o>:` is open, if the command takes text away, as `:normal cc`. The program
   **stopped** when the command ended.
 - **Vim**: CTRL-G `j` and `k` after an arrow that took away the indentation of `cc`, `S`, `o` or Enter. They went to the column of
