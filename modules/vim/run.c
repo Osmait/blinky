@@ -80,9 +80,12 @@ blk_result bk_vim_run_end_told(bk_vim_window *window, bool is_still) {
     bk_vim_line_held_waits(window);
     bk_vim_insert_command_waits(window);
     bk_vim_show(window);
+    // A command that waits for room is in its middle, and it goes on from the same rows.
+    const bool is_middle = vim->blocked.number != 0 && vim->blocked.request == BLK_VIM_REQUEST_ROOM;
     // Vim does it after a command and again when it paints, and the second time may still move it.
-    if (window->mode != BK_VIM_COMMAND_LINE && !is_still) bk_vim_screen_follow(window);
-    if (!is_still) bk_vim_screen_reveal(window);
+    const bool follows = !is_still && !is_middle;
+    if (window->mode != BK_VIM_COMMAND_LINE && follows) bk_vim_screen_follow(window);
+    if (follows) bk_vim_screen_reveal(window);
     bk_vim_tell(window);
     // An edit here ends the question of another window.
     for (uint32_t index = 0; index < vim->windows_max; index += 1) {

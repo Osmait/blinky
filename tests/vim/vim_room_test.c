@@ -26,6 +26,8 @@
 #define MARKS "ABCDEab"  // The ones that are looked at.
 #define MARKS_COUNT (sizeof(MARKS) - 1U)
 #define NOW_BYTES ((1U << 21U) + 1U)
+#define COLUMNS 80U
+#define ROWS 22U
 
 static char lines_text[LITTLE_BYTES];
 static uint32_t lines_bytes;
@@ -44,7 +46,8 @@ static blk_piece lines_make(void) {
 
 /// The bytes that a document of these lines has free, or almost.
 static vim_world_size lines_room(uint32_t free_bytes) {
-    return (vim_world_size){.document_bytes = lines_bytes + free_bytes};
+    return (vim_world_size){
+        .document_bytes = lines_bytes + free_bytes, .columns = COLUMNS, .rows = ROWS};
 }
 
 static void same_text(vim_world *world, vim_world *other) {
@@ -71,6 +74,16 @@ static void same_registers(vim_world *world, vim_world *other, const char *names
     }
 }
 
+/// A command that waits in its middle shows no more of it than one that does not.
+static void same_screen(const vim_world *world, const vim_world *other) {
+    blk_view_info info = {.size = sizeof(info)};
+    blk_view_info info_other = {.size = sizeof(info_other)};
+    if (world->view == NULL || other->view == NULL) return;
+    TEST_CHECK(blk_view_info_get(world->view, &info) == BLK_OK);
+    TEST_CHECK(blk_view_info_get(other->view, &info_other) == BLK_OK);
+    TEST_CHECK(info.scroll_top == info_other.scroll_top);
+}
+
 static void same_worlds(vim_world *world, vim_world *other) {
     const blk_vim_state state = vim_world_state(world);
     const blk_vim_state state_other = vim_world_state(other);
@@ -81,6 +94,7 @@ static void same_worlds(vim_world *world, vim_world *other) {
     TEST_CHECK((state.flags & BLK_VIM_STATE_WAITING) == 0);
     TEST_CHECK(state.missing_bytes == 0);
     same_text(world, other);
+    same_screen(world, other);
     same_registers(world, other, "\"0123-abq./:");
 }
 
@@ -96,7 +110,8 @@ static void check_room(const room_case *one) {
     vim_world large;
     const blk_piece text = lines_make();
     vim_world_open(&little, text, 0, lines_room(one->free_bytes));
-    vim_world_open(&large, text, 0, (vim_world_size){.document_bytes = 1U << 26U});
+    vim_world_open(&large, text, 0,
+        (vim_world_size){.document_bytes = 1U << 26U, .columns = COLUMNS, .rows = ROWS});
     little.gives_room = true;
     large.gives_room = true; // It asks for none, and what it says is counted.
     for (uint32_t index = 0; index < KEYS_MAX && one->keys[index] != NULL; index += 1) {
@@ -152,6 +167,8 @@ static void a_command_goes_on_after_the_room(void) {
         {{":set tw=9 fo+=ro cms=//\\ %s<CR>", "300o// ab cd ef<Esc>", "Rone two six<CR>five"}, 512,
             1},
         {{"900G", "gU``", "``", "<C-o>", "g?''"}, 0, 1}, // The motion changes where it goes.
+        // It waits far from the lines that the screen shows, and ends farther.
+        {{":2,16y<CR>", ":normal! 900Ggp<CR>", "gg", ":normal! 600G2gp<CR>"}, 0, 1},
         // And these change the pattern that they start from.
         {{"/two<CR>gg", ">//;/x<CR>", "u"}, 0, 1},
         {{"/one<CR>gg", "://;/x/,$s/$/ and more/<CR>", "n"}, 0, 1},

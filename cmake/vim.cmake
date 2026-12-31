@@ -125,7 +125,7 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     set_tests_properties(vim_random_test_${part} PROPERTIES TIMEOUT 60
       ENVIRONMENT "${sanitizer_environment}")
   endforeach()
-  blinky_vim_test_parts(vim_room_test 5 tests/vim/vim_room_test.c tests/vim/vim_writers.c
+  blinky_vim_test_parts(vim_room_test 8 tests/vim/vim_room_test.c tests/vim/vim_writers.c
     tests/vim/vim_world.c tests/text/app.c)
   blinky_vim_test_parts(vim_cut_test 4 tests/vim/vim_cut_test.c tests/vim/vim_world.c
     tests/text/app.c)
