@@ -562,6 +562,7 @@ blk_result blk_view_create(const blk_view_options *options, blk_view **view) {
     self->size_bytes = arena.size_bytes;
     self->owner = own.editor;
     self->editor = editor;
+    self->shown = (api_shown){.wanted = {.what = BK_REVEAL_NOTHING}};
     rules_fill(self, &settings, &rules);
     result = view_attach(self, &settings, &rules);
     if (result != BK_OK) {
