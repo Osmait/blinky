@@ -460,7 +460,8 @@ bool bk_vim_insert_register(bk_vim_window *window, uint32_t key) {
     const bk_vim_source got = bk_vim_register_source(window, key, &source);
     if (got == BK_VIM_SOURCE_WAITS) insert->paste = paste;
     const bool is_whole = paste == BK_VIM_PASTE_PUT || paste == BK_VIM_PASTE_INDENTED;
-    if (got == BK_VIM_SOURCE_NONE && is_whole) return bk_vim_put_nothing(window, key);
+    const bool is_last = key == ':' || key == '/'; // Of these ones Vim says it always.
+    if (got == BK_VIM_SOURCE_NONE && (is_whole || is_last)) return bk_vim_put_nothing(window, key);
     if (got != BK_VIM_SOURCE_TEXT) return true;
     bool is_done = false;
     const bool has_room = key == '.' || bk_vim_places_text(window, source.text, &is_done);

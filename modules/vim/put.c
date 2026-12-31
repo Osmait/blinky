@@ -95,6 +95,7 @@ bk_vim_source bk_vim_register_source(
     if (own == '.') text->text = bk_vim_kept_text(&vim->insert_last);
     if (own == '/') text->text = bk_vim_kept_text(&vim->search.pattern);
     if (own == ':' || own == '.' || own == '/') {
+        if (own != '.' && text->text.size == 0) return BK_VIM_SOURCE_NONE;
         text->text = own == '.' ? bk_vim_raw_letters(&vim->scratch, text->text)
                                 : bk_vim_text_keep(&vim->scratch, text->text);
         return BK_VIM_SOURCE_TEXT;
@@ -636,6 +637,13 @@ static bool put_do(put_work *work) {
 }
 
 bool bk_vim_put_nothing(bk_vim_window *window, uint32_t name) {
+    if (name == ':' || name == '/') {
+        bk_vim_fail(window,
+            name == ':' ? BK_VIM_TEXT("E30: No previous command line")
+                        : BK_VIM_TEXT("E35: No previous regular expression"),
+            (bk_vim_text){0});
+        return false;
+    }
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     bk_vim_build_letter(&build, name == 0 ? '"' : name);
     BK_ASSERT(build.size > 0 || window->vim->scratch.is_full);

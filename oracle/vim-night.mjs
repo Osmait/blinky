@@ -152,7 +152,7 @@ const kinds = [
 		`${one(['gww', 'gwgw', 'gwip', 'gwap', 'gwG', 'gwj', 'gwk', 'gw}', 'gw{', 'gwgg', 'Vgw', 'vjgw', 'Vipgw', '<C-v>jgw'])}` +
 		`${maybe(3, () => one(['`.', '`[', '`]', 'j', 'g;', 'x']))}`],
 	// A register in lines of its own, and the last insert.
-	[3, () => `:${one(['', '', '0', '$', '1', '.,$', '-', '2'])}${one(['put', 'put', 'iput', 'pu'])}${one(['', '', '!'])}${one(['', ' a', ' b', ' "', ' 0', ' 1', ' -', ' _', ' .'])}<CR>`],
+	[3, () => `:${one(['', '', '0', '$', '1', '.,$', '-', '2'])}${one(['put', 'put', 'iput', 'pu'])}${one(['', '', '!'])}${one(['', ' a', ' b', ' "', ' 0', ' 1', ' -', ' _', ' .', ' :', ' /'])}<CR>`],
 	[2, () => `q${one(['a', 'b'])}${small()}${maybe(2, () => 'j')}q${maybe(4, () => '99') || number()}@${one(['a', 'b', '@'])}<Esc>`],
 	// What runs again inside of another command, and the last insert as commands.
 	[2, () => `:s/${one(['a', 'o', 'e', '\\w'])}/${one(['Z', '&&', '-'])}/<CR>${maybe(2, () => 'j')}${one(['@:', '2@:', '@:@@', ':norm @:<CR>', ':%norm @:<CR>', ':g/o/norm @:<CR>', ':.,$norm j@:<CR>', ':norm @:<CR>@:'])}` +

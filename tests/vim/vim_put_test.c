@@ -131,6 +131,13 @@ static void an_empty_register_is_an_empty_line(void) {
         {THREE, ":put .<CR>", THREE, 0, "E29: No inserted text yet"},
         {"    one two\nend", "$:put .<CR>", "    one two\nend", 4, "E29: No inserted text yet"},
         {"one\n    two\nend", "$:2put! .<CR>", "one\n    two\nend", 8, "E29"},
+        // As nobody has typed a line before this one, nor searched.
+        {THREE, ":put :<CR>", THREE, 0, "E30: No previous command line"},
+        {THREE, "l:$put! :<CR>", THREE, 9, "E30: No previous command line"},
+        {THREE, ":put /<CR>", THREE, 0, "E35: No previous regular expression"},
+        {THREE, ":iput /<CR>", THREE, 0, "E35: No previous regular expression"},
+        {THREE, ":put /|put :<CR>", THREE, 0, "E35: No previous regular expression"},
+        {THREE, ":let @/=\"\"<CR>:put /<CR>", THREE, 0, "E35: No previous regular expression"},
     };
     CHECK_ROWS(rows);
 }
@@ -152,6 +159,10 @@ static void a_put_of_nothing_is_no_error(void) {
         {"\nabcdef", "jl:normal viw\"zpx<CR>", "\n", 1, "E353: Nothing in register z"},
         {"\nabcdef", "jl:normal \".px<CR>", "\nabcdef", 2, "E29: No inserted text yet"},
         {"\nabcdef", "jl:normal v\".px<CR>", "\nabcdef", 2, "E29: No inserted text yet"},
+        {"\nabcdef", "jl:normal \":px<CR>", "\nabcdef", 2, "E30: No previous command line"},
+        {"\nabcdef", "jl:normal \"/px<CR>", "\nabcdef", 2, "E35: No previous regular expression"},
+        {"\nabcdef", "jl:normal i<C-v><C-r>/x<CR>", "\nabcdef", 1, "E35"},
+        {"\nabcdef", "jl:nmap Q :s/a/<lt>C-r>/<lt>CR>x<CR>Q<Esc>", "\nabcdef", 2, "E35"},
         {"\nabcdef", "jl:normal i<C-v><C-a>x<CR>", "\nabcdef", 1, "E29: No inserted text yet"},
         {"\nabcdef", "jl:normal i<C-v><C-r>.x<CR>", "\nabcdef", 1, "E29: No inserted text yet"},
         {"\nabcdef", "jl:imap Q <lt>C-a>x<CR>iQy<Esc>", "\naybcdef", 2, ""},

@@ -277,6 +277,8 @@ static bool line_register(bk_vim_window *window, uint32_t key) {
     if (key == '.' && !window->vim->has_insert_last) return bk_vim_put_untyped(window);
     const bk_vim_source source = bk_vim_register_source(window, key, &text);
     if (source == BK_VIM_SOURCE_WAITS) line->paste = paste; // The name is typed again then.
+    const bool is_last = key == ':' || key == '/';
+    if (source == BK_VIM_SOURCE_NONE && is_last) return bk_vim_put_nothing(window, key);
     if (source != BK_VIM_SOURCE_TEXT) return true;
     uint32_t size = text.text.size;
     if (size > 0 && text.text.bytes[size - 1U] == '\n') size -= 1;

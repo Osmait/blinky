@@ -63,6 +63,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   asked for more room: another line **got the text twice**.
 - **Vim**: `:put :` and `@:` in a document that asked for more room took the line that was typed now as the last one, and not the
   one before it.
+- **Vim**: `:put :` when no line was typed before, and `:put /` when nobody has searched, say `E30` and `E35` and put nothing. They
+  put an empty line. So do `":p`, `"/p` and CTRL-R with them, which said nothing, and end a macro or a mapping.
 - **Vim**: a letter in Replace mode over a longer one, in an insert of a block that had gone back before its start with CTRL-U,
   CTRL-W or Backspace, as `<C-v>I<C-u><Insert><C-v>065`. The next key **stopped the program** in the last line.
 - **Vim**: the marks `A` to `Z` of a line that goes away. If the document refused the edit after it said that there was room, as its
