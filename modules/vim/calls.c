@@ -65,9 +65,10 @@ bool bk_vim_call_text(blk_piece piece, uint32_t bytes_max, bk_vim_text *text) {
 static blk_result calls_start(bk_vim_window *window, uint64_t time_ms) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(window->buffer != NULL);
+    // Also with no key after the command that asked: what waits for its answer is done there.
+    if (vim->blocked.number != 0 && vim->blocked.window != window->id) return BLK_BUSY;
     if (vim->keys_window != 0 && vim->keys_window != window->id) {
-        if (vim->blocked.number != 0) return BLK_BUSY;
-        if (!vim->waits_mapping) return BLK_BUSY; // A `:g` asks something there.
+        if (vim->blocked.number != 0 || !vim->waits_mapping) return BLK_BUSY; // As in a `:g`.
         bk_vim_window *other = &vim->windows[vim->keys_window - 1U];
         BK_ASSERT(vim->waits_mapping);
         bk_vim_run_resume(other, time_ms);
@@ -102,6 +103,7 @@ static blk_result calls_key(bk_vim_window *window, uint32_t key, uint64_t time_m
 /// the editor did it. False if it is another key, and then nobody ends it.
 static bool calls_typing_start(const bk_vim_window *window, uint32_t key) {
     if (window->mode != BK_VIM_INSERT || window->vim->keys_window != 0) return false;
+    if (window->vim->blocked.number != 0) return false; // It waits, or it is refused.
     const bool deletes = key == (uint32_t)BK_VIM_KEY_BACKSPACE;
     if (!deletes && !bk_vim_key_is_letter(key)) return false;
     uint8_t bytes[4];

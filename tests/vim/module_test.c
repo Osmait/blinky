@@ -71,6 +71,20 @@ static void the_proposals_hear_what_is_typed(void) {
     TEST_CHECK(state.request > request && state.letter == '.');
     // Half of a pair of UTF-16 is no letter.
     TEST_CHECK(blk_vim_key(world.vim, world.window, 0xD800U, 4, NULL) == BLK_INVALID);
+    // Nor is one that is refused, while a command of another window waits for its answer (#795).
+    TEST_CHECK(
+        blk_vim_command_define(world.vim, vim_piece("Save"), 4, BLK_VIM_COMMAND_WAITS) == BLK_OK);
+    TEST_CHECK(blk_completion_state_get(completion, &state) == BLK_OK);
+    const uint32_t last = state.request;
+    vim_world_split(&world);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, ":Save<CR>") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_INSERT);
+    TEST_CHECK(blk_vim_key(world.vim, world.window, '.', 5, NULL) == BLK_BUSY);
+    vim_world_check(&world, " ab..\n\n", 5);
+    TEST_CHECK(blk_completion_state_get(completion, &state) == BLK_OK);
+    TEST_CHECK(state.request == last);
     blk_completion_destroy(completion);
     blk_picks_destroy(picks);
     vim_world_close(&world);

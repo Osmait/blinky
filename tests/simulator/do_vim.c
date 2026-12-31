@@ -66,6 +66,9 @@ static void vim_request(sim *self, const blk_vim_event *event) {
         TEST_CHECK(event->missing_bytes > 0);
         self->vim_missing_bytes = event->missing_bytes;
     }
+    if ((event->flags & BLK_VIM_EVENT_WAITS) != 0) {
+        self->vim_asks = vim_editor_number(self, event->window_number);
+    }
     self->vim_request = event->request_number;
     self->vim_request_kind = event->request;
     sim_say(self, "  vim asks %u, number %u", event->request, event->request_number);
@@ -223,14 +226,23 @@ static bool vim_inserts(uint32_t mode) {
     return mode == BLK_VIM_INSERT || mode == BLK_VIM_REPLACE;
 }
 
+/// Whether a command of another window waits for its answer. The keys of this one would be done in
+/// the text of that one, so none is taken.
+static bool vim_is_refused(const sim *self, const sim_editor *editor) {
+    const bool waits = (vim_state(self, editor).flags & BLK_VIM_STATE_WAITING) != 0;
+    return waits && self->vim_asks != 0 && self->vim_asks != editor->number;
+}
+
 static void vim_type(sim *self, sim_editor *editor, const char *keys) {
     if (self->has_ended || vim_is_too_many(self, editor, keys)) return;
     self->vim_letters_at = 0;
     self->time += KEY_TIME;
     sim_say(self, "  window %u: %s", editor->number, keys);
     const blk_vim_state before = vim_state(self, editor);
+    const bool is_refused = vim_is_refused(self, editor);
     const blk_result done = blk_vim_keys(
         self->vim, editor->window, sim_piece(keys), BLK_VIM_KEYS_MAP, self->time);
+    TEST_CHECK(!is_refused || done == BLK_BUSY);
     sim_vim_did(self, editor, "blk_vim_keys", done, VIM_ALLOWED);
     if (self->has_ended || !vim_is_closed(editor)) return;
     // Nor does an insert start there. One that was open goes on.
@@ -356,8 +368,10 @@ void sim_do_vim_insert(sim *self) {
         self->time += KEY_TIME;
         const blk_piece text = sim_words(self);
         sim_say_piece(self, "text", text);
-        sim_vim_did(self, editor, "blk_vim_text",
-            blk_vim_text(self->vim, editor->window, text, self->time), VIM_ALLOWED);
+        const bool is_refused = vim_is_refused(self, editor);
+        const blk_result done = blk_vim_text(self->vim, editor->window, text, self->time);
+        TEST_CHECK(!is_refused || done == BLK_BUSY);
+        sim_vim_did(self, editor, "blk_vim_text", done, VIM_ALLOWED);
         return;
     }
     // The keys of before may wait for a letter of theirs, as CTRL-K in Insert mode does.
@@ -370,7 +384,9 @@ void sim_do_vim_insert(sim *self) {
                           blk_vim_wait_until(self->vim) == UINT64_MAX;
     self->time += KEY_TIME;
     const uint32_t letter = kind == 2 ? 0xE9U : 'x';
+    const bool is_refused = vim_is_refused(self, editor);
     const blk_result done = blk_vim_key(self->vim, editor->window, letter, self->time, NULL);
+    TEST_CHECK(!is_refused || done == BLK_BUSY);
     sim_vim_did(self, editor, "blk_vim_key", done, VIM_ALLOWED);
     if (done != BLK_OK) self->vim_letters_at = 0;
     if (!is_plain || done != BLK_OK || self->has_ended) return;

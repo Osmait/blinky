@@ -189,6 +189,42 @@ static void a_mark_goes_to_another_file(void) {
     app_end(&self);
 }
 
+/// While a command of the app waits for its answer in a window, the others take no key: it would be
+/// done in the text of that one (#795).
+static void a_key_is_of_the_window_where_it_was_typed(void) {
+    static const char *const modes[] = {"", "i", ":"};
+    for (uint32_t mode = 0; mode < sizeof(modes) / sizeof(modes[0]); mode += 1) {
+        app self;
+        app_start(&self);
+        TEST_CHECK(blk_vim_command_define(self.vim, vim_piece("Save"), 4, BLK_VIM_COMMAND_WAITS) ==
+                   BLK_OK);
+        const uint32_t other = self.files[1].window;
+        TEST_CHECK(blk_vim_keys(self.vim, other, vim_piece(modes[mode]), 0, 1) == BLK_OK);
+        TEST_CHECK(
+            blk_vim_keys(self.vim, self.files[0].window, vim_piece(":Save<CR>"), 0, 1) == BLK_OK);
+        blk_vim_event event = {.size = sizeof(event)};
+        uint32_t number = 0;
+        while (blk_vim_event_next(self.vim, &event) == BLK_OK) {
+            if (event.kind == BLK_VIM_EVENT_REQUEST) number = event.request_number;
+        }
+        TEST_CHECK(number > 0);
+        TEST_CHECK(blk_vim_keys(self.vim, other, vim_piece("ddp"), 0, 2) == BLK_BUSY);
+        TEST_CHECK(blk_vim_text(self.vim, other, vim_piece("ddp"), 2) == BLK_BUSY);
+        TEST_CHECK(blk_vim_key(self.vim, other, 'x', 2, NULL) == BLK_BUSY);
+        TEST_CHECK(blk_vim_command(self.vim, other, vim_piece("d"), 2) == BLK_BUSY);
+        // Its own keys wait.
+        TEST_CHECK(blk_vim_keys(self.vim, self.files[0].window, vim_piece("x"), 0, 2) == BLK_OK);
+        const blk_vim_reply reply = {.size = sizeof(reply)};
+        TEST_CHECK(blk_vim_answer(self.vim, number, &reply, 3) == BLK_OK);
+        file_close(&self, 0);
+        TEST_CHECK(strcmp(self.files[0].text, "ne 1\n  one 2\none 3\none 4") == 0);
+        TEST_CHECK(blk_vim_keys(self.vim, other, vim_piece("<Esc>dd"), 0, 4) == BLK_OK);
+        file_close(&self, 1);
+        TEST_CHECK(strcmp(self.files[1].text, "  two 2\ntwo 3") == 0);
+        app_end(&self);
+    }
+}
+
 static void a_mark_of_another_file_is_of_no_operator(void) {
     static const char *const keys[] = {"d`A", "d'A", "y`A", "c'A", "gU`A", ">'A", "\"ad`A",
         ":'A,$d<CR>", ":1,'Ad<CR>", "`Z", "'Z", "v`Z<Esc>"};
@@ -449,6 +485,7 @@ static void the_marks_are_where_a_slow_model_says(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_mark_goes_to_another_file),
+        TEST_CASE(a_key_is_of_the_window_where_it_was_typed),
         TEST_CASE(a_mark_of_another_file_is_of_no_operator),
         TEST_CASE(a_file_without_a_name_has_only_its_own),
         TEST_CASE(the_marks_of_all_the_files_are_shown),

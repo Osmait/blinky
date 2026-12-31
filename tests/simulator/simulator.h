@@ -174,6 +174,7 @@ struct sim {
     uint64_t time;              // For Vim.
     uint64_t vim_missing_bytes; // Of its last request.
     uint32_t vim_letters_at;    // The editor whose Insert mode has had only letters.
+    uint32_t vim_asks;          // The editor of the last request that a command waits for.
     uint32_t vim_waits;         // The one whose keys wait for the rest of a mapping.
     uint64_t vim_waits_until;   // As `blk_vim_wait_until` said after the last call.
     uint32_t vim_request;
