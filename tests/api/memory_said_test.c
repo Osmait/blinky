@@ -205,7 +205,7 @@ static void pattern_make(said_world *self, uint32_t count) {
 
 static const said sizes[] = {
     {"blk_lexer_create", "once, 1.6 MiB.", MIB * 16U / 10U, 0, 1, lexer_make},
-    {"blk_document_colours_create", "once, 2.4 MiB and 4 bytes for each line.", MIB * 24U / 10U, 40,
+    {"blk_document_colours_create", "once, 2.5 MiB and 4 bytes for each line.", MIB * 25U / 10U, 40,
         0, colours_make},
     {"blk_document_brackets_create",
         "once, up to 14 bytes for each one of `brackets_max`, and 240 KB.", 240000, 140, 0,

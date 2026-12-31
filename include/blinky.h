@@ -1346,7 +1346,7 @@ typedef struct blk_document_colours_options {
     blk_document *document;         // It lives longer.
 } blk_document_colours_options;
 
-// **Allocates**, once, 2.4 MiB and 4 bytes for each line. `*colours` lives until it is destroyed.
+// **Allocates**, once, 2.5 MiB and 4 bytes for each line. `*colours` lives until it is destroyed.
 // BLK_LIMIT_REACHED if too many objects follow the document: `BLK_FOLLOWERS_MAX`.
 blk_result blk_document_colours_create(
     const blk_document_colours_options *options, blk_document_colours **colours);
