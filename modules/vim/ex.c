@@ -703,19 +703,47 @@ bool bk_vim_ex_run(bk_vim_window *window, bk_vim_text line) {
     return ex_run_next(window, own, &rest);
 }
 
+/// Finds the command of a line that has only a name and an argument, and no other command after it.
+/// The reader is left after the name.
+static bool ex_find_simple(bk_vim_ex_reader *reader, bk_vim_ex_command *command) {
+    const bk_vim_text own = reader->text;
+    BK_ASSERT(reader->at == 0);
+    BK_ASSERT(command->id == BK_VIM_EX_NONE);
+    if (own.size == 0 || bk_vim_text_find(own, 0, '|') < own.size) return false;
+    if (!bk_vim_is_alpha(own.bytes[0])) return false; // It has a range.
+    return ex_find(reader->window->vim, ex_read_name(reader), command);
+}
+
 /// Reads a command of only a name and an argument, which are the ones that go at once.
 static bool ex_read_simple(bk_vim_window *window, bk_vim_text line, bk_vim_ex_command *command) {
     bool is_quiet = false; // These have no errors.
     const bk_vim_text own = ex_trim(window->vim, line, &is_quiet);
     bk_vim_ex_reader reader = {.window = window, .text = own};
     BK_ASSERT(command->id == BK_VIM_EX_NONE);
-    if (own.size == 0 || bk_vim_text_find(own, 0, '|') < own.size) return false;
-    if (!bk_vim_is_alpha(own.bytes[0])) return false; // It has a range.
-    if (!ex_find(window->vim, ex_read_name(&reader), command)) return false;
+    if (!ex_find_simple(&reader, command)) return false;
     const bk_vim_text written = bk_vim_text_part(own, reader.at, own.size);
     command->argument = ex_argument(window, command, written);
     BK_ASSERT(command->id != BK_VIM_EX_NONE);
     return true;
+}
+
+bool bk_vim_ex_is_set_local(bk_vim_window *window, bk_vim_text line) {
+    bk_vim_ex_command command = {.id = BK_VIM_EX_NONE};
+    bool is_quiet = false;
+    BK_ASSERT(window->buffer != NULL);
+    bk_vim_ex_reader reader = {.window = window, .text = ex_trim(window->vim, line, &is_quiet)};
+    BK_ASSERT(reader.text.size <= line.size);
+    return ex_find_simple(&reader, &command) && command.id == BK_VIM_EX_SET_LOCAL;
+}
+
+bool bk_vim_ex_set_local(bk_vim_window *window, bk_vim_text line) {
+    bool is_quiet = false;
+    bk_vim_text rest = {0};
+    const bk_vim_text own = ex_trim(window->vim, line, &is_quiet);
+    BK_ASSERT(bk_vim_ex_is_set_local(window, line));
+    const bool is_done = ex_run_one(window, own, &rest);
+    BK_ASSERT(rest.size == 0);
+    return is_done || is_quiet;
 }
 
 bool bk_vim_ex_goes_at_once(bk_vim_window *window, bk_vim_text line) {

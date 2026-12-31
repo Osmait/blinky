@@ -478,6 +478,68 @@ void sim_do_vim_line(sim *self) {
         blk_vim_command(self->vim, editor->window, sim_piece(line), self->time), VIM_ALLOWED);
 }
 
+/// Whether nobody may say the options of a window now: its own command waits, or asks something.
+static bool vim_is_busy(const sim *self, const sim_editor *editor) {
+    const blk_vim_state state = vim_state(self, editor);
+    // Of all the windows: a request has no answer yet.
+    const bool waits = (state.flags & BLK_VIM_STATE_WAITING) != 0;
+    if (waits && self->vim_asks == editor->number) return true;
+    return state.mode == BLK_VIM_COMMAND_LINE && state.line_kind == 0;
+}
+
+static void vim_same_check(const blk_vim_state *before, const blk_vim_state *now) {
+    TEST_CHECK(before->mode == now->mode && before->flags == now->flags);
+    TEST_CHECK(before->cursor == now->cursor && before->anchor == now->anchor);
+    TEST_CHECK(before->keys.text_bytes == now->keys.text_bytes);
+    TEST_CHECK(before->line.text_bytes == now->line.text_bytes);
+    TEST_CHECK(before->message.text_bytes == now->message.text_bytes);
+}
+
+/// The app says the options of a window. It may do it while a command of another one waits, which
+/// has to find all as it left it.
+void sim_do_vim_set(sim *self) {
+    static const struct {
+        const char *line;
+        const char *name;
+        const char *value;
+    } all[] = {{"setlocal ts=4 sw=0 sts=-1 et", "tabstop", "4"},
+        {"setlocal ts=8 sw=3 sts=0 noet", "tabstop", "8"}, {"setl cms=#\\ %s", "cms", "# %s"},
+        {"setlocal nowrap so=2", "wrap", "0"}, {"setlocal wrap so=0", "scrolloff", "0"},
+        {"setlocal noai nosi", "autoindent", "0"}, {"setlocal ai si", "smartindent", "1"},
+        {"setlocal isk=@,48-57", "iskeyword", "@,48-57"}, {"setlocal tw=9 fo+=t", "tw", "9"},
+        {"setlocal ft=c tw=0", "filetype", "c"}};
+    sim_editor *editor = vim_any(self);
+    if (editor == NULL) return;
+    const uint32_t chosen = sim_choose(self, sizeof(all) / sizeof(all[0]));
+    blk_vim_state before[SIM_EDITORS_MAX] = {{0}};
+    for (uint32_t index = 0; index < SIM_EDITORS_MAX; index += 1) {
+        const sim_editor *other = &self->editors[index];
+        if (other->editor != NULL && other->window != 0) before[index] = vim_state(self, other);
+    }
+    // The keys of another window that may be a longer mapping end first.
+    const bool ends_keys = blk_vim_wait_until(self->vim) != UINT64_MAX;
+    const bool is_busy = vim_is_busy(self, editor);
+    self->time += KEY_TIME;
+    sim_say(self, "  window %u: :%s", editor->number, all[chosen].line);
+    const blk_result done = blk_vim_command(
+        self->vim, editor->window, sim_piece(all[chosen].line), self->time);
+    if (done == BLK_OK) {
+        blk_piece value = {0};
+        TEST_CHECK(blk_vim_option_get(
+                       self->vim, editor->window, sim_piece(all[chosen].name), &value) == BLK_OK);
+        TEST_CHECK(value.text_bytes == strlen(all[chosen].value));
+        TEST_CHECK(memcmp(value.text, all[chosen].value, (size_t)value.text_bytes) == 0);
+    }
+    for (uint32_t index = 0; index < SIM_EDITORS_MAX && !ends_keys; index += 1) {
+        const sim_editor *other = &self->editors[index];
+        if (other == editor || other->editor == NULL || other->window == 0) continue;
+        const blk_vim_state now = vim_state(self, other);
+        vim_same_check(&before[index], &now);
+    }
+    sim_vim_did(self, editor, "blk_vim_command", done,
+        is_busy ? VIM_ALLOWED : VIM_ALLOWED & ~SIM_BIT(BLK_BUSY));
+}
+
 /// A register has what it was given, also when it was a text of the registers.
 static void vim_register_set(sim *self, uint32_t name, blk_piece text, uint32_t kind) {
     const uint64_t bytes = text.text_bytes;

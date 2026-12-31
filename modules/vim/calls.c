@@ -3,6 +3,7 @@
 #include "vim/calls.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 #include "base/utf8.h"
 
 #include "blinky.h"
@@ -361,13 +362,31 @@ blk_result blk_vim_answer(
     return done != BLK_OK ? done : left;
 }
 
+/// The options of a window while the command of another one waits, which finds all the rest as it
+/// left it: the keys that it has, its frames and the register of `@:`.
+static blk_result calls_set_local(bk_vim_window *window, bk_vim_text line, uint64_t time_ms) {
+    BK_ASSERT(window->vim->blocked.number != 0 || window->vim->keys_window != 0);
+    BK_ASSERT(window->vim->blocked.window != window->id);
+    BK_SEEN(VIM_OPTIONS_WHILE_WAITING);
+    bk_vim_run_resume(window, time_ms);
+    const bool is_done = bk_vim_ex_set_local(window, line);
+    const blk_result done = bk_vim_run_end(window);
+    return done == BLK_OK && !is_done ? BLK_UNSUPPORTED : done;
+}
+
 blk_result blk_vim_command(blk_vim *vim, uint32_t window_number, blk_piece line, uint64_t time_ms) {
     bk_vim_window *window = bk_vim_call_window(vim, window_number);
     bk_vim_text text = {0};
     if (window == NULL || !bk_vim_call_text(line, BK_VIM_LINE_BYTES, &text)) return BLK_INVALID;
     const bool is_asking = window->mode == BK_VIM_COMMAND_LINE && window->line.is_confirm;
-    if (vim->blocked.number != 0 || is_asking) return BLK_BUSY;
+    if (is_asking || (vim->blocked.number != 0 && vim->blocked.window == window->id)) {
+        return BLK_BUSY;
+    }
     const blk_result started = calls_start(window, time_ms);
+    // Here it is always the command of another window.
+    if (started == BLK_BUSY && bk_vim_ex_is_set_local(window, text)) {
+        return calls_set_local(window, text, time_ms);
+    }
     if (started != BLK_OK) return started;
     BK_ASSERT(window->buffer != NULL);
     vim->keys_window = window->id;

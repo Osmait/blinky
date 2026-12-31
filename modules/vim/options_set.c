@@ -238,6 +238,15 @@ static bool options_set_one(
         bk_vim_fail(window, BK_VIM_TEXT("E488: Trailing characters: "), text);
         return false;
     }
+    // The command of another window goes on as if nobody had said anything here.
+    const struct blk_vim *vim = window->vim;
+    const bool is_apart = vim->blocked.number != 0 ||
+                          (vim->keys_window != 0 && vim->keys_window != window->id);
+    if (is_apart && !bk_vim_option_is_local(&item.option)) {
+        bk_vim_fail(
+            window, BK_VIM_TEXT("Another window waits, and this is of all of them: "), text);
+        return false;
+    }
     bk_vim_text value = {0};
     if (!options_set_value(window, &item, scope, &value)) {
         bk_vim_fail(window, BK_VIM_TEXT("E474: Invalid argument: "), text);

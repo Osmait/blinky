@@ -194,6 +194,137 @@ static void a_mark_goes_to_another_file(void) {
     app_end(&self);
 }
 
+/// Another command that waits, in the first file, and what its keys leave there and in the next
+/// one.
+typedef struct waiting {
+    const char *keys;
+    uint32_t request;
+    const char *first;
+} waiting;
+
+static uint32_t options_ask(app *self, const waiting *row) {
+    self->time += 1;
+    (void)blk_vim_keys(
+        self->vim, self->files[0].window, vim_piece(row->keys), BLK_VIM_KEYS_MAP, self->time);
+    blk_vim_event event = {.size = sizeof(event)};
+    do {
+        TEST_CHECK(blk_vim_event_next(self->vim, &event) == BLK_OK);
+    } while (event.kind != BLK_VIM_EVENT_REQUEST || (event.flags & BLK_VIM_EVENT_WAITS) == 0);
+    TEST_CHECK(event.request == row->request && event.window_number == self->files[0].window);
+    return event.request_number;
+}
+
+static blk_result options_say(app *self, uint32_t index, const char *line) {
+    return blk_vim_command(self->vim, self->files[index].window, vim_piece(line), self->time);
+}
+
+static bool options_are(app *self, uint32_t index, const char *name, const char *value) {
+    blk_piece now = {0};
+    TEST_CHECK(
+        blk_vim_option_get(self->vim, self->files[index].window, vim_piece(name), &now) == BLK_OK);
+    if (now.text_bytes == strlen(value) && memcmp(now.text, value, strlen(value)) == 0) return true;
+    (void)fprintf(stderr, "%s=%.*s\n", name, (int)now.text_bytes, (const char *)now.text);
+    return false;
+}
+
+/// A command opens a file, and the app says the options of it before the keys that wait may go on
+/// there (#828). The other command goes on as if nobody had said anything.
+static void a_new_window_has_its_options_while_a_command_waits(void) {
+    static const waiting rows[] = {{":Save|><CR>", BLK_VIM_REQUEST_COMMAND, "\tone\ntwo"},
+        {"X>>", BLK_VIM_REQUEST_ACTION, "\tone\ntwo"},
+        {"\"+p>>", BLK_VIM_REQUEST_CLIPBOARD_READ, "\toxne\ntwo"},
+        {":silent! g/o/Save<CR>>>", BLK_VIM_REQUEST_COMMAND, "one\n\ttwo"},
+        {":g/o/Save<CR>>>", BLK_VIM_REQUEST_COMMAND, "one\n\ttwo"}};
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        app self;
+        app_start(&self);
+        file_close(&self, 0);
+        file_close(&self, 1);
+        (void)snprintf(self.files[0].text, TEXT_MAX, "one\ntwo");
+        (void)snprintf(self.files[1].text, TEXT_MAX, "three\nfour");
+        file_open(&self, 0, true);
+        TEST_CHECK(blk_vim_command_define(self.vim, vim_piece("Save"), 4, BLK_VIM_COMMAND_WAITS) ==
+                   BLK_OK);
+        TEST_CHECK(blk_vim_action_define(
+                       self.vim, vim_piece("note"), BLK_VIM_ACTION_WAITS, vim_piece("")) == BLK_OK);
+        TEST_CHECK(blk_vim_map(self.vim, BLK_VIM_MAP_NORMAL, vim_piece("X"),
+                       vim_piece("<Plug>(note)")) == BLK_OK);
+        uint32_t number = options_ask(&self, &rows[index]);
+        file_open(&self, 1, true);
+        TEST_CHECK(options_say(&self, 1, "setlocal ts=4 sw=0 sts=-1 et") == BLK_OK);
+        TEST_CHECK(options_say(&self, 1, ":setl cms=#\\ %s \" of Python") == BLK_OK);
+        TEST_CHECK(options_are(&self, 1, "tabstop", "4") && options_are(&self, 1, "et", "1"));
+        TEST_CHECK(options_are(&self, 1, "commentstring", "# %s"));
+        TEST_CHECK(options_are(&self, 0, "tabstop", "8") && options_are(&self, 0, "et", "0"));
+        // What is wrong is said in its window, and any other line waits as always.
+        TEST_CHECK(options_say(&self, 1, "setlocal nothing") == BLK_UNSUPPORTED);
+        self.shown = 1;
+        TEST_CHECK(app_says(&self, "E518: Unknown option: nothing"));
+        TEST_CHECK(options_say(&self, 1, "setlocal ts=4 ic") == BLK_UNSUPPORTED);
+        TEST_CHECK(options_are(&self, 1, "ignorecase", "0"));
+        TEST_CHECK(options_say(&self, 1, "set ts=2") == BLK_BUSY);
+        TEST_CHECK(options_say(&self, 1, "setlocal ts=2|d") == BLK_BUSY);
+        TEST_CHECK(options_say(&self, 1, "d") == BLK_BUSY);
+        TEST_CHECK(options_say(&self, 0, "setlocal ts=2") == BLK_BUSY);
+        self.shown = 0;
+        TEST_CHECK((app_state(&self).flags & BLK_VIM_STATE_WAITING) != 0);
+        // Then the first one goes on, with the options of its own window.
+        for (uint32_t asked = 0; (app_state(&self).flags & BLK_VIM_STATE_WAITING) != 0;
+            asked += 1) {
+            TEST_CHECK(asked < 4);
+            const blk_vim_reply reply = {.size = sizeof(reply), .text = vim_piece("x")};
+            TEST_CHECK(blk_vim_answer(self.vim, number, &reply, self.time) == BLK_OK);
+            blk_vim_event event = {.size = sizeof(event)};
+            while (blk_vim_event_next(self.vim, &event) == BLK_OK) {
+                if (event.kind == BLK_VIM_EVENT_REQUEST) number = event.request_number;
+            }
+        }
+        char text[TEXT_MAX];
+        file_read(&self.files[0], text);
+        if (strcmp(text, rows[index].first) != 0) (void)fprintf(stderr, "[%s]\n", text);
+        TEST_CHECK(strcmp(text, rows[index].first) == 0);
+        self.shown = 1;
+        app_type(&self, ">>");
+        file_read(&self.files[1], text);
+        TEST_CHECK(strcmp(text, "    three\nfour") == 0);
+        app_end(&self);
+    }
+}
+
+/// The same while the other window asks something of who types, or while its keys may be a longer
+/// mapping, which end first.
+static void a_question_does_not_hold_the_options_of_a_new_window(void) {
+    app self;
+    app_start(&self);
+    file_close(&self, 1);
+    app_type(&self, ":g/on/s/on/ax/gc<CR>");
+    TEST_CHECK(app_state(&self).mode == BLK_VIM_COMMAND_LINE);
+    file_open(&self, 1, true);
+    TEST_CHECK(options_say(&self, 1, "setlocal ts=4 et") == BLK_OK);
+    TEST_CHECK(options_say(&self, 1, "set ts=2") == BLK_BUSY);
+    TEST_CHECK(options_say(&self, 0, "setlocal ts=2") == BLK_BUSY);
+    TEST_CHECK(options_are(&self, 1, "tabstop", "4") && options_are(&self, 0, "tabstop", "8"));
+    TEST_CHECK(app_state(&self).mode == BLK_VIM_COMMAND_LINE);
+    app_type(&self, "ynyn");
+    char text[TEXT_MAX];
+    file_read(&self.files[0], text);
+    TEST_CHECK(strcmp(text, "axe 1\n  one 2\naxe 3\none 4") == 0);
+    TEST_CHECK(app_state(&self).mode == BLK_VIM_NORMAL);
+    TEST_CHECK(blk_vim_map(self.vim, BLK_VIM_MAP_NORMAL, vim_piece("Q"),
+                   vim_piece(":Save|><CR>")) == BLK_OK);
+    TEST_CHECK(
+        blk_vim_map(self.vim, BLK_VIM_MAP_NORMAL, vim_piece("QQ"), vim_piece("dd")) == BLK_OK);
+    TEST_CHECK(
+        blk_vim_command_define(self.vim, vim_piece("Save"), 4, BLK_VIM_COMMAND_WAITS) == BLK_OK);
+    TEST_CHECK(blk_vim_keys(self.vim, self.files[0].window, vim_piece("Q"), BLK_VIM_KEYS_MAP,
+                   self.time) == BLK_OK);
+    TEST_CHECK((app_state(&self).flags & BLK_VIM_STATE_WAITING) == 0);
+    TEST_CHECK(options_say(&self, 1, "setlocal ts=5") == BLK_OK);
+    TEST_CHECK(options_are(&self, 1, "tabstop", "5"));
+    TEST_CHECK((app_state(&self).flags & BLK_VIM_STATE_WAITING) != 0);
+    app_end(&self);
+}
+
 /// While a command of the app waits for its answer in a window, the others take no key: it would be
 /// done in the text of that one (#795).
 static void a_key_is_of_the_window_where_it_was_typed(void) {
@@ -827,6 +958,8 @@ static void the_marks_are_where_a_slow_model_says(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_mark_goes_to_another_file),
+        TEST_CASE(a_new_window_has_its_options_while_a_command_waits),
+        TEST_CASE(a_question_does_not_hold_the_options_of_a_new_window),
         TEST_CASE(a_key_is_of_the_window_where_it_was_typed),
         TEST_CASE(the_keys_go_where_the_app_goes),
         TEST_CASE(the_other_window_starts_in_normal_mode),

@@ -411,6 +411,7 @@ void sim_do_vim_insert(sim *self);
 void sim_do_vim_question(sim *self);
 void sim_do_vim_line(sim *self);
 void sim_do_vim_app(sim *self);
+void sim_do_vim_set(sim *self);
 void sim_do_vim_click(sim *self);
 void sim_do_vim_reader(sim *self);
 void sim_do_vim_time(sim *self);

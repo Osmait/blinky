@@ -15,6 +15,13 @@ bool bk_vim_ex_run(bk_vim_window *window, bk_vim_text line);
 /// Leaves a line for the loop of the keys, which does its commands one by one.
 bool bk_vim_ex_open(bk_vim_window *window, bk_vim_text line);
 
+/// Whether a line is a `:setlocal` and nothing else.
+bool bk_vim_ex_is_set_local(bk_vim_window *window, bk_vim_text line);
+
+/// Does one, and nothing of the command that another window has in its middle. False if it failed,
+/// and the message says why.
+bool bk_vim_ex_set_local(bk_vim_window *window, bk_vim_text line);
+
 /// Puts a frame over the ones that there are. False if there are too many.
 bool bk_vim_frame_push(bk_vim_window *window, bk_vim_frame *frame);
 

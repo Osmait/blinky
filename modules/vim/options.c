@@ -467,6 +467,12 @@ bool bk_vim_option_read(struct blk_vim *vim, const bk_vim_window *window, bk_vim
     return bk_vim_kept_set(&vim->option_value, options_value(&vim->scratch, &from, option.place));
 }
 
+bool bk_vim_option_is_local(const bk_vim_option *option) {
+    BK_ASSERT(option->place < BK_VIM_OPTIONS_COUNT);
+    BK_ASSERT(option->name.size > 0);
+    return option->place >= OPTION_SCROLL_OFF;
+}
+
 bool bk_vim_option_is_measured(const bk_vim_option *option) {
     const uint32_t place = option->place;
     BK_ASSERT(place < BK_VIM_OPTIONS_COUNT);
