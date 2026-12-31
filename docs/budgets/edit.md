@@ -58,9 +58,17 @@ about brackets asks the bracket tree of the document (`docs/budgets/brackets.md`
 before its place again. One listener hears the tokens of each line as they are made, so that the tree does not colour
 it twice. When the lexer has no room for a new
 state, it forgets the ones that no line uses, and if that is not enough the line has no colours and the next one starts
-in the same state, as a line that is too long. To look for the states in use reads the state of every line, so it is not
-done again until 64 lines more, and one for each 1,024 that it read, have been coloured, or until an edit. If not, a
-text with more states than the limit would read them all for each line.
+in the same state, as a line that is too long. To look for the states in use reads the state of every line. If that
+leaves nearly no room, it is not done again until 64 lines more, and one for each 1,024 that it read, have been coloured,
+or until an edit. If not, a text with more states than the limit would read them all for each line.
+
+A line without room is not right, so the first one is remembered (`short_first`, 4 bytes). The lines before it take all
+the room by themselves, and an edit below it changes nothing of that. When an edit takes away one of their states, that
+line and all the ones after it are coloured again, as when the text is opened. And the old states after an edit never
+leave a line without room: they go first. So a text whose states fit, with room for those 64 lines and more, has the
+colours that it has when it is opened again, whatever it had before. While every line has room, an edit costs what it
+did. In a text that does not fit, an edit above that line may cost the colours of the rest of the text: 290 ms for
+300,000 lines, in the parts that the app asks for.
 
 `lines_max` by default is one line for each 8 bytes of room of the document, and 1,000 more. In the real code of phase
 2a the states took at most 0.13 times the text. The lines after `lines_max` are plain.

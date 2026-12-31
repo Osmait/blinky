@@ -57,6 +57,7 @@ typedef struct bk_lexer_table {
     uint32_t count_max;
     uint32_t count_top;
     uint32_t free_first; // Through the first field of what is free.
+    uint32_t free_count;
 } bk_lexer_table;
 
 typedef struct bk_lexer_limits {
@@ -125,3 +126,6 @@ void bk_lexer_keep_open(bk_lexer *lexer);
 void bk_lexer_keep_state(bk_lexer *lexer, uint32_t state);
 void bk_lexer_keep_name(bk_lexer *lexer, uint32_t name);
 void bk_lexer_keep_close(bk_lexer *lexer);
+
+/// For how many more there is room, of whatever has room for fewer.
+uint32_t bk_lexer_room(const bk_lexer *lexer);

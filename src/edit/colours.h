@@ -27,6 +27,7 @@ typedef struct bk_colours_limits {
     uint32_t tokens_max;    // Of one line.
     uint32_t command_lines; // That one command may colour to move the right states down.
     uint32_t kept_max;      // Stretches of old states. Zero is the usual one.
+    uint32_t stacks_max;    // Of the lexer, and as many states. Zero is the usual one.
 } bk_colours_limits;
 
 /// A layer above that keeps something made from the tokens of each line, such as its brackets.
@@ -53,6 +54,11 @@ struct bk_colours {
     uint32_t known;         // The states before the lines up to here are right.
     uint64_t epoch;         // Up when a number may get another meaning, or for lack of room.
     uint32_t room_wait;     // Lines to colour before the lexer may make room again.
+    bool room_has_old;      // The last time that it made room, old states took some of it.
+    // The first line that had no room for its state, or `BK_INDEX_NONE`. The states of the lines
+    // before it take all the room by themselves, so an edit below it does not help. When one of
+    // them goes, the lines from this one on are coloured again.
+    uint32_t short_first;
     // Old states after some edits, over one place for each state: each stretch is right if the
     // state that it starts with comes out the same. None starts before `known`.
     bk_stretches kept;

@@ -29,7 +29,11 @@ bk_colours bk_colours_create(
     bk_arena *arena, const bk_languages *languages, const bk_colours_limits *limits) {
     BK_ASSERT(limits->lines_max >= 2U);
     BK_ASSERT(limits->tokens_max > 0);
-    const bk_lexer_limits lexer_limits = bk_lexer_limits_usual();
+    bk_lexer_limits lexer_limits = bk_lexer_limits_usual();
+    if (limits->stacks_max > 0) {
+        lexer_limits.stacks_max = limits->stacks_max;
+        lexer_limits.lines_max = limits->stacks_max;
+    }
     const uint64_t tokens_max = limits->tokens_max;
     const uint32_t kept_max = limits->kept_max > 0 ? limits->kept_max : BK_COLOURS_KEPT_USUAL;
     bk_colours colours = {
@@ -47,6 +51,7 @@ bk_colours bk_colours_create(
         .places_line = BK_INDEX_NONE,
         .marks = bk_arena_take(arena, sizeof(bk_lexer_marks), alignof(bk_lexer_marks)),
         .cut_line = BK_INDEX_NONE,
+        .short_first = BK_INDEX_NONE,
     };
     return colours;
 }
@@ -149,6 +154,7 @@ void bk_colours_open(bk_colours *colours, const bk_document *document, uint32_t 
     colours->states_after = 0;
     bk_stretches_clear(&colours->kept, colours->lines_count + 1U);
     colours->room_wait = 0;
+    colours->short_first = BK_INDEX_NONE;
     colours->epoch += 1; // Also without a language: what was seen had other colours.
     colours->seen_line = BK_INDEX_NONE;
     colours->places_line = BK_INDEX_NONE;
@@ -193,6 +199,32 @@ static void colours_kept_room(bk_colours *colours) {
     BK_ASSERT(!bk_stretches_is_full(&colours->kept));
 }
 
+// Some states before the first line without room went. So from that one on, which is `line` now, no
+// line is right or was: they are coloured again, as when the text is opened.
+static void colours_short_again(bk_colours *colours, uint32_t line) {
+    BK_ASSERT(line < colours->lines_count);
+    BK_ASSERT(colours->known <= line + 1U);
+    bk_stretches_cut(&colours->kept, line + 1U);
+    colours->short_first = BK_INDEX_NONE;
+}
+
+// The same change, for the first line without room.
+static void colours_short_change(
+    bk_colours *colours, uint32_t start, uint32_t end_old, uint32_t end_new) {
+    const uint32_t line = colours->short_first;
+    BK_ASSERT(start <= end_old);
+    BK_ASSERT(start <= end_new);
+    if (line == BK_INDEX_NONE || start > line) return;
+    if (line <= end_old) {
+        colours_short_again(colours, start);
+        return;
+    }
+    const uint32_t moved = line - end_old + end_new;
+    colours->short_first = moved;
+    // With only more lines, no state goes unless the line that changed ends in another one.
+    if (start < end_old) colours_short_again(colours, moved);
+}
+
 // One change: lines `start` to `end_old` became `start` to `end_new`. The state before `start`
 // stays as it was, and the ones after the change move.
 static void colours_change(
@@ -214,6 +246,7 @@ static void colours_change(
     bk_stretches_cut(&colours->kept, new_states);
     if (colours->known > new_states) colours->known = new_states;
     colours->lines_count = lines;
+    colours_short_change(colours, start, end_old, end_new);
     // Where the room ends some states went, or come back without anybody knowing them.
     if (colours->states_before + colours->states_after != new_states) {
         states_close(colours, new_states);
@@ -241,6 +274,7 @@ void bk_colours_follow(bk_colours *colours) {
         }
     } else {
         colours->known = colours->known < 1U ? colours->known : 1U;
+        colours->short_first = BK_INDEX_NONE;
         const uint32_t lines = bk_line_count(&reader);
         bk_stretches_clear(&colours->kept, lines + 1U);
         states_close(colours, colours_states(colours, lines));
@@ -255,12 +289,12 @@ void bk_colours_follow(bk_colours *colours) {
 
 // What a line of the limits is: a longer one counts as many of them.
 #define SHORT_LINE_BYTES 256U
-#define ROOM_WAIT_LINES 64U       // To look at every state of the lexer costs about as much.
-#define ROOM_LINES_PER_LINE 1024U // And to look at the states of so many lines, as one line.
+#define ROOM_STACKS_PER_LINE 64U  // To look at so many states of the lexer costs about as one line,
+#define ROOM_LINES_PER_LINE 1024U // and to look at the states of so many lines too.
 
 // The states that lines still use, so that the lexer may forget the others. If they are nearly all
 // of them, the next line finds no room again: so it does not look again until the lines coloured
-// since then cost as much as looking.
+// since then cost as much as looking. With more room than that, filling it costs as much.
 static void colours_room(bk_colours *colours) {
     BK_ASSERT(colours->known <= colours->limits.lines_max);
     BK_ASSERT(colours->kept.total == colours->lines_count + 1U);
@@ -279,7 +313,10 @@ static void colours_room(bk_colours *colours) {
         looked += each.end - each.start;
     }
     bk_lexer_keep_close(&colours->lexer);
-    colours->room_wait = ROOM_WAIT_LINES + (looked / ROOM_LINES_PER_LINE);
+    const uint32_t cost = (colours->lexer.limits.stacks_max / ROOM_STACKS_PER_LINE) +
+                          (looked / ROOM_LINES_PER_LINE);
+    colours->room_wait = bk_lexer_room(&colours->lexer) < cost ? cost : 0;
+    colours->room_has_old = kept > 0;
 }
 
 // A text from a state: the state after it, and its tokens in `raw`. With no room for a new state,
@@ -350,6 +387,17 @@ static uint32_t colours_tokens(bk_colours *colours, const bk_line_colours *made)
     return 1;
 }
 
+// Old states are only there to colour fewer lines: when they take the room of the first line that
+// has none, they go, and all the lines below are coloured again.
+static void colours_forget_old(bk_colours *colours) {
+    BK_ASSERT(colours->room_has_old);
+    BK_ASSERT(colours->known > 0);
+    bk_stretches_clear(&colours->kept, colours->lines_count + 1U);
+    colours->short_first = BK_INDEX_NONE;
+    colours_room(colours);
+    BK_ASSERT(!colours->room_has_old);
+}
+
 // Colours the line after the right states: a stretch of old states that starts with the same state
 // is right again, as in Monaco. Takes from `*lines`, which is not zero, as many short lines as it
 // is worth: what somebody waits for is the letters.
@@ -358,20 +406,33 @@ static void colours_next(bk_colours *colours, uint32_t *lines) {
     BK_ASSERT(known > 0);
     BK_ASSERT(known < colours_states(colours, colours->lines_count));
     BK_ASSERT(*lines > 0);
+    const uint32_t line = known - 1U;
     uint32_t bytes = 0;
-    const bk_line_colours made = colours_of(colours, known - 1U, &bytes);
+    if (colours->short_first == line) colours->short_first = BK_INDEX_NONE;
+    bk_line_colours made = colours_of(colours, line, &bytes);
+    bool is_short = made.outcome == BK_LINE_FULL && line < colours->short_first;
+    if (is_short && colours->room_has_old) {
+        colours_forget_old(colours);
+        made = colours_of(colours, line, &bytes);
+        is_short = made.outcome == BK_LINE_FULL;
+    }
+    if (is_short) colours->short_first = line;
     const uint32_t worth = 1U + (bytes / SHORT_LINE_BYTES);
     *lines -= worth < *lines ? worth : *lines;
     const uint32_t after = made.state;
     if (colours->listener != NULL) {
         const uint32_t count = colours_tokens(colours, &made);
-        colours->listener->line(colours->listener->context, known - 1U, colours->tokens, count);
+        colours->listener->line(colours->listener->context, line, colours->tokens, count);
     }
     bk_stretch kept = {.start = 0, .end = 0};
     if (bk_stretches_count(&colours->kept) > 0) kept = bk_stretches_at(&colours->kept, 0);
     BK_ASSERT(kept.end == 0 || kept.start >= known);
     const bool is_kept = kept.start == known;
     const bool is_right = is_kept && *colours_state(colours, known) == after;
+    const uint32_t first = colours->short_first;
+    if (is_kept && !is_right && first != BK_INDEX_NONE && line < first) {
+        colours_short_again(colours, first); // The state that was there went.
+    }
     *colours_state(colours, known) = after;
     colours->known = is_right ? kept.end : known + 1U;
     if (is_kept) bk_stretches_first_from(&colours->kept, colours->known);

@@ -114,8 +114,10 @@ void bk_lexer_clear(bk_lexer *lexer) {
     table_clear(&lexer->lines_table);
     lexer->stacks_table.count_top = 0;
     lexer->stacks_table.free_first = BK_LEXER_NONE;
+    lexer->stacks_table.free_count = 0;
     lexer->lines_table.count_top = 0;
     lexer->lines_table.free_first = BK_LEXER_NONE;
+    lexer->lines_table.free_count = 0;
     lexer_forbid(lexer);
     for (uint32_t index = 0; index < BK_LEXER_LATE_MAX; index += 1) lexer->late[index].used = 0;
     lexer->late_clock = 0;
@@ -177,7 +179,9 @@ static uint32_t table_take(bk_lexer_table *table, void *all, uint64_t size_bytes
     if (free == BK_LEXER_NONE) {
         table->count_top += 1;
     } else {
+        BK_ASSERT(table->free_count > 0);
         bk_memory_copy(&table->free_first, place, sizeof(uint32_t));
+        table->free_count -= 1;
     }
     bk_memory_undefined(place, size_bytes);
     BK_ASSERT(table->count_top <= table->mask);
@@ -341,6 +345,7 @@ static void stacks_rebuild(bk_lexer *lexer) {
     bk_lexer_table *table = &lexer->stacks_table;
     table_clear(table);
     table->free_first = BK_LEXER_NONE;
+    table->free_count = 0;
     BK_ASSERT(table->count_top <= table->count_max);
     for (uint32_t index = table->count_top; index > 0; index -= 1) {
         bk_stack *stack = &lexer->stacks[index - 1U];
@@ -353,6 +358,7 @@ static void stacks_rebuild(bk_lexer *lexer) {
             *stack = (bk_stack){.parent = table->free_first};
             bk_memory_forbid(stack, sizeof(*stack));
             table->free_first = index - 1U;
+            table->free_count += 1;
         }
     }
 }
@@ -361,6 +367,7 @@ static void lines_rebuild(bk_lexer *lexer) {
     bk_lexer_table *table = &lexer->lines_table;
     table_clear(table);
     table->free_first = BK_LEXER_NONE;
+    table->free_count = 0;
     BK_ASSERT(table->count_top <= table->count_max);
     for (uint32_t index = table->count_top; index > 0; index -= 1) {
         bk_line_state *line = &lexer->lines[index - 1U];
@@ -372,6 +379,7 @@ static void lines_rebuild(bk_lexer *lexer) {
             *line = (bk_line_state){.stack = table->free_first};
             bk_memory_forbid(line, sizeof(*line));
             table->free_first = index - 1U;
+            table->free_count += 1;
         }
     }
 }
@@ -389,4 +397,25 @@ void bk_lexer_keep_close(bk_lexer *lexer) {
     // A name that went away may come back as another one.
     for (uint32_t index = 0; index < BK_LEXER_LATE_MAX; index += 1) lexer->late[index].used = 0;
     lexer->is_full = false;
+}
+
+static uint32_t table_room(const bk_lexer_table *table) {
+    BK_ASSERT(table->count_top <= table->count_max);
+    BK_ASSERT(table->free_count <= table->count_top);
+    return table->count_max - table->count_top + table->free_count;
+}
+
+uint32_t bk_lexer_room(const bk_lexer *lexer) {
+    const bk_names *names = &lexer->names;
+    BK_ASSERT(names->count <= names->count_max);
+    BK_ASSERT(names->bytes_used <= names->bytes_max);
+    // As if each name that comes had as many bytes as there are for one.
+    const uint32_t bytes_each = (names->bytes_max / names->count_max) + 1U;
+    const uint32_t rooms[] = {table_room(&lexer->stacks_table), table_room(&lexer->lines_table),
+        names->count_max - names->count, (names->bytes_max - names->bytes_used) / bytes_each};
+    uint32_t least = rooms[0];
+    for (uint32_t index = 1; index < sizeof(rooms) / sizeof(rooms[0]); index += 1) {
+        if (rooms[index] < least) least = rooms[index];
+    }
+    return least;
 }
