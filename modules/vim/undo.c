@@ -227,6 +227,7 @@ static bool undo_later(bk_vim_window *window, uint32_t left, bool is_redo, bool 
     BK_ASSERT(keys[first] != '0');
     if (!bk_vim_ex_open(window, (bk_vim_text){0})) return false;
     window->vim->frames[window->vim->frames_count - 1U].is_rest = true;
+    window->message_stays = window->message.size > 0; // They are no keys of a person.
     return bk_vim_stuff(window->vim, keys + first, (sizeof(keys) / sizeof(keys[0])) - first, false);
 }
 

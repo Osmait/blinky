@@ -584,6 +584,12 @@ static void random_clipboard(vim_world *world, blk_vim_reply *reply) {
     if (choice == 5U) reply->is_failed = 1;
 }
 
+/// What a request of room asked for.
+static void random_reserve(vim_world *world, uint64_t missing_bytes) {
+    if (missing_bytes == WORLD_BYTES_NOT_MISSING) return; // `waiting.c` made it up.
+    TEST_CHECK(blk_document_reserve(world->document, missing_bytes) == BLK_OK);
+}
+
 /// All that waits has its answer, until nothing does. How many times the app said that it has no
 /// more room.
 static uint32_t random_answers(vim_world *world) {
@@ -604,7 +610,7 @@ static uint32_t random_answers(vim_world *world) {
                 reply.is_failed = 1; // The app has no more either.
                 refused += 1;
             } else {
-                TEST_CHECK(blk_document_reserve(world->document, event.missing_bytes) == BLK_OK);
+                random_reserve(world, event.missing_bytes);
                 world->rooms_given += 1;
             }
         } else if (event.request == BLK_VIM_REQUEST_CLIPBOARD_READ) {
@@ -942,6 +948,9 @@ static void random_run_both(
     other.document_bytes = PLENTY_BYTES;
     vim_world_open(&little, text, 0, window);
     vim_world_open(&plenty, text, 0, other);
+#ifdef VIM_WORLD_WAITS // Each command of the other one waits once, and starts again.
+    waiting_never = plenty.document;
+#endif
     plenty.types_text = true;
     static char given[ROWS_BYTES_MAX]; // The text as the document has it, without a `\r`.
     const blk_piece first = {.text = (const uint8_t *)given,
@@ -965,6 +974,9 @@ static void random_run_both(
     }
     vim_world_close(&little);
     vim_world_close(&plenty);
+#ifdef VIM_WORLD_WAITS
+    waiting_never = NULL;
+#endif
 }
 
 /// Something that the app was asked, and what it answers.
@@ -972,6 +984,7 @@ typedef struct random_asked {
     uint32_t number; // Zero if nothing waits.
     uint32_t count;  // How many there were: each one has an answer of its own.
     bool is_clipboard;
+    bool is_limited; // A command was too large after its answer, and the keys that wait go with it.
 } random_asked;
 
 /// Answers the requests of room at once, and says which other one waits.
@@ -988,9 +1001,10 @@ static void random_ask(vim_world *world, random_asked *asked) {
             continue;
         }
         const blk_vim_reply reply = {.size = sizeof(reply)};
-        TEST_CHECK(blk_document_reserve(world->document, event.missing_bytes) == BLK_OK);
+        random_reserve(world, event.missing_bytes);
         const blk_result done = blk_vim_answer(world->vim, event.request_number, &reply, 0);
         TEST_CHECK(done != BLK_INVALID && done != BLK_BUSY);
+        if (done == BLK_LIMIT_REACHED) asked->is_limited = true;
     }
 }
 
@@ -1057,6 +1071,9 @@ static void random_first(vim_world *soon, vim_world *late, const char *keys, uin
         keys = random_key_next(keys, key);
         if (random_is_too_many(soon, key)) return;
         const blk_piece typed = vim_piece(key);
+        // So the answers are the same ones, also if the key waits for room and `first` asks.
+        asked_late.count = asked.count;
+        asked_late.is_limited = false;
         TEST_CHECK(blk_vim_keys(soon->vim, soon->window, typed, 0, 0) != BLK_INVALID);
         random_ask(soon, &asked);
         TEST_CHECK(blk_vim_keys(late->vim, late->window, typed, 0, 0) != BLK_INVALID);
@@ -1067,10 +1084,9 @@ static void random_first(vim_world *soon, vim_world *late, const char *keys, uin
             TEST_CHECK(given == BLK_OK);
         }
         random_ask(late, &asked_late);
-        asked_late.count = asked.count; // So the answers are the same ones.
         random_answer_all(soon, &asked);
         random_answer_all(late, &asked_late);
-        if (!waits) continue;
+        if (!waits || asked_late.is_limited) continue;
         TEST_CHECK(blk_vim_keys(soon->vim, soon->window, first, 0, 0) != BLK_INVALID);
         random_ask(soon, &asked);
         random_answer_all(soon, &asked);

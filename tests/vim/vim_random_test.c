@@ -17,6 +17,13 @@
 #define PARTS_PHRASES 8U
 #define PARTS_STARVED 4U // Of the same case, as the ones of the phrases, which are the last ones.
 
+#ifdef VIM_WORLD_WAITS
+// Not the late answers: both documents wait there, and a macro without an end takes minutes.
+#define CASES_SECOND 2U
+#else
+#define CASES_SECOND 3U
+#endif
+
 static uint32_t part_starved = PARTS_STARVED; // All of them.
 static uint32_t part_phrases = PARTS_PHRASES;
 
@@ -130,7 +137,7 @@ int main(int argc, char **argv) {
     const uint32_t part = (uint32_t)strtoul(argv[1], NULL, 10);
     TEST_CHECK(part < PARTS);
     if (part == 0) return test_run(cases, 2);
-    if (part == 1) return test_run(&cases[2], 3);
+    if (part == 1) return test_run(&cases[2], CASES_SECOND);
     if (part < 2U + PARTS_STARVED) {
         part_starved = part - 2U;
         return test_run(&cases[5], 1);

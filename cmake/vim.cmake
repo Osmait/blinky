@@ -213,6 +213,19 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     endforeach()
   endforeach()
 
+  # The random keys with that build: what a command that waited leaves is what it leaves at once.
+  blinky_program(vim_waiting_random_test tests/vim/vim_random_test.c tests/vim/vim_random.c
+    tests/vim/vim_phrases.c tests/vim/vim_world.c tests/vim/waiting.c tests/text/app.c tests/odd.c
+    tests/test.c)
+  target_include_directories(vim_waiting_random_test PRIVATE modules)
+  target_compile_definitions(vim_waiting_random_test PRIVATE VIM_WORLD_WAITS)
+  target_link_libraries(vim_waiting_random_test PRIVATE blinky_vim_waiting blinky_grammars)
+  foreach(part RANGE 13)
+    add_test(NAME vim_waiting_random_test_${part} COMMAND vim_waiting_random_test ${part})
+    set_tests_properties(vim_waiting_random_test_${part} PROPERTIES TIMEOUT 60
+      ENVIRONMENT "${sanitizer_environment}")
+  endforeach()
+
   # With the sanitizers the library has names of theirs.
   if(NOT BLK_SANITIZERS)
     add_test(NAME vim_symbols COMMAND ${CMAKE_COMMAND} -D "NM=${CMAKE_NM}"

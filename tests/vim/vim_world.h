@@ -41,6 +41,9 @@ typedef struct vim_world {
 /// What a refusal says that `waiting.c` makes up: there is nothing to reserve.
 #define WORLD_BYTES_NOT_MISSING 12345U
 
+/// The document that `waiting.c` refuses nothing, to compare it with one that waits. Or `NULL`.
+extern const blk_document *waiting_never;
+
 // Of `least`.
 #define VIM_WORLD_LEAST_KEYS 1U    // `keys_max`.
 #define VIM_WORLD_LEAST_INSERT 16U // `insert_bytes_max`: what `.` and CTRL-A write again.
