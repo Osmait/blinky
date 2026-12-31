@@ -92,8 +92,9 @@ static blk_lsp_event wait_event(double until) {
             if (sent > 0) TEST_CHECK(blk_lsp_sent(lsp, (uint32_t)sent) == BLK_OK);
         }
         if (files[0].revents == 0) continue;
-        const ssize_t got = read(
-            server.out, &server.bytes[server.bytes_count], BYTES_MAX - server.bytes_count);
+        TEST_CHECK(server.bytes_count < BYTES_MAX); // The gcc 13 of Ubuntu asks for it.
+        const uint32_t room = BYTES_MAX - server.bytes_count;
+        const ssize_t got = read(server.out, &server.bytes[server.bytes_count], room);
         TEST_CHECK(got >= 0);
         if (got == 0) blk_lsp_lose(lsp);
         server.bytes_count += (uint32_t)got;
