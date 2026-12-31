@@ -2,6 +2,7 @@
 #include "vim/edits.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 
 #include "blinky.h"
 #include "blinky_vim.h"
@@ -347,8 +348,7 @@ static void edits_move_window(bk_vim_window *other, const bk_vim_edits *edits) {
         other->insert.rows_waiting = 0;
         vim->block_window = 0;
     }
-    bk_vim_run_forget_question(other); // Its match may not be there.
-    // What it says may have no room, which is not of the window that edits.
+    // What was read may have had no room, which is not of the window that edits.
     bk_vim_scratch_return(&vim->scratch, before.used);
     vim->scratch = before;
     BK_ASSERT(!vim->scratch.is_full);
@@ -652,12 +652,34 @@ static bool edits_do(bk_vim_window *window, const bk_vim_edits *edits) {
     return done == BLK_OK;
 }
 
+/// The questions of the other windows that went with the text: the match that they ask about may
+/// not be there. They give back the mark of `''` and put the ones of what they changed, so before
+/// it every mark is in its new place.
+static void edits_end_questions(const bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(!window->buffer->has_leaving);
+    for (uint32_t index = 0; index < vim->windows_max; index += 1) {
+        bk_vim_window *other = &vim->windows[index];
+        if (other == window || other->buffer != window->buffer) continue;
+        if (other->version != window->version) continue; // Its next key sees the text, and ends it.
+        const bk_vim_scratch before = vim->scratch;
+        if (other->line.is_confirm && other->jump_mark_before.is_set) BK_SEEN(VIM_QUESTION_MARK);
+        bk_vim_run_forget_question(other);
+        // What it says may have no room, which is not of the window that edits.
+        bk_vim_scratch_return(&vim->scratch, before.used);
+        vim->scratch = before;
+        BK_ASSERT(!vim->scratch.is_full);
+    }
+}
+
 bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
     BK_ASSERT(window->buffer != NULL);
     BK_ASSERT(window->vim != NULL);
     const bool is_done = edits_do(window, edits);
     window->change_next_mark = BK_VIM_NOWHERE;
     bk_vim_marks_left(window, is_done);
+    if (is_done && edits->count > 0) edits_end_questions(window);
     return is_done;
 }
 

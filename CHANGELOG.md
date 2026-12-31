@@ -69,6 +69,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   the clipboard waits.
 - **Vim**: `blk_vim_text` answers the question of `:s///c`, and it is the letter that `<C-r>`, `<C-v>` or `<C-k>` waits for in a line of
   commands. The question stayed there, or the letters went into the line.
+- **Vim**: an edit of one window, as `dd`, while another window of the same document asks the question of a `:s///c` that was
+  answered with `y` before. It **stopped the program**.
 - **Vim**: a snippet of the app while the line of `<C-o>:` is open, if the command takes text away, as `:normal cc`. The program
   **stopped** when the command ended.
 - **Vim**: CTRL-G `j` and `k` after an arrow that took away the indentation of `cc`, `S`, `o` or Enter. They went to the column of

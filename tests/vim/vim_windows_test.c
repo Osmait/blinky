@@ -183,6 +183,34 @@ static void a_question_ends_with_the_text_it_asks_about(void) {
     }
 }
 
+/// The question gives back the mark of `''` that its search took, and the marks of what it changed.
+/// They are also marks that the edit of the other window moves, or takes away (#793).
+static void a_question_ends_after_the_marks_moved(void) {
+    static const char *const before[] = {"/baz<CR>", "/last<CR>", "G", "?foo<CR>", ""};
+    static const char *const asks[] = {":%s/foo/X/c<CR>y", ":%s/foo/X/c<CR>", ":%s/foo/X/gc<CR>nn"};
+    static const char *const others[] = {"dd", "dj", "x", "J", "yyP", "O<Esc>", "yyp", ">>", "dG",
+        ":g/a/d<CR>", ":m$<CR>", ":%s/o/0/g<CR>", ":%j<CR>", "Gdd", ":2,3d<CR>", "ddu",
+        "ip\nq<Esc>"};
+    const uint32_t count = sizeof(others) / sizeof(others[0]);
+    for (uint32_t index = 0; index < 5U * 3U * count; index += 1) {
+        vim_world world;
+        open_text(&world, "foo\nbar foo\nbaz\nfoo\nlast");
+        vim_world_split(&world);
+        vim_world_go(&world);
+        TEST_CHECK(vim_world_keys(&world, before[index % 5U]) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, asks[index / 5U % 3U]) == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_COMMAND_LINE);
+        vim_world_go(&world);
+        TEST_CHECK(vim_world_keys(&world, others[index / 15U]) == BLK_OK);
+        vim_world_go(&world);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+        // Each place that it still has is one of the text.
+        TEST_CHECK(vim_world_keys(&world, "``''`[`]'.") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, "<C-o><C-o><C-i>") == BLK_OK);
+        vim_world_close(&world);
+    }
+}
+
 /// `'[` is of the line where it started to look, which goes with the text as the match does. The
 /// text may end before it now.
 static void a_question_that_changed_something_ends_too(void) {
@@ -1228,6 +1256,7 @@ int main(void) {
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
         TEST_CASE(a_clipboard_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_question_ends_with_the_text_it_asks_about),
+        TEST_CASE(a_question_ends_after_the_marks_moved),
         TEST_CASE(a_question_that_changed_something_ends_too),
         TEST_CASE(two_edits_of_the_app_end_what_was_open),
         TEST_CASE(an_operator_ends_with_the_question_that_it_waits_for),

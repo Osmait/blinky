@@ -1114,6 +1114,9 @@ static const random_session random_sessions[] = {
     // A snippet while the count of an insert waits for the clipboard. #779
     {{4, 20, 0}, {"2o<C-r><C-p>*<Esc>"}},
     {{4, 20, 0}, {"j", "3i<C-r><C-o>+ab<Esc>"}},
+    // The question of a window, with a mark that it gives back, ends in the middle of an edit. #793
+    {{7, 20, 0}, {"?a<CR>", ":%s/\\n\\+/\\r/gc<CR>", "y", SESSION_GOES, "dd"}},
+    {{7, 20, 0}, {"?a<CR>", ":%s/\\n\\+/\\r/gc<CR>", "y", SESSION_GOES, "O", "<Esc>"}},
     // A `.` that leaves no area the second time, and a count for the motion of its operator. #792
     {{6, 20, 0}, {"yy", ":'[,']normal! v<CR>", "d", "y", "j", ".", "2", "w", "."}},
 };
