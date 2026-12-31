@@ -434,8 +434,10 @@ static bool insert_type_whole(
     const uint32_t row = bk_vim_place_of(window, window->cursor).row;
     const bool stays = source->kind == BK_VIM_LINES && insert->indent_row == row;
     insert->indent_row = BK_VIM_NOWHERE;
-    insert->replaced_count = 0; // It takes the place of nothing, also in Replace mode.
-    insert->replaced_text.size = 0;
+    // It takes the place of nothing, also in Replace mode. An empty one leaves the letters that
+    // were typed before it as the last ones, and Backspace still brings back what was there (#819).
+    if (source->text.size > 0) bk_vim_replaced_forget(insert);
+    if (source->text.size == 0 && insert->replaced_count > 0) BK_SEEN(VIM_REPLACED_KEPT);
     const bk_vim_put_how how = {
         .reg = name, .count = 1, .is_before = true, .goes_after = true, .indents = indents};
     if (!bk_vim_put_text(window, source, &how)) return false;

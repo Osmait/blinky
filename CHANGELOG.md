@@ -182,6 +182,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   `u` after it goes to where the text of the operator starts.
 - **Vim**: a macro, a `.` or a `:normal` that waits for room in its middle leaves the screen where it was until it has it. The
   screen went to where the cursor was then, and at the end it showed other rows than with room from the start.
+- **Vim**: CTRL-R CTRL-O, or CTRL-R CTRL-P, of an empty register in Replace mode, as after `qaq`. The next Tab over blanks, or the next line
+  that `'textwidth'` breaks, **stopped the program**. And Backspace gives back what was there before the register, as Neovim does.
 - **Vim**: a letter in Replace mode over a longer one, in an insert of a block that had gone back before its start with CTRL-U,
   CTRL-W or Backspace, as `<C-v>I<C-u><Insert><C-v>065`. The next key **stopped the program** in the last line.
 - **Vim**: the marks `A` to `Z` of a line that goes away. If the document refused the edit after it said that there was room, as its

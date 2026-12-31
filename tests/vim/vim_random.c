@@ -82,7 +82,8 @@ static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W"
     "v2w\"ad", "v/a<CR>d", "<C-v>jcx<Left>y<Esc>", "ia<Left>b<Esc>", "Ax<Down>y<Esc>", "vl<BS>x",
     "v<C-f>U", "2.", "w.", "j0.", "i<C-r>+", "<C-r><C-o>+", "3i<C-r><C-o>+ab<Esc>",
     "2o<C-r><C-p>*<Esc>", "<C-r>+c<C-o>", "<C-o>:", "normal ccq<CR>", "normal! ddOq<CR>",
-    "normal 9Xaq<CR>", "%d<CR>", ":'[,']normal! v<CR>"};
+    "normal 9Xaq<CR>", "%d<CR>", ":'[,']normal! v<CR>", "qaq", "<C-r><C-o>a",
+    ":set sts=4 nosta<CR>", " ", "a "};
 
 static const char *const random_texts[] = {"", "one", "f() {\n  if x\n}\n",
     "one two\n  three (a b)\n\nfour", "a(b{c}d) \"one\"\n\tif x\n\t\ty 9\n12 -7",
@@ -1245,6 +1246,11 @@ static const random_session random_sessions[] = {
     {{7, 20, 0}, {"?a<CR>", ":%s/\\n\\+/\\r/gc<CR>", "y", SESSION_GOES, "O", "<Esc>"}},
     // A `.` that leaves no area the second time, and a count for the motion of its operator. #792
     {{6, 20, 0}, {"yy", ":'[,']normal! v<CR>", "d", "y", "j", ".", "2", "w", "."}},
+    // An empty register after what Replace mode typed, and then something that looks at it. #819
+    {{4, 20, 0}, {"qaq", ":set noet ts=4<CR>", ":set sts=4 nosta<CR>", "R", "a ", "<C-r><C-o>a",
+                     " ", "<Tab>", "<BS>", "<C-w>", "<Esc>", "u"}},
+    {{4, 20, 0}, {"qaq", ":set tw=9 fo+=ro cms=//\\ %s<CR>", "R", "one ", "dd", "dd", "<C-r><C-o>a",
+                     "one ", "one ", "<BS>", "<C-u>", "<Esc>"}},
 };
 
 static uint32_t random_key_of(const char *name) {

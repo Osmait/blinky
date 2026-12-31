@@ -110,6 +110,11 @@ static const struct {
         "x6aa9d614124119f8 select:44ab19d0dbcf1ebf snippet:26 snippet:0 find_go:0 find_go:9 "
         "complete:0 replace_all:41156adba9ca45c hide:0 command:0 complete:0",
         GETS_TO(REPLACE_CURSORS_BACK)},
+    {"an empty register put whole in Replace mode, and then a line that breaks (#819)",
+        "x60a03cc1231acf13 vim_phrase:355f7208 compose:56e73 next_edit:0 vim_line:645ae7 "
+        "paste:bc78f97da4c23739 item:0 command:0 find:0 compose:77fb2 vim_app:0 type_pair:afe "
+        "type_pair:f vim_phrase:fef7a833ac4ea642",
+        GETS_TO(VIM_REPLACED_KEPT)},
     {"what is typed after an edit of the app went in its step of undo (#797)",
         "x0 vim_insert:0 type_apart:0 vim_keys:0", GETS_TO(VIM_STEP_IS_CUT)},
     {"a place of a snippet that changes went in the step of undo of the app (#813)",
