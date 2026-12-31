@@ -1265,6 +1265,7 @@ static void a_base_of_a_code_may_come_after_its_digits(void) {
 
 #define SNIPPET_CURSORS 64U
 #define SNIPPET_ROOM 9U // Bytes of a document that has little more than its text, or 40 times more.
+#define SNIPPET_UNDOES 4U
 
 typedef struct snippet_key {
     const char *key;
@@ -1539,20 +1540,87 @@ static void undo_in_a_place_is_as_in_any_text(void) {
     TEST_CHECK(steps > 600);
 }
 
+/// What `u` takes back after a command of CTRL-O with the place of a snippet open, with any room of
+/// the document, and with all the keys in one call or one by one. A command that goes out of the
+/// place ends the snippet, and it is one step with what is typed after it, as in Vim. In the place
+/// the letters are of the editor, so what the command took away is a step of its own: with only one
+/// for both, `<C-o>u` would end the snippet, and Tab would not go to the next place.
+static void a_command_in_a_place_undoes_the_same_with_any_room(void) {
+    static const struct {
+        const char *keys;
+        uint32_t steps;
+    } cases[] = {{"<C-o>:1normal cwx<CR><Esc>", 1}, {"<C-o>:g/o/normal cwx<CR><Esc>", 1},
+        {"<C-o>:1,2normal cwx<CR><Esc>", 1}, {"<C-o>:1normal cwx<C-v><C-o>u<CR><Esc>", 0},
+        {"<C-o>:g/o/normal cwx<C-v><C-o>u<CR><Esc>", 0}, {"<C-o>0<C-o>cwx<Esc>", 1},
+        {"<C-o>cwx<Esc>", 2}, {"<C-o>:normal cwx<CR><Esc>", 2}, {"<C-o>xy<Esc>", 2}};
+    static const uint32_t rooms[] = {24, 200, 1000, 1030, 1040, 1042, 1044, 1046, 1047, 1048, 1049,
+        1050, 1051, 1052, 1054, 1060, 1100, 4096};
+    const char *before = "on\n a b\non b a\nb a onao";
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        for (uint32_t at = 0; at < 2U * sizeof(rooms) / sizeof(rooms[0]); at += 1) {
+            vim_world world;
+            const vim_world_size size = {.document_bytes = rooms[at / 2U]};
+            vim_world_open(&world, vim_piece("o a b\non b a\nb a onao"), 0, size);
+            world.gives_room = true;
+            world.has_one_key = at % 2U != 0;
+            TEST_CHECK(vim_world_keys(&world, "a") == BLK_OK);
+            const blk_snippet snippet = {.size = sizeof(snippet), .text = vim_piece("${1:n}\n$0")};
+            snippet_write(&world, &snippet);
+            TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 0) == BLK_OK);
+            TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
+            char text[256];
+            uint32_t steps = 0;
+            (void)vim_world_text(&world, text, sizeof(text));
+            while (strcmp(text, before) != 0 && steps < 9) {
+                TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
+                (void)vim_world_text(&world, text, sizeof(text));
+                steps += 1;
+            }
+            if (steps != cases[index].steps) {
+                (void)fprintf(stderr, "%s with room for %u: %u steps\n", cases[index].keys,
+                    rooms[at / 2U], steps);
+            }
+            TEST_CHECK(steps == cases[index].steps);
+            vim_world_close(&world);
+        }
+    }
+}
+
+/// Each `u` leaves the same text in both.
+static void snippet_undone_same(vim_world *at_once, vim_world *apart, const char *keys) {
+    static char after[2][WORLD_DOCUMENT_BYTES + 1U];
+    (void)vim_world_keys(at_once, "<Esc><Esc>");
+    (void)vim_world_keys(apart, "<Esc><Esc>");
+    for (uint32_t step = 0; step < SNIPPET_UNDOES; step += 1) {
+        (void)vim_world_keys(at_once, "u");
+        (void)vim_world_keys(apart, "u");
+        (void)vim_world_text(at_once, after[0], sizeof(after[0]));
+        (void)vim_world_text(apart, after[1], sizeof(after[1]));
+        const bool is_same = strcmp(after[0], after[1]) == 0;
+        if (!is_same) {
+            (void)fprintf(stderr, "%s and %u undone: in one call [%s], and one by one [%s]\n", keys,
+                step + 1U, after[0], after[1]);
+        }
+        TEST_CHECK(is_same);
+    }
+}
+
 /// Some keys of an insert with a snippet open, in one call and one by one. The first ones may also
 /// have to wait for room in the middle. A key that is not of the places leaves one cursor, and the
-/// next one of the same call has to know.
-/// CTRL-O is not here: its command may go out of a place and come back, and that closes the snippet
-/// only if the app sees it there.
+/// next one of the same call has to know. The command of a CTRL-O may go out of a place and come
+/// back, and that closes the snippet with any room. So `u` takes back the same too.
 static void keys_of_a_snippet_are_the_same_in_one_call(void) {
     static const char *const keys[] = {"a", "b", "(", "<CR>", "<BS>", "<Del>", "<C-w>", "<Tab>",
-        "<S-Tab>", "<C-k>", "<C-v>", "<Left>", "<Right>", "<C-g>", "<C-t>", "<C-r>", "x"};
-    static const char *const texts[] = {"f(${1:i}, $1, ${2:n}) $0;", "${1:a}${2:b} $1 $0"};
+        "<S-Tab>", "<C-k>", "<C-v>", "<Left>", "<Right>", "<C-g>", "<C-t>", "<C-r>", "x", "<C-o>",
+        "<C-o>0", "<C-o>w", "<C-o>cw", "<C-o>x", "<C-o>u", "<C-o>:1normal cwq<CR>",
+        "<C-o>:g/o/normal wcwq<CR>", "<Esc>", "<Esc>a", "<Esc>0i"};
+    static const char *const texts[] = {
+        "f(${1:i}, $1, ${2:n}) $0;", "${1:a}${2:b} $1 $0", "${1:n}\n$0", "f(${1:i}, ${2:n})$0"};
     static char after[2][WORLD_DOCUMENT_BYTES + 1U];
     test_random random = {.state = 765U};
     uint32_t rooms = 0;
     for (uint32_t run = 0; run < 600; run += 1) {
-        const blk_snippet snippet = {.size = sizeof(snippet), .text = vim_piece(texts[run % 2U])};
+        const blk_snippet snippet = {.size = sizeof(snippet), .text = vim_piece(texts[run % 4U])};
         const vim_world_size room = {
             .document_bytes = run % 3U == 2 ? SNIPPET_ROOM * (1U + (run / 3U % 40U)) : 0U};
         vim_world at_once;
@@ -1580,6 +1648,7 @@ static void keys_of_a_snippet_are_the_same_in_one_call(void) {
                 stderr, "%s in one call [%s], and one by one [%s]\n", all, after[0], after[1]);
         }
         TEST_CHECK(is_same);
+        snippet_undone_same(&at_once, &apart, all);
         rooms += at_once.rooms_given;
         vim_world_close(&apart);
         vim_world_close(&at_once);
@@ -1782,6 +1851,7 @@ int main(void) {
         TEST_CASE(the_rows_that_wait_go_with_other_commands),
         TEST_CASE(a_base_of_a_code_may_come_after_its_digits),
         TEST_CASE(a_blank_with_a_mark_is_no_word),
+        TEST_CASE(a_command_in_a_place_undoes_the_same_with_any_room),
         TEST_CASE(keys_of_a_snippet_are_the_same_in_one_call),
         TEST_CASE(a_command_of_an_insert_may_end_after_the_line),
         TEST_CASE(a_snippet_while_a_line_is_open)};

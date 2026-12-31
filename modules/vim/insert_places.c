@@ -23,13 +23,18 @@
 #define LETTER_BYTES 4U
 #define PAIR_BYTES 2U // What a bracket or a quote may write besides itself.
 
-bool bk_vim_places_are_open(const bk_vim_window *window) {
-    if (window->mode != BK_VIM_INSERT && window->mode != BK_VIM_REPLACE) return false;
+/// Whether the editor has a snippet open, in any mode.
+static bool places_has_snippet(const bk_vim_window *window) {
     blk_snippet_state state = {.size = sizeof(state)};
     BK_ASSERT(window->editor != NULL);
     if (blk_editor_snippet_state(window->editor, &state) != BLK_OK) return false;
     BK_ASSERT(state.is_open <= 1);
     return state.is_open != 0;
+}
+
+bool bk_vim_places_are_open(const bk_vim_window *window) {
+    if (window->mode != BK_VIM_INSERT && window->mode != BK_VIM_REPLACE) return false;
+    return places_has_snippet(window);
 }
 
 /// Whether the editor may write now. It does not know of a key that moved the cursor in this same
@@ -173,6 +178,18 @@ static void places_told(bk_vim_window *window) {
     bk_vim_show(window);
     window->keeps_selections = bk_vim_places_are_open(window);
     BK_ASSERT(window->version == bk_vim_version(window));
+}
+
+void bk_vim_places_command(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    const uint32_t used = vim->scratch.used;
+    BK_ASSERT(!vim->scratch.is_full);
+    if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) return; // Its keys do it.
+    if (!places_has_snippet(window)) return;
+    BK_SEEN(VIM_PLACES_LEFT);
+    bk_vim_show(window);
+    bk_vim_scratch_return(&vim->scratch, used);
+    vim->scratch.is_full = false; // It only shows less of a block then.
 }
 
 bool bk_vim_places_key(bk_vim_window *window, uint32_t key, bool *is_done) {

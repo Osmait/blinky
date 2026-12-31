@@ -62,6 +62,7 @@
     EACH(VIM_KEY_HELD) /* a text that changed while an operator waited */ \
     EACH(VIM_ROWS_FILL) /* a line that is too short for the text of a block */ \
     EACH(VIM_PLACES)    /* a key that the editor writes in the places of a snippet */ \
+    EACH(VIM_PLACES_LEFT) /* a command of CTRL-O with a snippet open */ \
     EACH(VIM_PLACES_STEP) /* another step of undo in them, after an arrow or a click */ \
     EACH(VIM_READ_ONLY) /* a key that would write in an editor that is read-only */ \
     EACH(VIM_INSERT_LOST) /* the last insert is asked for, and it did not fit */ \

@@ -597,11 +597,12 @@ static void vim_write_snippet(sim *self, sim_editor *editor) {
         blk_vim_window_follow(self->vim, editor->window, 0), VIM_ALLOWED);
 }
 
-/// The cursor of an insert goes to another place, with an arrow or with a click that nobody tells.
+/// The cursor of an insert goes to another place, with an arrow, with a command of CTRL-O that ends
+/// a snippet, or with a click that nobody tells.
 static bool vim_goes_away(sim *self, sim_editor *editor) {
     const uint64_t cursor = vim_state(self, editor).cursor;
     if (sim_choose(self, 4) == 0) {
-        vim_type(self, editor, "<Left>");
+        vim_type(self, editor, sim_choose(self, 2) == 0 ? "<Left>" : "<C-o>0");
         return !self->has_ended && vim_state(self, editor).cursor != cursor;
     }
     const uint64_t place = sim_place(self, editor->of);

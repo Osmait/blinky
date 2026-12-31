@@ -15,6 +15,7 @@
 #include "vim/follow.h"
 #include "vim/insert.h"
 #include "vim/insert_pairs.h"
+#include "vim/insert_places.h"
 #include "vim/jumps.h"
 #include "vim/key.h"
 #include "vim/line.h"
@@ -568,6 +569,7 @@ static void run_waits(struct blk_vim *vim) {
 static void run_key(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
     bk_vim_pairs_hear(window);
+    bk_vim_places_command(window);
     bk_vim_typed typed = bk_vim_type_take(vim);
     if (typed.is_typed && !typed.is_again) bk_vim_change_typed(window);
     bk_vim_room_open(window, &typed); // If it has to wait, it is this same key again.
@@ -657,6 +659,7 @@ static bool run_frame(struct blk_vim *vim) {
     if (run_asks(vim, window)) return false;
     bk_vim_scratch_return(&vim->scratch, frame->scratch_used);
     bk_vim_pairs_hear(window);
+    bk_vim_places_command(window);
     bk_vim_room_open(window, NULL);
     const bk_vim_progress step = bk_vim_ex_step(vim, frame);
     const bk_vim_frame_kind kind = frame->kind;
