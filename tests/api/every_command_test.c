@@ -314,6 +314,7 @@ static bool step_is_right(const every_case *self, const sweep_command *command) 
     command_world world;
     TEST_CHECK(command_world_open(&world, text, self->language, ROOM_LIMITS, 0));
     TEST_CHECK(blk_editor_select(world.editor, self->selections, self->count, NULL) == BLK_OK);
+    world.has_transform = true; // To leave the first place writes, and it is not a letter (#813).
     bool is_good = command_world_prepare(&world, command->kind);
     if (chance % 2U == 0) (void)command_world_do(&world, &letter, &answer, 0);
     const blk_text *now = blk_document_text(world.document);

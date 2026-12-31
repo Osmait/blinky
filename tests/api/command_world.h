@@ -57,6 +57,7 @@ typedef struct command_world {
     uint32_t author_left; // Of the edits that it takes.
     uint32_t author_count;
     bool has_author;
+    bool has_transform; // The snippet of `command_world_prepare` writes when its place is left.
 } command_world;
 
 /// Making the languages takes longer than all the rest, so every world has the same ones.

@@ -212,9 +212,10 @@ blk_result command_world_do(command_world *self, const sweep_command *command,
 
 /// A snippet that is open, in its first place, or in the second one to go back.
 static blk_result prepare_snippet(command_world *self, uint32_t kind) {
-    static const char text[] = "${1:one} ${2:two}$0";
+    const char *text = self->has_transform ? "${1:one} ${1/(o)/X/} ${2:two}$0"
+                                           : "${1:one} ${2:two}$0";
     const blk_snippet snippet = {.size = sizeof(snippet),
-        .text = {.text = (const uint8_t *)text, .text_bytes = sizeof(text) - 1U}};
+        .text = {.text = (const uint8_t *)text, .text_bytes = strlen(text)}};
     blk_editor_answer answer = {.size = sizeof(answer)};
     const sweep_command next = {.kind = BLK_DO_SNIPPET_NEXT};
     const blk_result done = blk_editor_snippet(self->editor, &snippet, &answer);

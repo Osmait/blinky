@@ -894,6 +894,53 @@ static void a_snippet_goes_in(void) {
     world_close(&self);
 }
 
+// The app writes with a tag while a snippet is open, and then a place that changes what it has is
+// left. What it writes is of no step of the app, so an undo by the tag takes back only the rename
+// (#813).
+static void a_transform_is_in_no_step_of_the_app(void) {
+    static const uint32_t kinds[] = {BLK_DO_SNIPPET_NEXT, BLK_DO_SNIPPET_FINISH};
+    for (uint32_t index = 0; index < 4; index += 1) {
+        world self;
+        world_open(&self, "end\n");
+        const blk_selection end = {.anchor = 3, .cursor = 3};
+        TEST_CHECK(blk_editor_select(self.editor, &end, 1, NULL) == BLK_OK);
+        const blk_snippet snippet = snippet_of(" [${1:state}, set${1/(.*)/${1:/capitalize}/}]$0");
+        TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_OK);
+        TEST_CHECK(run_with(&self, BLK_DO_TYPE, 0, "foo") == BLK_OK);
+        text_is(&self, "end [foo, setfoo]\n");
+        const bool is_after = index >= 2; // Or before the letters of the snippet.
+        const uint64_t start = is_after ? 17 : 0;
+        const blk_edit edit = {
+            .start = start, .end = start, .text = letters("RENAMED"), .text_bytes = 7};
+        const blk_command rename = {.size = sizeof(rename), .edits = &edit, .count = 1, .tag = 7};
+        TEST_CHECK(blk_document_edit(self.document, &rename, NULL) == BLK_OK);
+        TEST_CHECK(run(&self, kinds[index % 2U]) == BLK_OK);
+        text_is(&self, is_after ? "end [foo, setFoo]RENAMED\n" : "RENAMEDend [foo, setFoo]\n");
+        uint32_t tag = 1;
+        TEST_CHECK(blk_document_undo_tag(self.document, 0, &tag) == BLK_OK && tag == 0);
+        TEST_CHECK(blk_document_undo(self.document, NULL) == BLK_OK);
+        text_is(&self, is_after ? "end [foo, setfoo]RENAMED\n" : "RENAMEDend [foo, setfoo]\n");
+        TEST_CHECK(blk_document_undo_tag(self.document, 0, &tag) == BLK_OK && tag == 7);
+        TEST_CHECK(blk_document_undo(self.document, NULL) == BLK_OK);
+        text_is(&self, "end [foo, setfoo]\n");
+        world_close(&self);
+    }
+}
+
+// Without anybody in the middle it is of the step of what was typed, as in Monaco.
+static void a_transform_goes_with_what_was_typed(void) {
+    world self;
+    world_open(&self, "");
+    const blk_snippet snippet = snippet_of("[${1:state}, set${1/(.*)/${1:/capitalize}/}]$0");
+    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_OK);
+    TEST_CHECK(run_with(&self, BLK_DO_TYPE, 0, "foo") == BLK_OK);
+    TEST_CHECK(run(&self, BLK_DO_SNIPPET_NEXT) == BLK_OK);
+    text_is(&self, "[foo, setFoo]");
+    TEST_CHECK(blk_document_undo(self.document, NULL) == BLK_OK);
+    text_is(&self, "[state, setstate]");
+    world_close(&self);
+}
+
 // The options of the active choice are these, asked in any order, and no more.
 static void options_are(world *self, const char *const *options, uint32_t count) {
     TEST_CHECK(state_of(self).options_count == count);
@@ -1762,6 +1809,8 @@ int main(void) {
         TEST_CASE(a_sequence_ends_with_its_editor),
         TEST_CASE(occurrences_and_find),
         TEST_CASE(a_snippet_goes_in),
+        TEST_CASE(a_transform_is_in_no_step_of_the_app),
+        TEST_CASE(a_transform_goes_with_what_was_typed),
         TEST_CASE(the_options_of_each_choice),
         TEST_CASE(every_cursor_to_the_edge),
         TEST_CASE(what_a_snippet_forgets),

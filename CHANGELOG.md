@@ -118,6 +118,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   command goes out of the place and comes back, as `:1normal cwx`, it left **one step or two**, and the snippet ended or not.
 - **Vim**: `<C-o>` goes at once to the next line when a deletion or `J` left two jumps in one line, and a count goes as far as in Vim, also
   if the line where it starts is in the list already. It stopped **twice in the same line**, and `3<C-o>` could go nowhere.
+- To leave a place of a snippet that changes what another one has, as the `${1/(.*)/${1:/capitalize}/}` of `useState`, after an edit of the
+  app is a step of undo of its own. It went **in the step of the app**, with its `tag`: an undo of a rename in several documents took it back.
 - `BLK_DO_UNUSUAL_BREAKS` after an edit of the app is a step of undo of its own. It went **in the step of the app**, with its `tag`: an undo
   of a rename in several documents put the line breaks back.
 - **Vim**: a jump to a line that was cut keeps its column when a command as `:%s` waits for room, as when it does not. `<C-o>` went to the
