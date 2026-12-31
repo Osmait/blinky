@@ -312,6 +312,20 @@ static blk_result pattern_set(whole_world *self, blk_piece piece) {
     return result;
 }
 
+static blk_result pattern_after(whole_world *self, blk_piece piece) {
+    const blk_allocator allocator = whole_world_allocator(self);
+    blk_pattern *pattern = NULL;
+    TEST_CHECK(blk_pattern_create(&allocator, &pattern) == BLK_OK);
+    TEST_CHECK(blk_pattern_set(pattern, (const uint8_t *)"a", 1, 0) == BLK_OK);
+    const blk_pattern_before before = {.text = piece, .start = 0};
+    blk_range groups[BLK_PATTERN_GROUPS_MAX];
+    uint32_t groups_count = 0;
+    const blk_result result = blk_pattern_find_after(
+        pattern, blk_document_text(self->world.document), &before, 0, groups, &groups_count);
+    blk_pattern_destroy(pattern);
+    return result;
+}
+
 static blk_result references_list(whole_world *self, blk_piece piece) {
     TEST_CHECK(self->world.editor != NULL);
     const blk_reference one = {.file = piece};
@@ -382,6 +396,7 @@ static const piece_row rows[] = {
     {"blk_actions_filter", "excludes", "a", filter_excludes, PIECE_BYTES},
     {"blk_actions_may_give", "kind", "a", may_give, PIECE_BYTES},
     {"blk_headings_options", "pattern", "(?<label>a)", headings_pattern, PIECE_LETTERS},
+    {"blk_pattern_before", "text", "a", pattern_after, PIECE_LETTERS},
 };
 #define ROWS_COUNT (sizeof(rows) / sizeof(rows[0]))
 
