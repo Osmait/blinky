@@ -22,8 +22,8 @@ blk_result bk_vim_map_text(
     struct blk_vim *vim, uint32_t modes, bool can_map, bk_vim_text from, bk_vim_text to) {
     bk_vim_keys left = bk_vim_keys_open(&vim->scratch);
     bk_vim_keys right = bk_vim_keys_open(&vim->scratch);
-    if (!bk_vim_notation_read(vim, from, &left) || left.count == 0) return BLK_INVALID;
-    if (!bk_vim_notation_read(vim, to, &right)) return BLK_INVALID;
+    if (!bk_vim_notation_read_map(vim, from, &left) || left.count == 0) return BLK_INVALID;
+    if (!bk_vim_notation_read_map(vim, to, &right)) return BLK_INVALID;
     if (vim->scratch.is_full) return BLK_LIMIT_REACHED;
     uint32_t nothing = BK_VIM_KEY_NOTHING;
     const bk_vim_mapping mapping = {.modes = modes,
@@ -39,7 +39,7 @@ blk_result bk_vim_map_text(
 blk_result bk_vim_unmap_text(struct blk_vim *vim, uint32_t modes, bk_vim_text from, bool is_own) {
     bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
     BK_ASSERT(modes != 0);
-    if (!bk_vim_notation_read(vim, from, &keys) || keys.count == 0) return BLK_INVALID;
+    if (!bk_vim_notation_read_map(vim, from, &keys) || keys.count == 0) return BLK_INVALID;
     if (vim->scratch.is_full) return BLK_LIMIT_REACHED;
     BK_ASSERT(keys.all != NULL);
     if (!is_own) {

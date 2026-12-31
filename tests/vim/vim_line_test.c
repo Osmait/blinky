@@ -70,8 +70,57 @@ static void a_let_of_the_search_goes_forward(void) {
     vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
 }
 
+/// A letter of control that is written as itself in a mapping is its key, and a CTRL-V before a
+/// letter takes away what that letter means. The answers are of Neovim 0.13.
+static void a_mapping_may_have_letters_of_control(void) {
+    static const vim_row rows[] = {
+        {"abc 1\ndef\nghi", ":nmap Q :d<C-v><CR><CR>Q", "def\nghi", 0},
+        {"abc 1\ndef\nghi", ":nmap Q :d<C-v><CR>x<CR>Q", "ef\nghi", 0},
+        {"abc 1\ndef\nghi", ":nmap Q <C-v><C-a>x<CR>Q", "abc \ndef\nghi", 3},
+        {"abc 1\ndef\nghi", ":nmap Q iZ<C-v><Esc>x<CR>Q", "abc 1\ndef\nghi", 0},
+        {"abc 1\ndef\nghi", ":imap Q <C-v><C-w>x<CR>Aab Q<Esc>", "abc 1x\ndef\nghi", 5},
+        {"abc 1\ndef\nghi", ":imap Q <C-v><C-v><C-v><C-w>x<CR>Aab Q<Esc>", "abc 1x\ndef\nghi", 5},
+        {"abc 1\ndef\nghi", ":imap Q <C-v><C-v>x<CR>Aab Q<Esc>", "abc 1ab x\ndef\nghi", 8},
+        {"abc 1\ndef\nghi", ":imap Q <lt>C-v><C-v><C-w>x<CR>Aab Q<Esc>", "abc 1ab x\ndef\nghi", 9},
+        {"abc 1\ndef\nghi", ":nmap <C-v><C-a> x<CR><C-a>", "bc 1\ndef\nghi", 0},
+        {"abc 1\ndef\nghi", ":nmap <lt>C-a> x<CR><C-a>", "bc 1\ndef\nghi", 0},
+        {"abc 1\ndef\nghi", ":nmap <lt>C-a> x<CR>:nunmap <C-v><C-a><CR><C-a>", "abc 2\ndef\nghi",
+            4},
+        {"abc 1\ndef\nghi", ":nmap <C-v><Esc>x x<CR><Esc>x", "bc 1\ndef\nghi", 0},
+        {"abc 1\ndef\nghi", ":imap Q a<C-v><Tab>b<CR>AQ<Esc>", "abc 1a\tb\ndef\nghi", 7},
+        {"abc 1\ndef\nghi", ":imap <C-v><Tab> ab<CR>A<Tab><Esc>", "abc 1\t\ndef\nghi", 5},
+        {"abc 1\ndef\nghi", ":nmap Q f<C-v><Tab>x<CR>Q", "abc 1\ndef\nghi", 0},
+        {"abc 1\ndef\nghi", ":nmap Q r<C-v><Tab>x<CR>Q", "bc 1\ndef\nghi", 0},
+        {"abc 1\ndef\nghi", ":imap Q a<C-v><C-h>b<CR>AQ<Esc>", "abc 1b\ndef\nghi", 5},
+        {"abc 1\ndef\nghi", ":imap Q <C-v><C-r>/<CR>AQ<Esc>", "abc 1\ndef\nghi", 4},
+        {"abc 1\ndef\nghi", ":inoremap Q <C-v><C-o>x<CR>iabQ<Esc>", "abbc 1\ndef\nghi", 1},
+        {"abc 1\ndef\nghi", ":nmap Q <C-v><C-v><C-v><C-v>jd<CR>Q", "bc 1\nef\nghi", 0},
+        {"abc 1\ndef\nghi", ":s/$/<C-v><C-a>/<CR>", "abc 1\ndef\nghi", 0},
+        {"abc 1\ndef\nghi", ":imap Q a<C-v><C-[>b<CR>AQ<Esc>", "abc 1a\ndef\nghi", 4},
+        {"abc 1\ndef\nghi", ":nmap Q <C-v><C-]>x<CR>Q", "abc 1\ndef\nghi", 0},
+        {"abc 1\ndef\nghi", ":nmap Q <C-v><C-v><lt>CR>x<CR>jQ", "abc 1\ndef\nghi", 6},
+        {"abc 1\ndef\nghi", ":imap Q <C-v><C-v><lt>CR>x<CR>AQ<Esc>", "abc 1<CR>x\ndef\nghi", 9},
+        {"abc 1\ndef\nghi", ":imap Q a<C-v><C-v>|b<CR>AQ<Esc>", "abc 1a|b\ndef\nghi", 7},
+        {"abc 1\ndef\nghi", ":imap Q a<C-v>|b<CR>AQ<Esc>", "abc 1a\ndef\nghi", 5},
+        {"abc 1\ndef\nghi", ":imap Q a<C-v><C-v><CR>AQ<Esc><Esc>", "abc 1a\ndef\nghi", 5},
+        {"abc 1\ndef\nghi", ":imap Q a<C-v><C-v>éb<CR>AQ<Esc>", "abc 1aéb\ndef\nghi", 8},
+        {"abc 1\ndef", ":imap <C-v><C-v><C-v><C-v> x<CR>A<C-v><Esc>", "abc 1x\ndef", 5},
+        {"abc 1\ndef", ":imap Q a<C-v><C-v><CR>AQb<Esc>", "abc 1ab\ndef", 6},
+        {"abc 1\ndef", ":imap Q a<C-v><C-v><C-v><C-v><CR>AQ065<Esc>", "abc 1aA\ndef", 6},
+        {"abc 1\ndef", ":imap Q <C-v><C-v><CR>AQb<Esc>", "abc 1b\ndef", 5},
+        {"abc 1\ndef", ":imap Q a<lt>C-v><CR>AQb<Esc>", "abc 1ab\ndef", 6},
+        {"abc 1\ndef", ":imap Q a<lt>C-v><CR>AQ065<Esc>", "abc 1aA\ndef", 6},
+        {"abc 1\ndef", ":nmap Q <C-v><C-v><CR>Qjx", "abc 1\nef", 6},
+        {"abc 1\ndef", ":nmap <C-v><C-v> x<CR><C-v>x", "bc 1\ndef", 0},
+        {"abc 1\ndef", ":nmap <lt>C-v> x<CR>:nunmap <C-v><C-v><C-v><C-v><CR><C-v>jx", "bc 1\nef",
+            0},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(an_escape_that_nobody_types_runs_the_line),
-        TEST_CASE(a_let_of_the_search_goes_forward)};
+        TEST_CASE(a_let_of_the_search_goes_forward),
+        TEST_CASE(a_mapping_may_have_letters_of_control)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

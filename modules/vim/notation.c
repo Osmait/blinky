@@ -315,11 +315,53 @@ static bool notation_read_leader(const struct blk_vim *vim, bk_vim_text inner, b
     return true;
 }
 
-bool bk_vim_notation_read(struct blk_vim *vim, bk_vim_text text, bk_vim_keys *keys) {
+/// The key of a byte of control.
+static uint32_t notation_of_control(uint8_t byte) {
+    BK_ASSERT(byte < ' ' || byte == 0x7FU);
+    switch (byte) {
+    case 0x1BU:
+        return BK_VIM_KEY_ESCAPE;
+    case '\r':
+        return BK_VIM_KEY_ENTER;
+    case '\t':
+        return BK_VIM_KEY_TAB;
+    case 0x7FU:
+        return BK_VIM_KEY_BACKSPACE;
+    default:
+        break;
+    }
+    const uint32_t letter = byte > 0 && byte <= 26 ? 0x60U + byte : 0x40U + byte;
+    BK_ASSERT(letter >= '@');
+    return BK_VIM_CTRL(letter);
+}
+
+/// A letter of control that is written as itself, which is its key, or what comes after a CTRL-V,
+/// which means nothing else. One at the end is nothing. False if it is another letter.
+static bool notation_read_raw(bk_vim_text text, uint32_t *at, bk_vim_keys *keys) {
+    BK_ASSERT(*at < text.size);
+    const bool is_literal = text.bytes[*at] == 0x16U;
+    if (is_literal) *at += 1;
+    if (*at == text.size) return true;
+    const uint8_t byte = text.bytes[*at];
+    if (byte < ' ') {
+        bk_vim_keys_add(keys, notation_of_control(byte));
+        *at += 1;
+        return true;
+    }
+    uint32_t point = 0;
+    if (!is_literal || !notation_letter(text, *at, &point)) return false;
+    bk_vim_keys_add(keys, point);
+    *at += bk_utf8_point_bytes(point);
+    BK_ASSERT(*at <= text.size);
+    return true;
+}
+
+static bool notation_read(struct blk_vim *vim, bk_vim_text text, bool has_raw, bk_vim_keys *keys) {
     const bk_vim_text plug = BK_VIM_TEXT("<plug>");
     uint32_t at = 0;
     BK_ASSERT(keys->scratch == &vim->scratch);
     while (at < text.size) {
+        if (has_raw && notation_read_raw(text, &at, keys)) continue;
         uint32_t point = 0;
         if (!notation_letter(text, at, &point)) return false;
         if (point == '<') {
@@ -347,6 +389,14 @@ bool bk_vim_notation_read(struct blk_vim *vim, bk_vim_text text, bk_vim_keys *ke
     }
     BK_ASSERT(at == text.size);
     return true;
+}
+
+bool bk_vim_notation_read(struct blk_vim *vim, bk_vim_text text, bk_vim_keys *keys) {
+    return notation_read(vim, text, false, keys);
+}
+
+bool bk_vim_notation_read_map(struct blk_vim *vim, bk_vim_text text, bk_vim_keys *keys) {
+    return notation_read(vim, text, true, keys);
 }
 
 void bk_vim_notation_write(const struct blk_vim *vim, bk_vim_build *build, uint32_t key) {
@@ -428,26 +478,6 @@ void bk_vim_raw_write(bk_vim_build *build, uint32_t key) {
     if (code == BK_VIM_KEY_TAB) bk_vim_build_fill(build, '\t', 1);
     BK_ASSERT(code != SPECIAL);
     if (code < BK_VIM_KEY_FIRST) bk_vim_build_letter(build, code);
-}
-
-/// The key of a byte of control.
-static uint32_t notation_of_control(uint8_t byte) {
-    BK_ASSERT(byte < ' ' || byte == 0x7FU);
-    switch (byte) {
-    case 0x1BU:
-        return BK_VIM_KEY_ESCAPE;
-    case '\r':
-        return BK_VIM_KEY_ENTER;
-    case '\t':
-        return BK_VIM_KEY_TAB;
-    case 0x7FU:
-        return BK_VIM_KEY_BACKSPACE;
-    default:
-        break;
-    }
-    const uint32_t letter = byte > 0 && byte <= 26 ? 0x60U + byte : 0x40U + byte;
-    BK_ASSERT(letter >= '@');
-    return BK_VIM_CTRL(letter);
 }
 
 /// The key of U+0080 and two letters, or BK_VIM_NOWHERE if it is only that letter.

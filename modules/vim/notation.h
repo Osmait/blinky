@@ -23,6 +23,10 @@ void bk_vim_keys_number(bk_vim_keys *keys, uint32_t number);
 /// what is not UTF-8, and for a `<Plug>` without a name.
 bool bk_vim_notation_read(struct blk_vim *vim, bk_vim_text text, bk_vim_keys *keys);
 
+/// The same for a side of a mapping, where a letter of control may be written as itself, as `^M` in
+/// a `vimrc`, and what comes after a CTRL-V is only that letter.
+bool bk_vim_notation_read_map(struct blk_vim *vim, bk_vim_text text, bk_vim_keys *keys);
+
 /// The key of what is between `<` and `>`, or zero if it is none.
 uint32_t bk_vim_notation_key(bk_vim_text inner);
 void bk_vim_notation_write(const struct blk_vim *vim, bk_vim_build *build, uint32_t key);
