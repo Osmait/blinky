@@ -94,6 +94,7 @@
     EACH(VIM_AREA_WAITS) /* a `.` that leaves no area this time, so its operator waits */ \
     EACH(VIM_QUESTION_MARK) /* an edit ends the question of another window, with its mark */ \
     EACH(VIM_OPTIONS_WHILE_WAITING) /* `:setlocal`, while a command waits in another window */ \
+    EACH(VIM_OTHER_IS_FULL) /* the keys that wait in another window had no room, before a key */ \
     EACH(VIM_KEYS_FIRST) /* keys of the app while a command waits to be done again */ \
     EACH(VIM_STEP_IS_CUT) /* an edit of the app in the middle of a step of undo */
 // clang-format on

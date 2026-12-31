@@ -325,6 +325,34 @@ static void a_question_does_not_hold_the_options_of_a_new_window(void) {
     app_end(&self);
 }
 
+/// The keys of another window that may be a longer mapping end with the first key here. If they do
+/// not fit there, that is said there, and this key is done.
+static void a_key_is_done_after_another_window_had_no_room(void) {
+    app self;
+    app_start(&self);
+    file_close(&self, 0);
+    self.files[0].text[0] = 0;
+    for (uint32_t line = 0; line < 100; line += 1) (void)strcat(self.files[0].text, "a\n");
+    file_open(&self, 0, true);
+    TEST_CHECK(blk_vim_map(self.vim, BLK_VIM_MAP_NORMAL, vim_piece("Q"),
+                   vim_piece(":%s/a/bb/<CR>")) == BLK_OK);
+    TEST_CHECK(
+        blk_vim_map(self.vim, BLK_VIM_MAP_NORMAL, vim_piece("QQ"), vim_piece("dd")) == BLK_OK);
+    TEST_CHECK(blk_vim_keys(self.vim, self.files[0].window, vim_piece("Q"), BLK_VIM_KEYS_MAP,
+                   self.time) == BLK_OK);
+    self.shown = 1;
+    TEST_CHECK(
+        blk_vim_keys(self.vim, self.files[1].window, vim_piece("x"), 0, self.time) == BLK_OK);
+    char text[TEXT_MAX];
+    file_read(&self.files[1], text);
+    TEST_CHECK(strcmp(text, "wo 1\n  two 2\ntwo 3") == 0);
+    self.shown = 0;
+    TEST_CHECK(app_says(&self, "Too many changes for one step of undo"));
+    file_read(&self.files[0], text);
+    TEST_CHECK(text[0] == 'a');
+    app_end(&self);
+}
+
 /// While a command of the app waits for its answer in a window, the others take no key: it would be
 /// done in the text of that one (#795).
 static void a_key_is_of_the_window_where_it_was_typed(void) {
@@ -960,6 +988,7 @@ int main(void) {
     static const test_case cases[] = {TEST_CASE(a_mark_goes_to_another_file),
         TEST_CASE(a_new_window_has_its_options_while_a_command_waits),
         TEST_CASE(a_question_does_not_hold_the_options_of_a_new_window),
+        TEST_CASE(a_key_is_done_after_another_window_had_no_room),
         TEST_CASE(a_key_is_of_the_window_where_it_was_typed),
         TEST_CASE(the_keys_go_where_the_app_goes),
         TEST_CASE(the_other_window_starts_in_normal_mode),

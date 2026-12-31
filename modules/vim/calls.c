@@ -72,8 +72,8 @@ static blk_result calls_start(bk_vim_window *window, uint64_t time_ms) {
         BK_ASSERT(vim->waits_mapping);
         bk_vim_run_resume(other, time_ms);
         bk_vim_run(vim, true);
-        const blk_result done = bk_vim_run_end(other);
-        if (done != BLK_OK) return done;
+        // What does not fit there is said there, and the key of here is not lost with it.
+        if (bk_vim_run_end(other) != BLK_OK) BK_SEEN(VIM_OTHER_IS_FULL);
         // The mapping may have asked something, of the app or of who types.
         if (vim->blocked.number != 0 || vim->keys_window != 0) return BLK_BUSY;
     }

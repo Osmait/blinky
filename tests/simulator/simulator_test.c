@@ -122,6 +122,12 @@ static const struct {
     {"a closing bracket that moves its line went in the step of undo of the app",
         "x39dd3b2bd0e6d00 vim_reader:3ee175ac59fe92 type:6ab877ca5955db3a",
         GETS_TO(ELECTRIC_APART)},
+    {"a key was lost after the ones of another window had no room",
+        "x1c2695940e0ad7d5 find:21 type:0 replace_all:b vim_keys:7dbd9377627af04f vim_half:ad4 "
+        "edit:c3cc9cc vim_line:a5326 vim_phrase:3cabe45ce482c1d7 vim_keys:383a49d6178ea735 "
+        "vim_half:b3b5d1f912d18800 vim_phrase:6b0a9dd3d type:318219 vim_half:ac1687c064b7ec4 "
+        "edits:37f57ba28f57e93b vim_half:e85f64f2fb0e83b9 vim_phrase:0",
+        GETS_TO(VIM_OTHER_IS_FULL)},
     {"an app could not say the options of a window while a command waited in another one (#828)",
         "xaa24129438e50aa7 vim_keys:1 vim_set:0", GETS_TO(VIM_OPTIONS_WHILE_WAITING)},
     {"what is typed after an edit of the app went in its step of undo (#797)",
