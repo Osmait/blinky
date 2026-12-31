@@ -38,6 +38,15 @@ typedef struct api_wanted {
     bool is_vertical;
 } api_wanted;
 
+/// What was shown last. If some letters had no room for their width, the app forgets all of them
+/// and asks for the frame again: the rows are other ones then, and it has to be shown again.
+typedef struct api_shown {
+    api_wanted wanted;
+    uint32_t widest;   // Of the view, before it took anything of those letters.
+    bool is_framed;    // It is in the last frame, and not in the next one.
+    bool has_left_out; // The last frame had letters without room.
+} api_shown;
+
 /// Room for the brackets that are shown for the cursors.
 typedef struct api_bracket_shows {
     bk_bracket_shown shown[BK_BRACKET_SHOWN_MAX];
@@ -75,6 +84,7 @@ typedef struct api_view {
     blk_view_settings settings; // Without its texts.
     bk_wrap_found wrap;
     api_wanted wanted;
+    api_shown shown;
     bk_selection *selections; // One for each cursor.
     uint32_t *asides;         // The same.
     uint8_t *row_text;        // The letters of one row.

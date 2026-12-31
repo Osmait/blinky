@@ -203,6 +203,11 @@ static blk_result sticky_give(
         return BLK_NEEDS_WIDTHS;
     }
     BK_ASSERT(made->rows_count == count);
+    if (made->widths_left_out > 0) {
+        view->shown.has_left_out = true;
+        view->shown.widest =
+            view->scroll.widest; // With the rows of the frame below, that had room.
+    }
     blk_frame own = bk_api_frame_of(view, made);
     if (is_waiting || bk_api_view_pairs_are_old(view)) own.is_late = 1;
     bk_app_frame_write(frame, &own);

@@ -53,7 +53,8 @@ static blk_frame frame_make(blk_view *view) {
 
 Any call of a view, and a command of its editor that moves by rows, may answer `BLK_NEEDS_WIDTHS`: the app gives them and
 asks again. Only a frame has `widths_left_out`. A view keeps the width of `letters_max` letters, 16,384 if the app does not
-say it, and one that comes later has the usual width until the app forgets the others.
+say it, and one that comes later has the usual width until the app forgets the others. The frame that comes after it shows again
+what the first one had to show, as the cursor of a command, which with other widths may be in another row.
 
 ## Painting it
 

@@ -15,6 +15,7 @@
 #include "base/divide.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/users.h"
 #include "edit/cursor.h"
 #include "edit/cursors.h"
@@ -260,6 +261,7 @@ static void rules_take(api_view *self, const bk_line_rules *rules) {
     if (rules_are_same(&self->projection.rules, rules)) return;
     bk_projection_rules_set(&self->projection, rules);
     bk_scroll_widest_set(&self->scroll, 0);
+    self->shown.widest = 0;
     BK_ASSERT(self->scroll.widest == 0);
 }
 
@@ -795,6 +797,10 @@ bool bk_api_view_settle(api_view *self) {
         bk_scroll_state_set(&self->scroll, &before);
         return false;
     }
+    if (self->wanted.what == BK_REVEAL_NOTHING) return true;
+    self->shown.wanted = self->wanted;
+    self->shown.widest = before.widest;
+    self->shown.is_framed = false;
     self->wanted = (api_wanted){.what = BK_REVEAL_NOTHING};
     return true;
 }
@@ -873,12 +879,19 @@ blk_result blk_view_scroll_set(blk_view *view, uint64_t top, uint64_t left) {
     self->wanted = (api_wanted){.what = BK_REVEAL_NOTHING};
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
     const bk_scroll_state before = bk_scroll_state_get(&self->scroll);
+    const uint64_t top_before = bk_scroll_top(&self->scroll);
+    const uint32_t left_before = bk_scroll_left(&self->scroll);
     bk_scroll_top_set(&self->scroll, top);
     bk_scroll_left_set(&self->scroll, left);
     BK_ASSERT(self->wanted.what == BK_REVEAL_NOTHING);
-    if (!bk_projection_is_rough(&self->projection)) return BLK_OK;
-    bk_scroll_state_set(&self->scroll, &before);
-    return BLK_NEEDS_WIDTHS;
+    if (bk_projection_is_rough(&self->projection)) {
+        bk_scroll_state_set(&self->scroll, &before);
+        return BLK_NEEDS_WIDTHS;
+    }
+    // An app with a bar of its own says the same place again, and nobody moved anything.
+    const bool is_same = top == top_before && left == left_before;
+    if (!is_same) self->shown.wanted = (api_wanted){.what = BK_REVEAL_NOTHING};
+    return BLK_OK;
 }
 
 void blk_view_widest_add(blk_view *view, uint32_t width) {
@@ -975,6 +988,13 @@ void blk_view_widths_clear(blk_view *view) {
     BK_ASSERT(self->widths.letters_count == 0);
     const bk_line_rules rules = self->projection.rules;
     bk_projection_rules_set(&self->projection, &rules);
-    bk_scroll_widest_set(&self->scroll, 0);
+    // To have room for others, and not for another font.
+    const bool is_same_font = self->shown.has_left_out;
+    bk_scroll_widest_set(&self->scroll, is_same_font ? self->shown.widest : 0);
+    if (is_same_font && self->wanted.what == BK_REVEAL_NOTHING) {
+        self->wanted = self->shown.wanted;
+        if (self->wanted.what != BK_REVEAL_NOTHING) BK_SEEN(SHOWN_AGAIN);
+    }
+    self->shown.has_left_out = false;
     BK_ASSERT(!bk_projection_is_rough(&self->projection));
 }

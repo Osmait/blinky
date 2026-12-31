@@ -142,6 +142,10 @@ static blk_result api_frame_give(
         bk_scroll_state_set(&self->scroll, &before);
         return BLK_NEEDS_WIDTHS;
     }
+    // What the frame before this one showed is not of this one.
+    if (self->shown.is_framed) self->shown = (api_shown){.widest = before.widest};
+    self->shown.is_framed = true;
+    self->shown.has_left_out = made->widths_left_out > 0;
     blk_frame own = bk_api_frame_of(self, made);
     if (is_waiting || bk_api_view_pairs_are_old(self)) own.is_late = 1;
     bk_app_frame_write(frame, &own);

@@ -108,7 +108,8 @@ static bool editor_give(sim *self, sim_editor *editor, uint32_t next, blk_editor
 static bool editor_is_shown_by(uint32_t kind, uint32_t cursors) {
     if (cursors > 1 && (kind == BLK_DO_WORD_LEFT || kind == BLK_DO_WORD_RIGHT)) return false;
     static const uint8_t kinds[] = {BLK_DO_LEFT, BLK_DO_RIGHT, BLK_DO_UP, BLK_DO_DOWN,
-        BLK_DO_WORD_LEFT, BLK_DO_WORD_RIGHT, BLK_DO_TYPE, BLK_DO_DELETE_LEFT, BLK_DO_DELETE_RIGHT};
+        BLK_DO_WORD_LEFT, BLK_DO_WORD_RIGHT, BLK_DO_TYPE, BLK_DO_DELETE_LEFT, BLK_DO_DELETE_RIGHT,
+        BLK_DO_HOME, BLK_DO_END, BLK_DO_LINE_START, BLK_DO_LINE_END, BLK_DO_TOP, BLK_DO_BOTTOM};
     for (uint32_t index = 0; index < sizeof(kinds); index += 1) {
         if (kinds[index] == kind) return true;
     }
@@ -123,7 +124,9 @@ static void editor_cursor_check(
     if (blk_editor_selections(editor->editor, now, 2) != 1) return;
     if (now[0].anchor != now[0].cursor) return;
     blk_frame frame = {.size = sizeof(frame)};
-    if (blk_view_frame(editor->view, &frame) != BLK_OK || frame.left_out > 0) return;
+    if (blk_view_frame(editor->view, &frame) != BLK_OK) return;
+    // A letter without room for its width takes nothing away from the frame.
+    if (frame.left_out > frame.widths_left_out) return;
     if (frame.cursors_count == 1) return;
     // In a line that is hidden it is not painted, and what is seen is the row where it would be.
     blk_view_box box = {.size = sizeof(box)};

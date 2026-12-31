@@ -127,6 +127,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - After `letters_max` different letters (16,384), a view that measures its letters gave each new one a wrong width **for good**, and the
   page of the guide had a line for that which never ran. A frame says how many of its letters are so in `widths_left_out`, and then an app
   calls `blk_view_widths_clear` and asks for the frame again: `docs/guide/frame.md` has the loop. The package for the web does it by itself.
+  What a command had just shown is shown again with the right widths, and the screen stays as far to the right as it was.
 - To leave a place of a snippet that changes what another one has, as the `${1/(.*)/${1:/capitalize}/}` of `useState`, after an edit of the
   app is a step of undo of its own. It went **in the step of the app**, with its `tag`: an undo of a rename in several documents took it back.
 - `BLK_DO_UNUSUAL_BREAKS` after an edit of the app is a step of undo of its own. It went **in the step of the app**, with its `tag`: an undo

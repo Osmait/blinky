@@ -277,51 +277,167 @@ static void letters_of_the_app(void) {
     view_world_close(&self);
 }
 
+// A frame with the loop of `docs/guide/frame.md`, where a letter is so wide. Adds how many times
+// the widths were forgotten.
+static blk_frame frame_with_room(view_world *self, uint32_t width, uint32_t *cleared) {
+    blk_frame frame = {.size = sizeof(frame)};
+    bool has_cleared = false;
+    for (uint32_t turn = 0; turn < 64; turn += 1) {
+        const blk_result result = blk_view_frame(self->view, &frame);
+        blk_letter_width letters[64];
+        const uint32_t missing = blk_view_widths_missing(self->view, letters, 64);
+        const uint32_t count = missing < 64 ? missing : 64;
+        for (uint32_t at = 0; at < count; at += 1) letters[at].width = width;
+        TEST_CHECK(blk_view_widths_set(self->view, letters, count) == BLK_OK);
+        if (result == BLK_NEEDS_WIDTHS) continue;
+        TEST_CHECK(result == BLK_OK && frame.widths_left_out <= frame.left_out);
+        if (frame.widths_left_out == 0 || has_cleared) return frame;
+        has_cleared = true;
+        *cleared += 1;
+        blk_view_widths_clear(self->view);
+    }
+    TEST_CHECK(false);
+    return frame;
+}
+
+// So many lines of so many letters, and each letter is there only once.
+static const char *letters_all_different(uint32_t lines, uint32_t letters) {
+    static char text[16384];
+    uint32_t bytes = 0;
+    for (uint32_t at = 0; at < lines * letters; at += 1) {
+        const uint32_t letter = 0x4E00U + at;
+        TEST_CHECK(bytes + 5U <= sizeof(text) && letter < 0x9FFFU);
+        text[bytes] = (char)(0xE0U | (letter >> 12U));
+        text[bytes + 1U] = (char)(0x80U | ((letter >> 6U) & 0x3FU));
+        text[bytes + 2U] = (char)(0x80U | (letter & 0x3FU));
+        bytes += 3;
+        if (at % letters == letters - 1U) text[bytes] = '\n';
+        if (at % letters == letters - 1U) bytes += 1;
+    }
+    text[bytes] = 0;
+    return text;
+}
+
 // The table has room for 128 letters, and the text has 400: the screen goes over all of them and
 // back, and each row is as wide as its letters (#814).
 static void a_screen_that_goes_over_all_the_letters(void) {
-    static char text[1024];
-    uint32_t bytes = 0;
-    for (uint32_t letter = 0; letter < 400; letter += 1) {
-        text[bytes] = (char)(0xC4U + (letter / 64U)); // From `U+0100` on, and each one once.
-        text[bytes + 1U] = (char)(0x80U + (letter % 64U));
-        bytes += 2;
-        if (letter % 10U == 9U) text[bytes] = '\n';
-        if (letter % 10U == 9U) bytes += 1;
+    view_world self;
+    blk_view_settings settings = view_world_settings();
+    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    view_world_open(&self, letters_all_different(40, 10), &settings);
+    uint32_t cleared = 0;
+    for (uint32_t turn = 0; turn < 80; turn += 1) {
+        const uint32_t line = turn < 40 ? turn : 79U - turn;
+        (void)blk_view_scroll_set(self.view, (uint64_t)line * WORLD_ROW, 0);
+        const blk_frame frame = frame_with_room(&self, 7, &cleared);
+        TEST_CHECK(frame.rows_count > 0 && frame.left_out == 0); // The screen has less than 128.
+        for (uint32_t row = 0; row < frame.rows_count; row += 1) {
+            TEST_CHECK(frame.rows[row].width == (uint64_t)frame.rows[row].bytes / 3U * 7U);
+        }
     }
+    TEST_CHECK(cleared > 0 && cleared < 20); // Only when the table is full.
+    view_world_close(&self);
+}
+
+// Paragraphs of 110 letters that wrap, and that are not as wide as the ones without room. What the
+// command had to show is on the screen after the widths were forgotten too (#817).
+static void a_cursor_that_is_seen_with_the_right_widths(void) {
+    static const uint32_t widths[] = {20, 30, 9}; // The usual one is 16.
+    for (uint32_t width = 0; width < 3; width += 1) {
+        view_world self;
+        blk_view_settings settings = view_world_settings();
+        settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+        settings.wrap = BLK_WRAP_ON;
+        view_world_open(&self, letters_all_different(30, 110), &settings);
+        uint32_t cleared = 0;
+        (void)frame_with_room(&self, widths[width], &cleared);
+        for (uint32_t turn = 0; turn < 56; turn += 1) {
+            const uint32_t kind = turn % 2U == 0 ? BLK_DO_LINE_END : BLK_DO_DOWN;
+            blk_result done = view_world_run(&self, kind, NULL);
+            while (done == BLK_NEEDS_WIDTHS) {
+                (void)frame_with_room(&self, widths[width], &cleared);
+                done = view_world_run(&self, kind, NULL);
+            }
+            TEST_CHECK(done == BLK_OK);
+            // An app may say again where the screen is, and that is no one who scrolls.
+            const blk_view_info info = view_world_info(&self);
+            if (turn % 4U < 2U) {
+                (void)blk_view_scroll_set(self.view, info.scroll_top, info.scroll_left);
+            }
+            const blk_frame frame = frame_with_room(&self, widths[width], &cleared);
+            TEST_CHECK(frame.cursors_count == 1);
+        }
+        TEST_CHECK(cleared > 10);
+        view_world_close(&self);
+    }
+}
+
+// Somebody who scrolls away after the command stays there.
+static void a_screen_that_somebody_took_from_the_cursor(void) {
+    view_world self;
+    blk_view_settings settings = view_world_settings();
+    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    view_world_open(&self, letters_all_different(100, 20), &settings);
+    uint32_t cleared = 0;
+    (void)frame_with_room(&self, 18, &cleared);
+    for (uint32_t turn = 1; turn < 20; turn += 1) {
+        while (view_world_run(&self, BLK_DO_DOWN, NULL) == BLK_NEEDS_WIDTHS) {
+            (void)frame_with_room(&self, 18, &cleared);
+        }
+        TEST_CHECK(blk_view_scroll_set(self.view, (turn * 4U + 20U) * WORLD_ROW, 0) == BLK_OK);
+        const blk_frame frame = frame_with_room(&self, 18, &cleared);
+        TEST_CHECK(frame.scroll_top == (turn * 4U + 20U) * WORLD_ROW);
+        TEST_CHECK(frame.cursors_count == 0);
+    }
+    TEST_CHECK(cleared > 5);
+    view_world_close(&self);
+}
+
+// The widths of the same font are forgotten and come back, so the screen stays as far to the right
+// as a line that was seen before allows. And nobody finds more room there than that line takes.
+static void a_screen_that_stays_to_the_right(void) {
+    static char text[20000];
+    memset(text, 'a', 100);
+    text[100] = '\n';
+    const char *letters = letters_all_different(200, 20);
+    memcpy(&text[101], letters, strlen(letters) + 1U);
     view_world self;
     blk_view_settings settings = view_world_settings();
     settings.flags |= BLK_VIEW_MEASURES_LETTERS;
     view_world_open(&self, text, &settings);
     uint32_t cleared = 0;
-    for (uint32_t turn = 0; turn < 80; turn += 1) {
-        const uint32_t line = turn < 40 ? turn : 79U - turn;
-        (void)blk_view_scroll_set(self.view, (uint64_t)line * WORLD_ROW, 0);
-        blk_frame frame = {.size = sizeof(frame)};
-        bool has_cleared = false;
-        blk_result result = BLK_NEEDS_WIDTHS;
-        while (result == BLK_NEEDS_WIDTHS) {
-            result = blk_view_frame(self.view, &frame);
-            blk_letter_width letters[64];
-            const uint32_t missing = blk_view_widths_missing(self.view, letters, 64);
-            const uint32_t count = missing < 64 ? missing : 64;
-            for (uint32_t at = 0; at < count; at += 1) letters[at].width = 7;
-            TEST_CHECK(blk_view_widths_set(self.view, letters, count) == BLK_OK);
-            if (result == BLK_NEEDS_WIDTHS) continue;
-            TEST_CHECK(result == BLK_OK && frame.widths_left_out <= frame.left_out);
-            if (frame.widths_left_out == 0) continue;
-            TEST_CHECK(!has_cleared); // The screen has less than 128.
-            has_cleared = true;
-            cleared += 1;
-            blk_view_widths_clear(self.view);
-            result = BLK_NEEDS_WIDTHS;
-        }
-        TEST_CHECK(frame.rows_count > 0 && frame.left_out == 0);
-        for (uint32_t row = 0; row < frame.rows_count; row += 1) {
-            TEST_CHECK(frame.rows[row].width == (uint64_t)frame.rows[row].bytes / 2U * 7U);
-        }
+    (void)frame_with_room(&self, 10, &cleared);
+    TEST_CHECK(view_world_info(&self).width == 250); // 100 letters of 10 units.
+    TEST_CHECK(blk_view_scroll_set(self.view, 0, 200) == BLK_OK);
+    for (uint32_t turn = 1; turn < 100; turn += 1) {
+        const blk_view_info info = view_world_info(&self);
+        TEST_CHECK(info.scroll_left == 200);
+        (void)blk_view_scroll_set(self.view, turn * WORLD_ROW, info.scroll_left);
+        const blk_frame frame = frame_with_room(&self, 10, &cleared);
+        TEST_CHECK(frame.scroll_left == 200 && frame.scroll_top == turn * WORLD_ROW);
+        TEST_CHECK(view_world_info(&self).width == 250);
     }
-    TEST_CHECK(cleared > 0 && cleared < 20); // Only when the table is full.
+    TEST_CHECK(cleared > 5);
+    // Another font: nobody knows how wide that line is with it.
+    blk_view_widths_clear(self.view);
+    TEST_CHECK(frame_with_room(&self, 10, &cleared).scroll_left < 200);
+    view_world_close(&self);
+}
+
+// Rows of 20 letters of 9 units take 45 pixels. What the ones without room would take, 80, does not
+// stay as the width of the text.
+static void a_text_that_is_as_wide_as_its_letters(void) {
+    view_world self;
+    blk_view_settings settings = view_world_settings();
+    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    view_world_open(&self, letters_all_different(100, 20), &settings);
+    uint32_t cleared = 0;
+    for (uint32_t turn = 0; turn < 90; turn += 1) {
+        (void)blk_view_scroll_set(self.view, turn * WORLD_ROW, 0);
+        (void)frame_with_room(&self, 9, &cleared);
+        TEST_CHECK(view_world_info(&self).width == 45);
+    }
+    TEST_CHECK(cleared > 5);
     view_world_close(&self);
 }
 
@@ -969,6 +1085,10 @@ int main(void) {
         TEST_CASE(the_letters_of_a_row_that_is_cut),
         TEST_CASE(where_the_letters_of_a_hint_are),
         TEST_CASE(a_screen_that_goes_over_all_the_letters),
+        TEST_CASE(a_cursor_that_is_seen_with_the_right_widths),
+        TEST_CASE(a_screen_that_somebody_took_from_the_cursor),
+        TEST_CASE(a_screen_that_stays_to_the_right),
+        TEST_CASE(a_text_that_is_as_wide_as_its_letters),
         TEST_CASE(letters_that_are_refused),
         TEST_CASE(what_waits_for_a_width),
         TEST_CASE(asking_does_not_scroll),

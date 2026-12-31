@@ -121,6 +121,10 @@ static const struct {
     {"undo wrote what it took back in the other linked range too (#803)",
         "x0 sequence:0 vim_keys:ab2a621003026631 link:0 history:c",
         GETS_TO(LINK_CHANGED_BY_OTHERS)},
+    {"the cursor was not on the screen after the widths without room were forgotten (#817)",
+        "x3d87293658c02ef1 compose_letter:b305cf accept:12ce8f4ba0274 close:0 accept:7cbf8e75 "
+        "step:0 type:a",
+        GETS_TO(SHOWN_AGAIN)},
     {"unusual line breaks went away in the step of undo of the app (#804)",
         "xa4d60a4f676b983c accept:37d58842d88bf564 command:ab33dea931df9d6c select:0 "
         "replace_all:b3a93612b277 command:d618 sequence:0 command:82d6d69ad79b4ecc vim_line:8 "

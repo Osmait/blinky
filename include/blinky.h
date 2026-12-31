@@ -2011,7 +2011,9 @@ uint32_t blk_view_widths_missing(
 blk_result blk_view_widths_set(
     blk_view *view, const blk_letter_width *letters, uint32_t letters_count);
 
-// Forgets all of them: another font.
+// Forgets all of them: another font. After a frame with `widths_left_out` it is the same font: what
+// that frame had to show, as the cursor after a command, is shown again with the right widths, and
+// the screen stays as far to the right as it was.
 void blk_view_widths_clear(blk_view *view);
 
 // Moves the screen. Past the end is the end, but what was asked is kept: if more text comes, the
