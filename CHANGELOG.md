@@ -172,6 +172,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - A snippet that goes inside of another one and changes one of its places at once, as `${1/(.*)/${1:/upcase}/}`, is one
   step of undo. After what another window or the app wrote it was two, and an undo in the other window **stopped the
   program**.
+- A `}` or a `)` that takes the indentation of the line that it closes goes in no step of undo of the app. After a rename
+  in several documents, `blk_document_undo` of the rename **took the bracket away** too.
 - `blk_lsp_document_hold`, which is new, keeps the text that a server has until it answers a request. rust-analyzer says what a
   proposal imports only when it is asked for it (`completionItem/resolve`), and only while it has the text of when it gave the
   proposals. The guide says how to ask ([Proposals and language servers](docs/guide/servers.md)). `examples/terminal.c` and

@@ -561,6 +561,13 @@ static bool typing_electric(bk_editor *editor, bk_name typed, bk_done *done) {
     uint8_t *text = typing_indented(editor, &moves, &plan, typed, &bytes);
     bk_executor_command(&editor->executor, selection, BK_AFTER_END);
     if (text != NULL) bk_executor_add(&editor->executor, &reader, plan.range, text, bytes, false);
+    // In Monaco it goes with what was typed before, and here too. But not with the step of somebody
+    // else, as a rename of the app in several documents, which is undone by its tag.
+    const bool is_mine = bk_undo_is_last(&editor->undo, editor->document->content);
+    if (text != NULL && !is_mine && bk_document_group_is_open(editor->document)) {
+        BK_SEEN(ELECTRIC_APART);
+        bk_document_group_close(editor->document);
+    }
     const bk_edit_kind kind = text == NULL ? BK_EDIT_TYPING_OTHER
                                            : bk_typing_kind(text, bytes, editor->last_edit);
     *done = bk_typing_run(editor, kind);

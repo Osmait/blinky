@@ -119,6 +119,9 @@ static const struct {
         "xb9092b61eac797c wait:0 vim_insert:0 close:0 snippet:0 type:5dd6994ab7e2f71e history:b "
         "type:0 accept:b9f41f1259e50 vim_half:0 snippet:c70b905fad352966 wait:0",
         HAS_NO_PLACE("the step that was apart is not made any more")},
+    {"a closing bracket that moves its line went in the step of undo of the app",
+        "x39dd3b2bd0e6d00 vim_reader:3ee175ac59fe92 type:6ab877ca5955db3a",
+        GETS_TO(ELECTRIC_APART)},
     {"an app could not say the options of a window while a command waited in another one (#828)",
         "xaa24129438e50aa7 vim_keys:1 vim_set:0", GETS_TO(VIM_OPTIONS_WHILE_WAITING)},
     {"what is typed after an edit of the app went in its step of undo (#797)",

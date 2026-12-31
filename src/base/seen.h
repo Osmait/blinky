@@ -47,6 +47,7 @@
     EACH(ACCEPT_READ_ONLY) /* a proposal accepted in an editor that is read-only by now */ \
     EACH(TRANSFORM_APART) /* a place of a snippet that changes, and the last step is of the app */ \
     EACH(BREAKS_APART) /* unusual line breaks that go after an edit of the app */ \
+    EACH(ELECTRIC_APART) /* a `}` that moves its line, and the last step is of the app */ \
     EACH(LATE_EDITS_APART) /* the late edits of a proposal, and the last step is of the app */ \
     EACH(ACCEPT_UNDONE) /* what comes after a proposal, back after an undo */ \
     EACH(SCOPES_TOUCH) /* two places to find in that became one */ \

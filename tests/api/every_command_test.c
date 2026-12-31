@@ -420,6 +420,9 @@ static const struct every_first {
 } firsts[] = {
     // This one is right: the text of before is there in the middle of undo, with other cursors.
     {"type two words: undo and redo", "one", COMMAND_TYPESCRIPT, false, 1, {{0, 3}}},
+    // And this one, where the brace moves its line, and chance hardly ever makes one.
+    {"type a close brace: the step of the app", "{\n  a\n      ", COMMAND_TYPESCRIPT, false, 1,
+        {{12, 12}}},
     {"type a close brace: a cursor goes away", "    ", COMMAND_RUBY, false, 2, {{2, 2}, {3, 3}}},
     {"type Enter: a cursor goes away", "\n  \n", COMMAND_RUBY, false, 2, {{1, 1}, {2, 2}}},
     {"type Enter: the order of the cursors", "\\\n  \n ", COMMAND_RUBY, false, 3,
