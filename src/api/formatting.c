@@ -11,6 +11,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
@@ -79,6 +80,7 @@ static bk_byte formatting_byte(const bk_reader *reader, bk_spot spot) {
     if (byte >= line.end) return (bk_byte){line.end};
     uint32_t place = (uint32_t)byte;
     while (place > line.start && !bk_reader_is_place(reader, place)) place -= 1;
+    if (place < byte) BK_SEEN(FORMAT_IN_LETTER);
     return (bk_byte){place};
 }
 

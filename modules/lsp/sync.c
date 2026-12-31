@@ -6,6 +6,7 @@
 #include "base/memory.h"
 #include "base/pieces.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "blinky.h"
 #include "blinky_lsp.h"
 #include "lsp/client.h"
@@ -470,7 +471,9 @@ bool bk_lsp_sync_is_old(const bk_lsp_client *client, const bk_lsp_document *one,
     BK_ASSERT(request <= client->number_last);
     BK_ASSERT(one->request_last <= client->number_last);
     if (request > 0 && request <= one->request_last) return true;
-    return bk_lsp_sync_is_behind(client, one);
+    const bool is_behind = bk_lsp_sync_is_behind(client, one);
+    if (is_behind && request > 0) BK_SEEN(LSP_SAVED_BEHIND);
+    return is_behind;
 }
 
 uint32_t bk_lsp_sync_version(const bk_lsp_document *one) {

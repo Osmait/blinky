@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/units.h"
 #include "edit/rows.h"
 #include "text/blocks.h"
@@ -481,6 +482,9 @@ void bk_scroll_reveal(bk_scroll *scroll, const bk_scroll_target *target) {
     scroll->left = bk_scroll_left(scroll);
     const int64_t top = (int64_t)top_inside(scroll, answer.top);
     place_keep(scroll, answer.is_from_end ? range.end : range.start, top);
+    // What stays has the hint before it, and what is shown has it after it.
+    const bool is_one = range.start == range.end && target->aside == 0;
+    if (is_one && (int64_t)first.top != top - scroll->from_row) BK_SEEN(HINT_ROWS_SHOWN);
 }
 
 void bk_scroll_reveal_columns(bk_scroll *scroll, const bk_scroll_columns *columns) {

@@ -210,6 +210,7 @@ void bk_links_look(bk_editor *editor) {
     }
     // With text that waits for the others, they are not the same, so what touches them ends them.
     if ((is_inside || self->is_due) && links_is_shared(editor)) {
+        if (is_inside) BK_SEEN(LINK_SHARED);
         bk_links_end(editor);
     } else if (is_inside) {
         self->is_due = true;

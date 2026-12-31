@@ -3,7 +3,8 @@
 //
 // `BK_SEEN(NAME)` goes where the code already knows that it is in one. It is nothing but in the
 // builds with AddressSanitizer, where the test `seen` fails if no generator got to it. So a new
-// situation is written here first, and that test says whether the generators have to learn it.
+// situation is written here first, and that test says whether the generators have to learn it. The
+// runs that the simulator keeps, each one of an error, say the one that they have to get to.
 // `docs/STYLE.md` says more, and `tests/known/unseen.txt` has the ones that wait.
 #pragma once
 
@@ -18,15 +19,26 @@
     EACH(COMPOSE_MOVES) /* a composition that moves the cursors */ \
     EACH(COMPOSE_SURROUNDS) /* a composed letter that goes around a selection */ \
     EACH(COMPOSE_GOES_OVER) /* a composed letter over the one that closes a pair */ \
-    EACH(COMPOSE_READ_ONLY) /* a composition in an editor that is read-only by now */ \
+    EACH(COMPOSE_READ_ONLY) /* a composition that ends in an editor that is read-only by now */ \
+    EACH(COMPOSE_NOTHING) /* one that ends without a letter, where letters are written over */ \
+    EACH(COMPOSE_NOTHING_SELECTED) /* the same, with something selected */ \
     EACH(LINK_WRITTEN) /* a name that changes in all of its places */ \
     EACH(LINK_CHANGED_BY_OTHERS) /* a change in one of those places that was not typed there */ \
+    EACH(LINK_SHARED) /* an edit that leaves something in two of them */ \
+    EACH(SEQUENCE_REFUSES) /* a command with nothing to do while a paste waits for colours */ \
+    EACH(SEQUENCE_FULL) /* the rest of that paste has no room */ \
+    EACH(FORMAT_IN_LETTER) /* a paste whose start is inside of a letter by now */ \
     EACH(PAIR_LONG) /* a pair whose open text is longer than a letter */ \
     EACH(AUTHOR_FULL) /* an edit that an author has no room to tell */ \
     EACH(UNDO_FULL) /* more edits than what undo may keep */ \
     EACH(UNDO_FORGETS_REDO) /* an undo without room for its redo */ \
     EACH(FOLDS_DROPPED) /* more folds to follow than what an edit may look at */ \
+    EACH(LETTERS_MOVED) /* a document that moves its text, and nobody changed it */ \
+    EACH(RULER_BEHIND) /* a ruler for an editor that did not follow its text yet */ \
+    EACH(HINT_ROWS_SHOWN) /* the screen goes to a place with rows of a hint at its side */ \
+    EACH(PROPOSALS_BEHIND) /* proposals for an editor that did not follow its text yet */ \
     EACH(ACCEPT_WITH_OTHERS) /* what another person wrote where a proposal goes in */ \
+    EACH(PROPOSALS_WHILE_TYPING) /* they go away, or come, while an app types a letter */ \
     EACH(PROPOSALS_MOVED) /* another person moved the word of the proposals */ \
     EACH(PROPOSALS_OF_OTHERS) /* or changed its letters, and it is as long as before */ \
     EACH(OTHER_WITHOUT_LETTERS) /* undo of a proposal that does not bring all of its letters */ \
@@ -35,9 +47,14 @@
     EACH(ACCEPT_UNDONE) /* what comes after a proposal, back after an undo */ \
     EACH(SCOPES_TOUCH) /* two places to find in that became one */ \
     EACH(REPLACE_UNDONE) /* a replacement of all that goes back in the middle */ \
+    EACH(REPLACE_CURSORS_BACK) /* and it had taken other cursors away */ \
+    EACH(REPLACE_SPLIT) /* a command between two parts of it, which ends their step of undo */ \
+    EACH(NEXT_EDIT_GUESSED) /* an offer while the rows on the screen are a guess */ \
     EACH(NEXT_EDIT_MOVED) /* an edit before the place that an offer shows */ \
     EACH(PATTERN_FULL) /* a pattern that tried too many ways */ \
     EACH(SNIPPET_LINES) /* a variable with several lines inside of a snippet */ \
+    EACH(LSP_CLOSED_SINCE) /* an answer about a file that was closed and opened again */ \
+    EACH(LSP_SAVED_BEHIND) /* an answer about the saved file, and the text has more */ \
     EACH(VIM_LINES_LOST) /* a text that changed twice while a `:g` waited */ \
     EACH(VIM_LINES_FOLLOW) /* a text that changed while a `:g` waited */ \
     EACH(VIM_KEY_HELD) /* a text that changed while an operator waited */ \
@@ -63,7 +80,8 @@
     EACH(VIM_OCTAL) /* a number that starts with a zero */ \
     EACH(VIM_COMMENT_JUMP) /* `]*` in a comment of several lines */ \
     EACH(VIM_REGISTER_WHOLE) /* a register that is put whole while typing */ \
-    EACH(VIM_CLICK_WHILE_WAITING) /* a click while an insert waits for a register */
+    EACH(VIM_CLICK_WHILE_WAITING) /* a click while an insert waits for a register */ \
+    EACH(VIM_REPEAT_LEFT) /* a click that ends an insert whose count waits for room */
 // clang-format on
 
 typedef enum bk_situation {

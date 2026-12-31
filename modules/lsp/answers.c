@@ -3,6 +3,7 @@
 #include "lsp/answers.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 #include "base/sort.h"
 #include "blinky.h"
 #include "blinky_lsp.h"
@@ -254,6 +255,7 @@ static blk_lsp_file_edit file_edited(
     file.document = document->number;
     const uint32_t request = lsp->client.answered;
     if (request > 0 && request <= document->request_closed) {
+        BK_SEEN(LSP_CLOSED_SINCE);
         file.is_old = 1; // It was closed and opened since then, and its versions start again.
         return file;
     }

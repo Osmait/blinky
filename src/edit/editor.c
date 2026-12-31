@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/units.h"
 #include "edit/brackets.h"
 #include "edit/brackets_kept.h"
@@ -1360,6 +1361,7 @@ void bk_editor_cursors_back(bk_editor *editor, const bk_undo_kept *kept) {
     BK_ASSERT(editor->version == editor->document->version);
     BK_ASSERT(kept->count <= editor->cursors.count_max);
     const bk_selection *saved = bk_undo_kept_get(&editor->undo, kept);
+    if (kept->count > 1) BK_SEEN(REPLACE_CURSORS_BACK);
     if (saved != NULL) editor_cursors_give(editor, saved, kept->count);
 }
 
@@ -1511,6 +1513,7 @@ static bk_done editor_sequence_end(bk_editor *editor, const bk_do *command) {
         // As when it does not wait: the first part changed the text, whatever the rest did. So what
         // the rest had no room for is not missing.
         if (done.result != BK_NEEDS_TOKENS) {
+            if (done.answer.limit != BK_LIMIT_NONE) BK_SEEN(SEQUENCE_FULL);
             done.result = BK_OK;
             done.answer.missing_bytes = 0;
             done.answer.limit = BK_LIMIT_NONE;

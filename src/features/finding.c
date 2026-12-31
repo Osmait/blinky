@@ -589,6 +589,7 @@ static bk_result finding_round(bk_finding *self, bool is_last) {
     const bool is_kept = document->content != self->content;
     // Any command in between closes their group, also one that was refused. Nobody wrote meanwhile,
     // so the last one is theirs.
+    if (is_kept && !document->is_group_open) BK_SEEN(REPLACE_SPLIT);
     if (is_kept) bk_document_group_open(document);
     if (self->rounds == 0 && !is_last) self->cursors = bk_editor_cursors_keep(self->editor);
     if (is_kept) bk_document_keep(document, true);

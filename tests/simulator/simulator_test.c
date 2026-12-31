@@ -1,5 +1,6 @@
 // Some seeds of the simulator, and what it found before. A seed that fails says the shortest list
 // of actions, which goes here with its correction.
+#include "base/seen.h"
 #include "simulator/run.h"
 #include "simulator/shrink.h"
 #include "simulator/simulator.h"
@@ -9,6 +10,7 @@
 #include "blinky.h"
 
 #include <inttypes.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -22,78 +24,122 @@
 #define LONG_LINES 120U
 #define LONG_CHOICES (UINT64_C(36) * LONG_LINES * LONG_KINDS) // All that it takes.
 
-/// What was wrong, and what the failure printed.
+/// What was wrong, what the failure printed, and the situation of `src/base/seen.h` at the place of
+/// its correction. A number of a run does something else when an action learns something, and a run
+/// that does not get there any more passes and says nothing: it needs another one, that fails
+/// without the correction. Or why it has none.
+#define GETS_TO(name) BK_SITUATION_##name, NULL
+#define HAS_NO_PLACE(why) BK_SITUATIONS_COUNT, why
 static const struct {
     const char *what;
     const char *run;
+    bk_situation situation;
+    const char *why_none;
 } found[] = {
     {"all of the first choices",
-        "x0 edit:0 undo:0 type:0 vim_keys:0 find:0 find_go:0 complete:0 accept:0 server:0"},
+        "x0 edit:0 undo:0 type:0 vim_keys:0 find:0 find_go:0 complete:0 accept:0 server:0",
+        HAS_NO_PLACE("it is of no error: with zeros everything is the first one")},
     {"the ruler had the cursors of before an edit of somebody else",
-        "x3859a2d0c48f54df edit:9a676f7deb06e3d6 screen:0 history:d3f1b45 screen:0"},
+        "x3859a2d0c48f54df edit:9a676f7deb06e3d6 screen:0 history:d3f1b45 screen:0",
+        GETS_TO(RULER_BEHIND)},
     {"the same, in the last line",
         "xe36e910dc3a70af3 edit:127f03628cb416a0 snapshot:0 type:0 accept:0 vim_click:0 command:0 "
-        "paste:392b12bdf1 screen:e30ef"},
+        "paste:392b12bdf1 screen:e30ef",
+        GETS_TO(RULER_BEHIND)},
     {"proposals for an editor that did not follow another window yet",
-        "x9cd707 select:5947 edit:e type_apart:7e70"},
-    {"a letter over two linked ranges was lost", "x0 vim_click:406 link:857632 type:ef68dc2d695"},
+        "x9cd707 select:5947 edit:e type_apart:7e70", GETS_TO(PROPOSALS_BEHIND)},
+    {"a letter over two linked ranges was lost", "x0 vim_click:406 link:857632 type:ef68dc2d695",
+        GETS_TO(LINK_SHARED)},
     {"what to format after a paste started inside of a letter",
         "x7ec1b8aad7dc6d69 paste:ad history:0 vim_question:0 vim_line:0 vim_line:f window:0 "
         "vim_line:0 format:0 edit:0 paste:0 history:6 edit:0 vim_insert:0 link:0 edit:0 edit:1db9 "
         "history:6 paste:c5 format:0 signatures:0 undo:0 command:0 complete:0 edit:1b10307ea55df "
         "vim_line:6237960b type:0 format:a format:0 vim_question:0 format:0 vim_line:f6 "
-        "paste:6ec312b94f8b5 type:0"},
+        "paste:6ec312b94f8b5 type:0",
+        GETS_TO(FORMAT_IN_LETTER)},
     {"a click while the count of an insert waits for room",
-        "xd66 vim_keys:6fc vim_keys:0 vim_click:53f"},
-    {"the first text of two edits was the one of the second", "x0 edits:2933067f7623"},
+        "xd66 vim_keys:6fc vim_keys:0 vim_click:53f", GETS_TO(VIM_REPEAT_LEFT)},
+    {"the first text of two edits was the one of the second", "x0 edits:2933067f7623",
+        HAS_NO_PLACE("the simulator was wrong, and `sim_words_check` looks at it in each run")},
     {"the indentation of a paste had no room",
-        "x56 close:7830c57d5ddb4699 sequence:ac sequence:eed"},
+        "x56 close:7830c57d5ddb4699 sequence:ac sequence:eed", GETS_TO(SEQUENCE_FULL)},
     {"a command said nothing of a paste that waits",
-        "x3145b sequence:17e command:14712c16c7677f9c history:7"},
+        "x3145b sequence:17e command:14712c16c7677f9c history:7", GETS_TO(SEQUENCE_REFUSES)},
     {"a rename for a file that was closed and opened again",
-        "x7 wait:5 ask:b server:e68a8f577107 edit:0 server:0 wait:8"},
+        "x7 wait:5 ask:b server:e68a8f577107 edit:0 server:0 wait:8", GETS_TO(LSP_CLOSED_SINCE)},
     {"Vim read letters that the document had moved",
         "x9c53e7fcf74f7d45 room:0 suggest:d6a470 suggest:a9d2d69c6216766 vim_keys:22 format:0 "
         "suggest:8b4180 vim_keys:3b719c2a5fb1788b vim_keys:8b11c20ff2de edit:5e03d0 edit:0 "
-        "vim_keys:7cee2831e7d891fe promise:8b44e00f8bb22136 room:e934"},
+        "vim_keys:7cee2831e7d891fe promise:8b44e00f8bb22136 room:e934",
+        GETS_TO(LETTERS_MOVED)},
     {"a key between two rounds of replacing all ended their step of undo",
-        "xf replace_all:0 command:0 command:0 wait:0"},
-    {"the arguments went away while the app typed a letter for the format", "x0 type_apart:10d"},
-    {"a proposal was accepted in an editor that had become read-only", "xe accept:b6"},
+        "xf replace_all:0 command:0 command:0 wait:0", GETS_TO(REPLACE_SPLIT)},
+    {"the proposals went away while the app typed a letter for the format", "x0 type_apart:10d",
+        GETS_TO(PROPOSALS_WHILE_TYPING)},
+    {"a proposal was accepted in an editor that had become read-only", "xe accept:b6",
+        GETS_TO(ACCEPT_READ_ONLY)},
     {"a composition that wrote nothing deleted text when it ended",
         "xbeab1149da7f67ad format:0 vim_insert:0 compose:b8be05886c1f4f64 fits:0 find_go:0 "
-        "select:0 vim_half:0"},
-    {"the same, over a selection", "x0 close:1 occurrences:fd compose:fb25efe93e5d9080 wait:0"},
+        "select:0 vim_half:0",
+        GETS_TO(COMPOSE_NOTHING)},
+    {"the same, over a selection", "x0 close:1 occurrences:fd compose:fb25efe93e5d9080 wait:0",
+        GETS_TO(COMPOSE_NOTHING_SELECTED)},
     {"a composition that ended while read-only went on when it could write again",
         "xe6978 type:0 compose:b0282d62a compose:2959dd5fc compose:0 type:0 setting:0 setting:43c "
-        "compose:0 type:0 compose:0 compose:0 compose:0 setting:0 wait:0"},
+        "compose:0 type:0 compose:0 compose:0 compose:0 setting:0 wait:0",
+        GETS_TO(COMPOSE_READ_ONLY)},
     {"an occurrence of a find with a pattern, which is refused",
-        "x0 setting:59c456c0 occurrences:2ba2007a069c503 command:8a5f17937e14467"},
+        "x0 setting:59c456c0 occurrences:2ba2007a069c503 command:8a5f17937e14467",
+        HAS_NO_PLACE("the simulator was wrong: the command is refused, and it wanted it done")},
     {"an answer about the saved file while the text had more",
-        "x2eb67620866cbfd0 open:0 link:d0d6cf link:0 fold:0 command:0 suggest:0"},
+        "x2eb67620866cbfd0 open:0 link:d0d6cf link:0 fold:0 command:0 suggest:0",
+        GETS_TO(LSP_SAVED_BEHIND)},
     {"a cursor before a hint of several rows was above the screen",
-        "x7a1139dd42cb8478 type:73d edit:6 item:bf31d629afc25a35 type:e3"},
-    {"undo after an arrow in a snippet took what was typed before it", "x0 vim_click_insert:9"},
+        "x7a1139dd42cb8478 type:73d edit:6 item:bf31d629afc25a35 type:e3",
+        GETS_TO(HINT_ROWS_SHOWN)},
+    {"undo after an arrow in a snippet took what was typed before it", "x0 vim_click_insert:9",
+        GETS_TO(VIM_PLACES_STEP)},
     {"cursors that meet at a word do not move the screen, and the simulator wanted it",
         "x578af63af4594255 command:2ebe00027df06d40 sequence:1f3 compose_letter:8 "
         "command:8387335294c93ca9 type_apart:b edits:844cd9ad5f9c8de8 sequence:8 "
-        "select:edabfe80028b4d40 command:1a03d5fd173af7c6"},
+        "select:edabfe80028b4d40 command:1a03d5fd173af7c6",
+        HAS_NO_PLACE("the simulator was wrong: it wanted a cursor on the screen")},
     {"an edit that came after another width and before its frame (#788)",
-        "x0 edit:bf581f68c8ceb resize:f44d3c2a13d19cab"},
+        "x0 edit:bf581f68c8ceb resize:f44d3c2a13d19cab", GETS_TO(NEXT_EDIT_GUESSED)},
     {"a replacement of all that was refused in the middle left only the first cursor",
         "x6aa9d614124119f8 select:44ab19d0dbcf1ebf snippet:26 snippet:0 find_go:0 find_go:9 "
-        "complete:0 replace_all:41156adba9ca45c hide:0 command:0 complete:0"},
+        "complete:0 replace_all:41156adba9ca45c hide:0 command:0 complete:0",
+        GETS_TO(REPLACE_CURSORS_BACK)},
     {"keys that waited in another window wrote, and this one is read-only",
         "x12530b24 vim_line:6e3fcba4 open:23e40a window:712017e01d03c10e vim_keys:ca "
-        "vim_half:50f613672b7e80a2"},
+        "vim_half:50f613672b7e80a2",
+        HAS_NO_PLACE("the simulator was wrong: it did not know whose keys they were")},
 };
 
 static void simulator_found(void) {
     for (size_t index = 0; index < sizeof(found) / sizeof(found[0]); index += 1) {
         static sim_run run;
         TEST_CHECK(sim_run_read(&run, found[index].run));
-        TEST_CHECK(sim_run_judge(&run, found[index].what, 0));
+        TEST_CHECK(
+            (found[index].situation == BK_SITUATIONS_COUNT) == (found[index].why_none != NULL));
+        TEST_CHECK(sim_run_judge_found(&run, found[index].what, found[index].situation));
     }
+}
+
+/// A run that does not get to its situation is said, although nothing in it fails. Only the builds
+/// that know where it gets to can say it.
+static void simulator_found_is_lost(void) {
+    static sim_failure failure;
+    static sim_run run;
+    TEST_CHECK(sim_run_read(&run, found[0].run));
+    TEST_CHECK(sim_run_try(&run, &failure));
+    const bool has_arrived = sim_run_arrive(&run, BK_SITUATION_VIM_PLACES_STEP, &failure);
+#ifdef BLK_SEEN
+    TEST_CHECK(!has_arrived);
+    TEST_CHECK(strstr(failure.what, "the run gets to VIM_PLACES_STEP") != NULL);
+#else
+    TEST_CHECK(has_arrived);
+#endif
 }
 
 /// The numbers that make `sim_words` give a long text of so many lines, from the line `first` on.
@@ -258,6 +304,7 @@ int main(void) {
         TEST_CASE(simulator_seeds_3),
         TEST_CASE(simulator_seeds_4),
         TEST_CASE(simulator_found),
+        TEST_CASE(simulator_found_is_lost),
         TEST_CASE(simulator_texts_stay),
         TEST_CASE(simulator_choices_last),
         TEST_CASE(simulator_ways),

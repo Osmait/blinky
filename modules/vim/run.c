@@ -3,6 +3,7 @@
 #include "vim/area_keys.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 
 #include "blinky.h"
 #include "blinky_vim.h"
@@ -453,6 +454,7 @@ void bk_vim_run_forget_repeat(bk_vim_window *window, bool ends) {
         frame->lines_count = 0;
         return;
     }
+    BK_SEEN(VIM_REPEAT_LEFT);
     vim->frames_count -= 1;
     window->insert.is_repeating = false;
 }

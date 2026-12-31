@@ -89,6 +89,22 @@ smaller. It takes 20 seconds at most (`--shrink`). Most of them end with two to 
 `simulator_test` runs fixed seeds in every preset, and what was found before. `simulator_fuzz` is the same with libFuzzer.
 To look for more, an optimized build runs five times more seeds than one with sanitizers: `--preset gcc`.
 
+## What was found before
+
+Each run of the list `found` of `simulator_test.c` failed once, and passes since its correction. But it has numbers, and what a
+number does changes when an action learns something or a list of keys grows. Then the run does something else, passes, and
+nobody sees that it is of no use any more: four of 24 were so. So each one says the situation of `src/base/seen.h` that is at the
+place of its correction, and `simulator_found` fails if the run ends without getting there. Only the builds with
+AddressSanitizer know it. In the others the run only has to pass.
+
+- A run that does not get there needs another one in its place, and not another situation. Take the correction away by hand, look
+  for one that fails, and see that it passes with the correction.
+- A situation says little if any run gets to it. `BLINKY_SEEN=FILE simulator --pairs 1 1` writes the ones of each pair: one
+  that more than some of each hundred get to is of a place that is too wide.
+- It does not prove that the run fails without its correction, as two corrections may see the same error. That is only known by
+  taking them away.
+- One of an error that was of the simulator has no place in the code, and says why in the same column.
+
 ## Every pair
 
 By chance, an action of weight 1 is hardly ever just after another one. `--pairs` goes over all of them: some steps before,
@@ -104,9 +120,10 @@ some of them.
 2. Something that comes later is `sim_later`, with a function that finds its editor again by its number: it may be closed.
 3. Add its row to the table of `actions.c`: its name, how often it comes, and the function.
 4. Take the correction away by hand and see that it finds the error: `simulator --seconds 120 1`. Then put what it prints
-   in the list `found` of `simulator_test.c`, together with the correction.
+   in the list `found` of `simulator_test.c`, together with the correction, and a `BK_SEEN(NAME)` where that is.
 
-A new row changes what every seed does. The lists of `found` have names of actions, and stay as they are.
+A new row changes what every seed does. The lists of `found` have names of actions, and stay as they are. If an action chooses
+something else with the same number, `simulator_found` says which ones have to be looked for again.
 
 ## What it does not see
 

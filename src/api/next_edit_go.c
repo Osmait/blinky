@@ -9,6 +9,7 @@
 #include "base/app_structs.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/units.h"
 #include "edit/counted.h"
 #include "edit/cursor.h"
@@ -93,7 +94,10 @@ bool bk_api_next_is_seen_now(const api_next_edit *self) {
     blk_view *view = bk_api_editor_view(self->editor);
     BK_ASSERT(self->life.is_there);
     BK_ASSERT(self->editor != NULL);
-    if (view == NULL || !bk_api_view_settle(bk_api_view(view))) return false;
+    if (view == NULL) return false;
+    api_view *inside = bk_api_view(view);
+    if (inside->scroll.seen_changes != inside->projection.spans.changes) BK_SEEN(NEXT_EDIT_GUESSED);
+    if (!bk_api_view_settle(inside)) return false;
     const bk_reader reader = bk_document_reader(bk_api_editor(self->editor)->document);
     const api_next_target target = bk_api_next_target(self, &reader);
     return bk_api_next_is_seen(view, &target);

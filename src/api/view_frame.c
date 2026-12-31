@@ -8,6 +8,7 @@
 #include "base/app_structs.h"
 #include "base/assert.h"
 #include "base/divide.h"
+#include "base/seen.h"
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/rows.h"
@@ -400,6 +401,7 @@ uint32_t blk_view_ruler(blk_view *view, uint32_t height, uint32_t height_min, bl
     const bk_ruler_options options = {
         .height = pixels, .height_min = least < pixels ? least : pixels};
     BK_ASSERT(options.height_min > 0);
+    if (self->editor->version != self->editor->document->version) BK_SEEN(RULER_BEHIND);
     // The heights are the ones of the scroll bar. If a width is missing they are of before.
     (void)bk_api_view_settle(self);
     // As a frame, it does not wait for the brackets of all that a command changed.

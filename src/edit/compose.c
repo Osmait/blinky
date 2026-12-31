@@ -714,7 +714,13 @@ static bk_done compose_end(bk_editor *editor, bool is_keyboard) {
     compose->is_on = false;
     compose->is_refused = false;
     // Nothing was written, so nothing changes. Monaco takes what is selected for what came.
-    if (was_on && !compose->is_read) return compose_nothing();
+    if (was_on && !compose->is_read) {
+        const bk_selection first = bk_cursor_selection(&editor->cursors.cursors[0]);
+        const bool is_overtyping = editor->settings.is_overtyping;
+        if (is_overtyping) BK_SEEN(COMPOSE_NOTHING);
+        if (is_overtyping && !bk_selection_is_empty(&first)) BK_SEEN(COMPOSE_NOTHING_SELECTED);
+        return compose_nothing();
+    }
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
     const bool has_outcome = was_on && compose_outcome(editor, &moves);
@@ -740,13 +746,13 @@ bk_done bk_compose_do(bk_editor *editor, const bk_do *command) {
 }
 
 void bk_compose_read_only(bk_editor *editor, const bk_do *command) {
-    BK_SEEN(COMPOSE_READ_ONLY);
     BK_ASSERT(editor->settings.is_read_only);
     BK_ASSERT(command->kind <= BK_DO_REPLACE_MATCHES);
     // Monaco leaves out both, so an end that comes now is never known, and what is typed when the
     // editor can write again is of a composition for ever.
     if (command->kind == BK_DO_COMPOSE_START) compose_start(editor);
     if (command->kind != BK_DO_COMPOSE_END) return;
+    if (editor->compose.is_on) BK_SEEN(COMPOSE_READ_ONLY);
     editor->compose.is_on = false;
     editor->compose.is_refused = false;
 }

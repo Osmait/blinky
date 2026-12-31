@@ -2,6 +2,7 @@
 
 #include "base/assert.h"
 #include "base/memory.h"
+#include "base/seen.h"
 #include "base/tree.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
@@ -299,6 +300,7 @@ static void recovery_sweep(
             document, leaf, before.of[BK_SUM_BYTES], *byte, joins);
         *byte = move.from;
         if (move.size_bytes == 0) continue;
+        if (root == &document->root) BK_SEEN(LETTERS_MOVED);
         *byte = range_move(document, root, move.from, move.size_bytes);
         return;
     }

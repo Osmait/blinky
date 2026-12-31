@@ -1,5 +1,6 @@
 #include "simulator/shrink.h"
 
+#include "base/seen.h"
 #include "simulator/run.h"
 #include "simulator/simulator.h"
 #include "test.h"
@@ -28,11 +29,42 @@ static void shrink_clock_start(void) {
     TEST_CHECK(started == 0);
 }
 
-static _Noreturn void shrink_child(const sim_run *run, int32_t output) {
+#ifdef BLK_SEEN
+/// What the test got to before this run is not of the run.
+static void shrink_seen_start(void) {
+    for (uint32_t index = 0; index < BK_SITUATIONS_COUNT; index += 1) {
+        atomic_store_explicit(&bk_seen[index], false, memory_order_relaxed);
+    }
+}
+
+static void shrink_seen_check(bk_situation situation) {
+    static const char *const names[] = {
+#define SHRINK_NAME(name) #name,
+        BK_SITUATIONS(SHRINK_NAME)
+#undef SHRINK_NAME
+    };
+    if (situation == BK_SITUATIONS_COUNT) return;
+    if (atomic_load_explicit(&bk_seen[situation], memory_order_relaxed)) return;
+    (void)fprintf(
+        stderr, "%s:%d: failed: the run gets to %s\n", __FILE__, __LINE__, names[situation]);
+    _exit(EXIT_FAILURE);
+}
+#else
+static void shrink_seen_start(void) {
+}
+
+static void shrink_seen_check(bk_situation situation) {
+    TEST_CHECK(situation <= BK_SITUATIONS_COUNT);
+}
+#endif
+
+static _Noreturn void shrink_child(const sim_run *run, bk_situation situation, int32_t output) {
     TEST_CHECK(dup2(output, STDERR_FILENO) == STDERR_FILENO);
     TEST_CHECK(close(output) == 0);
+    shrink_seen_start();
     sim_run_do(run, false, shrink_clock_start);
     test_seen_save();
+    shrink_seen_check(situation);
     _exit(EXIT_SUCCESS);
 }
 
@@ -69,7 +101,7 @@ static void shrink_name(sim_failure *failure, int status) {
     (void)snprintf(failure->what, sizeof(failure->what), "%s, signal %d", what, signal_number);
 }
 
-bool sim_run_try(const sim_run *run, sim_failure *failure) {
+bool sim_run_arrive(const sim_run *run, bk_situation situation, sim_failure *failure) {
     failure->what[0] = 0;
     failure->report[0] = 0;
     int ends[2];
@@ -79,7 +111,7 @@ bool sim_run_try(const sim_run *run, sim_failure *failure) {
     TEST_CHECK(child >= 0);
     if (child == 0) {
         (void)close(ends[0]);
-        shrink_child(run, ends[1]);
+        shrink_child(run, situation, ends[1]);
     }
     (void)close(ends[1]);
     shrink_read(ends[0], failure);
@@ -89,6 +121,10 @@ bool sim_run_try(const sim_run *run, sim_failure *failure) {
     if (WIFEXITED(status) && WEXITSTATUS(status) == EXIT_SUCCESS) return true;
     shrink_name(failure, status);
     return false;
+}
+
+bool sim_run_try(const sim_run *run, sim_failure *failure) {
+    return sim_run_arrive(run, BK_SITUATIONS_COUNT, failure);
 }
 
 // Making it shorter -------------------------------------------------------------------------------
@@ -144,20 +180,33 @@ void sim_run_shrink(sim_run *run, const sim_failure *failure, uint32_t seconds) 
     }
 }
 
+/// `run` is what is left of one with so many actions.
+static void judge_say(const sim_run *run, uint32_t steps_count) {
+    static char text[SIM_RUN_TEXT_BYTES];
+    sim_run_write(run, text, sizeof(text));
+    (void)fprintf(stderr, "%u actions of %u are enough. As a test, and for `simulator --say`:\n",
+        run->steps_count, steps_count);
+    (void)fprintf(stderr, "    \"%s\"\n", text);
+}
+
 bool sim_run_judge(const sim_run *run, const char *name, uint32_t shrink_seconds) {
     static sim_failure failure;
-    static char text[SIM_RUN_TEXT_BYTES];
     if (sim_run_try(run, &failure)) return true;
     (void)fprintf(stderr, "%s fails: %s\n", name, failure.what);
     static sim_run less;
     less = *run;
     if (shrink_seconds > 0) sim_run_shrink(&less, &failure, shrink_seconds);
-    sim_run_write(&less, text, sizeof(text));
-    (void)fprintf(stderr, "%u actions of %u are enough. As a test, and for `simulator --say`:\n",
-        less.steps_count, run->steps_count);
-    (void)fprintf(stderr, "    \"%s\"\n", text);
+    judge_say(&less, run->steps_count);
     if (shrink_seconds == 0 || strstr(failure.report, "SUMMARY") != NULL) {
         (void)fprintf(stderr, "%s\n", failure.report);
     }
+    return false;
+}
+
+bool sim_run_judge_found(const sim_run *run, const char *name, bk_situation situation) {
+    static sim_failure failure;
+    if (sim_run_arrive(run, situation, &failure)) return true;
+    (void)fprintf(stderr, "%s fails: %s\n%s\n", name, failure.what, failure.report);
+    judge_say(run, run->steps_count);
     return false;
 }

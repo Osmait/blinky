@@ -11,6 +11,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/users.h"
 #include "base/utf8.h"
 #include "edit/brackets.h"
@@ -606,6 +607,7 @@ blk_completion *bk_api_editor_completion(blk_editor *editor) {
 void bk_api_editor_completion_set(blk_editor *editor, blk_completion *completion) {
     api_editor *self = api_of(editor);
     BK_ASSERT((self->completion == NULL) != (completion == NULL));
+    if (self->is_typing) BK_SEEN(PROPOSALS_WHILE_TYPING);
     self->completion = completion;
     BK_ASSERT(self->completion == completion);
 }
@@ -1112,6 +1114,7 @@ static bk_done command_nothing(const api_editor *self) {
     const bool is_open = self->editor.is_in_sequence;
     BK_ASSERT(self->editor.document != NULL);
     BK_ASSERT(!is_open || self->editor.document->is_locked);
+    if (is_open) BK_SEEN(SEQUENCE_REFUSES);
     return (bk_done){.result = is_open ? BK_BUSY : BK_NOTHING_TO_DO, .is_open = is_open};
 }
 
