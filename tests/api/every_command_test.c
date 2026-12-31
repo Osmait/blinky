@@ -28,7 +28,7 @@ typedef enum every_rule {
     RULE_ORDER,   // The order in which the app gives the cursors changes nothing.
     RULE_LINES,   // One more cursor in a line that has one changes nothing in the text.
     RULE_UNDO,    // Undo leaves the text and the cursors of before, and redo the ones of after.
-    RULE_ALONE,   // Without changing the text, each cursor goes where it goes alone.
+    RULE_ALONE,   // Without an edit, each cursor goes where it goes alone.
     // The same with a whole line between the cursors, where no edit is over another one: a command
     // that breaks one only when they are close has to keep it here.
     RULE_CURSORS_FAR,
@@ -183,20 +183,25 @@ static uint32_t apart_of(const command_world *self, const blk_anchor *anchors, u
     return apart;
 }
 
-/// Undo and redo, as a person does: by the editor, which has the cursors.
+/// Undo and redo, as a person does: by the editor, which has the cursors. The text of before may
+/// also be there in the middle, as when what is selected is typed again, so the cursors say when it
+/// is back.
 static bool undo_is_right(command_world *self, const every_end *end) {
     static const sweep_command undo = {.kind = BLK_DO_UNDO};
     static const sweep_command redo = {.kind = BLK_DO_REDO};
     blk_editor_answer answer;
     command_seen now;
     uint32_t turns = 0;
-    do {
+    bool is_back = false;
+    while (!is_back && turns < UNDO_MAX) {
         if (command_world_do(self, &undo, &answer, 0) != BLK_OK) return false;
         command_world_see(self, &now);
+        const bool is_text = command_seen_is_text(&now, &end->before);
+        if (is_text || turns == 0) other_seen = now;
+        is_back = is_text && is_same_set(&now, &end->before);
         turns += 1;
-    } while (!command_seen_is_text(&now, &end->before) && turns < UNDO_MAX);
-    other_seen = now;
-    if (!command_seen_is_text(&now, &end->before) || !is_same_set(&now, &end->before)) return false;
+    }
+    if (!is_back) return false;
     for (uint32_t turn = 0; turn < turns; turn += 1) {
         if (command_world_do(self, &redo, &answer, 0) != BLK_OK) return false;
     }
@@ -234,7 +239,7 @@ static bool case_run(const every_case *self, const sweep_command *command,
         TEST_CHECK(
             !is_good || end->done == BLK_OK || command_seen_is_same(&end->before, &end->after));
         if (undo_is_good != NULL) {
-            *undo_is_good = !has_changed || undo_is_right(&world, end);
+            *undo_is_good = !end->is_edited || undo_is_right(&world, end);
         }
     }
     command_world_close(&world);
@@ -347,20 +352,22 @@ static void case_check(
     every_end end;
     bool undo_is_good = true;
     if (!case_run(self, command, self->selections, self->count, &end, &undo_is_good)) return;
-    const bool has_changed = !command_seen_is_text(&end.before, &end.after);
+    // Edits may leave the same text, as a blank less here and one more there, and they move the
+    // cursors as any others.
+    const bool is_edited = end.is_edited;
     if (!undo_is_good) rule_broken(self, command, &end, RULE_UNDO, is_broken);
     if (end.done == BLK_OK) {
-        if (has_changed && end.after.selections_count < end.apart) {
+        if (is_edited && end.after.selections_count < end.apart) {
             rule_broken(
                 self, command, &end, self->is_far ? RULE_CURSORS_FAR : RULE_CURSORS, is_broken);
         }
         if (self->count > 2 && !order_is_right(self, command, &end, random)) {
             rule_broken(self, command, &end, self->is_far ? RULE_ORDER_FAR : RULE_ORDER, is_broken);
         }
-        if (self->count > 1 && has_changed && !line_is_right(self, command, &end)) {
+        if (self->count > 1 && is_edited && !line_is_right(self, command, &end)) {
             rule_broken(self, command, &end, RULE_LINES, is_broken);
         }
-        if (self->count > 1 && !has_changed && !alone_is_right(self, command, &end)) {
+        if (self->count > 1 && !is_edited && !alone_is_right(self, command, &end)) {
             rule_broken(self, command, &end, self->is_far ? RULE_ALONE_FAR : RULE_ALONE, is_broken);
         }
     }

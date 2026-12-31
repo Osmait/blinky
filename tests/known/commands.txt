@@ -128,9 +128,8 @@ REINDENT: undo and redo
 REINDENT_SELECTED: undo and redo
 
 [with one cursor and nothing selected it is of all the text]
-DELETE_DUPLICATES: a far cursor that is alone
-REVERSE_LINES: a cursor that is alone
-REVERSE_LINES: a far cursor that is alone
+DELETE_DUPLICATES: two cursors in a line
+REVERSE_LINES: two cursors in a line
 
 [two cursors of lines that go away end in the line that is left]
 DELETE_LINES: a far cursor goes away
@@ -138,7 +137,6 @@ DELETE_LINES: a far cursor goes away
 [the lines of several cursors are one group, which has one cursor after it, as in Monaco]
 REVERSE_LINES: a cursor goes away
 JOIN_LINES: a cursor goes away
-JOIN_LINES: a cursor that is alone
 
 [cursors that are close end in one place, or in a selection, and Monaco joins those]
 INDENT: a cursor goes away
@@ -165,14 +163,12 @@ DELETE_WORD: a cursor goes away
 DELETE_WORD: the order of the cursors
 MOVE_LINES: a cursor goes away
 MOVE_LINES: the order of the cursors
-MOVE_LINES: a cursor that is alone
 MOVE_LINES down: a cursor goes away
 MOVE_LINES down: the order of the cursors
 DELETE_LINES: a cursor goes away
 DELETE_LINES: the order of the cursors
 TRANSPOSE: a cursor goes away
 TRANSPOSE: the order of the cursors
-TRANSPOSE: a cursor that is alone
 TRANSPOSE_LETTERS: a cursor goes away
 TRANSPOSE_LETTERS: the order of the cursors
 INDENTATION_TO_SPACES: a cursor goes away
