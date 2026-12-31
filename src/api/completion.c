@@ -767,7 +767,7 @@ blk_result blk_completion_accept_one(blk_completion *completion,
         .is_instead = answer_flag(flags, BLK_ACCEPT_INSTEAD),
         .is_asking = answer_flag(flags, BLK_ACCEPT_ASKS),
         .is_late = answer_flag(flags, BLK_ACCEPT_LATE),
-        .edits = own.edits == NULL ? NULL : self->edits,
+        .edits = own.edits_count == 0 ? NULL : self->edits,
         .edits_count = own.edits_count,
         .values = &values};
     completion_language(self);

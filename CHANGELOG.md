@@ -156,6 +156,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   almost full. And `<C-r>"` asks for the room of all of its letters at once, as `<C-r>a` does.
 - **Vim**: `]p` over a block with the cursor in its first row, as `<C-v>k`, asks for the room of the indentation that it writes, which is
   the one of that row. In a document with little room left the block **went away and nothing took its place**.
+- `BLK_ACCEPT_LATE` with a pointer in `edits` and zero in `edits_count`, as the empty list of many languages is, waits for the late
+  edits as with NULL. `blk_completion_late_edits` answered `BLK_NOTHING_TO_DO`, and **the import never went in**. In the same way
+  `blk_editor_snippet` takes a `text` with an empty list of `edits`, which was `BLK_INVALID`.
 - The late edits of a proposal (`BLK_ACCEPT_LATE`, `blk_completion_late_edits`) are a step of undo of their own if the app changed the
   document after the proposal. They went **in the step of that change**, with its `tag`: one undo took back both, and the undo of a
   rename in several documents took the import out.

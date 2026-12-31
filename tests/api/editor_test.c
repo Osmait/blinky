@@ -875,6 +875,9 @@ static void a_snippet_goes_in(void) {
     world_open(&self, "()");
     TEST_CHECK(run(&self, BLK_DO_SNIPPET_NEXT) == BLK_NOTHING_TO_DO);
     blk_snippet snippet = snippet_of("${1|one,two|} $TM_FILENAME $CLIPBOARD$0;");
+    // An empty list has a pointer in some languages, and it is still the text (#823).
+    const blk_snippet_edit none = {.start = 0};
+    snippet.edits = &none;
     snippet.path = (blk_piece){.text = letters("/a/b.c"), .text_bytes = 6};
     TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_OK);
     text_is(&self, "one b.c ;()");

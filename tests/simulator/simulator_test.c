@@ -136,6 +136,9 @@ static const struct {
         "window:a02762fd8da3b142 type:fda55cda5fe57c76 undo:90 sequence:4f0a9 sequence:5 undo:0 "
         "type_apart:0 vim_phrase:ff92cb8be78d7d84 type_apart:0 command:533599f91348c7d5",
         GETS_TO(BREAKS_APART)},
+    {"the late edits of one that was accepted with an empty list were of no use (#823)",
+        "x0 accept:7c85d7609946f20d history:5",
+        HAS_NO_PLACE("there is no strange case: a pointer was looked at, and not its count")},
     {"the late edits of a proposal went in the step of undo of the app (#802)",
         "x0 type:0 resize:0 replace_all:0 edit:0 complete:9 accept:2bafc8f7 fits:0 type:0 "
         "snapshot:0 find_go:0 "

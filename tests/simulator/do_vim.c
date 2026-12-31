@@ -118,19 +118,13 @@ static void vim_cursor_check(const sim *self, const sim_editor *editor) {
     TEST_CHECK(!is_end || model->text[state.cursor - 1U] == '\n');
 }
 
-static bool vim_is_closed(const sim_editor *editor) {
-    blk_editor_settings settings = {.size = sizeof(settings)};
-    TEST_CHECK(blk_editor_settings_get(editor->editor, &settings) == BLK_OK);
-    return (settings.flags & BLK_SETTING_READ_ONLY) != 0;
-}
-
 /// The keys that waited for the rest of a mapping in another window end with the first one here,
 /// and they write in the text that both show. In a window that is read-only they do not write
 /// either.
 static bool vim_writes_elsewhere(sim *self, const sim_editor *editor) {
     if (self->vim_waits == 0 || self->vim_waits == editor->number) return false;
     const sim_editor *other = sim_editor_of(self, self->vim_waits);
-    return other != NULL && other->of == editor->of && !vim_is_closed(other);
+    return other != NULL && other->of == editor->of && !sim_is_read_only(other);
 }
 
 /// Each key comes later than the one before it, so with another time it is this window that waits.
@@ -156,7 +150,7 @@ void sim_vim_did(
     vim_events(self);
     if (editor == NULL || editor->editor == NULL || editor->window == 0) return;
     // No key writes in an editor that is read-only, whatever was typed before it.
-    if (vim_is_closed(editor) && !is_elsewhere) {
+    if (sim_is_read_only(editor) && !is_elsewhere) {
         TEST_CHECK(editor->of->model.version == version);
     }
     const blk_vim_state now = vim_state(self, editor);
@@ -262,7 +256,7 @@ static void vim_type(sim *self, sim_editor *editor, const char *keys) {
         self->vim, editor->window, sim_piece(keys), BLK_VIM_KEYS_MAP, self->time);
     TEST_CHECK(!is_refused || done == BLK_BUSY);
     sim_vim_did(self, editor, "blk_vim_keys", done, VIM_ALLOWED);
-    if (self->has_ended || !vim_is_closed(editor)) return;
+    if (self->has_ended || !sim_is_read_only(editor)) return;
     // Nor does an insert start there. One that was open goes on.
     const bool was_open = vim_inserts(before.mode) ||
                           (before.flags & BLK_VIM_STATE_ONE_COMMAND) != 0;

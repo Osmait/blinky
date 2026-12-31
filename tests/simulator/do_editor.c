@@ -567,6 +567,12 @@ void sim_do_paste(sim *self) {
     (void)sim_command(self, editor, &cut);
 }
 
+bool sim_is_read_only(const sim_editor *editor) {
+    blk_editor_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_editor_settings_get(editor->editor, &settings) == BLK_OK);
+    return (settings.flags & BLK_SETTING_READ_ONLY) != 0;
+}
+
 /// Somebody else has the file now, or not any more.
 void sim_read_only_change(sim *self, sim_editor *editor) {
     blk_editor_settings now = {.size = sizeof(now)};

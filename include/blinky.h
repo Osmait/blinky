@@ -1285,7 +1285,7 @@ typedef struct blk_snippet {
     uint32_t size;  // sizeof(blk_snippet)
     uint32_t flags; // BLK_SNIPPET_...
     blk_piece text;
-    const blk_snippet_edit *edits; // NULL for `text`.
+    const blk_snippet_edit *edits; // None for `text`. Without a text, NULL is an empty one.
     uint32_t edits_count;
     uint32_t units_before;  // `overwriteBefore` of each cursor, in units of UTF-16.
     uint32_t units_after;   // `overwriteAfter`.
@@ -3089,14 +3089,15 @@ blk_result blk_completion_will_type(
 #define BLK_ACCEPT_BEST 8U        // The `best` of the state.
 #define BLK_ACCEPT_INSTEAD 16U    // In place of the last one, as `blk_completion_other` said.
 #define BLK_ACCEPT_ASKS 32U       // Its command asks for proposals again.
-#define BLK_ACCEPT_LATE 64U       // Its other edits come later: `blk_completion_late_edits`.
+// Its other edits come later: `blk_completion_late_edits`. With some `edits`, those are all.
+#define BLK_ACCEPT_LATE 64U
 
 typedef struct blk_completion_accept {
     uint32_t size; // sizeof(blk_completion_accept)
     uint32_t at;   // Of the ones that are seen.
     uint32_t flags;
     uint32_t edits_count;
-    const blk_unit_edit *edits; // `additionalTextEdits`, of the text that was asked. Or NULL.
+    const blk_unit_edit *edits; // `additionalTextEdits`, of the text that was asked. Or none.
     const blk_snippet *values;  // For its variables: only what the app knows is read. Or NULL.
 } blk_completion_accept;
 

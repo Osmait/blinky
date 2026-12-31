@@ -108,6 +108,7 @@ typedef struct sim_editor {
     uint64_t opened_hash;      // Of the text before the sequence that is open.
     uint32_t accepted_before;  // The text before the proposal that was accepted, and after it.
     uint32_t accepted_content; // Of the text after the last proposal.
+    bool is_late;              // The other edits of that one come later, and it had none.
     uint32_t selections_count; // What there was at the last look.
     blk_selection selections[SIM_CURSORS_MAX];
     uint32_t rows_count; // The last frame.
@@ -375,6 +376,7 @@ void sim_do_wait(sim *self);
 void sim_do_background(sim *self);
 /// Somebody else has the file now, or not any more.
 void sim_read_only_change(sim *self, sim_editor *editor);
+bool sim_is_read_only(const sim_editor *editor);
 void sim_do_type(sim *self);
 void sim_do_type_apart(sim *self);
 void sim_do_helpers(sim *self);

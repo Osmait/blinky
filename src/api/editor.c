@@ -1325,7 +1325,7 @@ blk_result bk_api_snippet_check(const blk_snippet *snippet) {
     BK_ASSERT(BK_SNIPPET_OFFSET_MAX < INT32_MAX);
     if ((snippet->flags & ~SNIPPET_FLAGS_ALL) != 0) return BLK_UNSUPPORTED;
     if (snippet->edits == NULL && snippet->edits_count > 0) return BLK_INVALID;
-    if (snippet->edits != NULL && snippet->text.text_bytes > 0) return BLK_INVALID;
+    if (snippet->edits_count > 0 && snippet->text.text_bytes > 0) return BLK_INVALID;
     if (snippet->offset_minutes < -BK_SNIPPET_OFFSET_MAX) return BLK_INVALID;
     if (snippet->offset_minutes > BK_SNIPPET_OFFSET_MAX) return BLK_INVALID;
     if (snippet->time_ms < -BK_SNIPPET_TIME_MAX) return BLK_INVALID;
@@ -1404,7 +1404,9 @@ blk_result blk_editor_snippet(
     if (known != BLK_OK) return known;
     known = editor_answer_check(answer);
     if (known != BLK_OK) return known;
-    if (own.edits != NULL && own.edits_count == 0) return BLK_NOTHING_TO_DO;
+    // A list without edits, and no text either. With a text, that is the snippet.
+    const bool has_text = own.edits_count == 0 && (own.edits == NULL || own.text.text_bytes > 0);
+    if (!has_text && own.edits_count == 0) return BLK_NOTHING_TO_DO;
     if (own.edits_count > self->snippet_edits_max) {
         return bk_api_editor_full(BK_LIMIT_SNIPPET_EDITS, answer);
     }
@@ -1414,7 +1416,7 @@ blk_result blk_editor_snippet(
     bk_snippet_values values = bk_api_snippet_values(&own);
     const bk_snippet_insert insert = {
         .text = bk_api_piece_name(&own.text),
-        .edits = own.edits == NULL ? NULL : self->snippet_edits,
+        .edits = has_text ? NULL : self->snippet_edits,
         .edits_count = own.edits_count,
         .units_before = own.units_before,
         .units_after = own.units_after,

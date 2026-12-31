@@ -376,7 +376,11 @@ static void complete_late_event(sim *self, const sim_event *event) {
     if (editor == NULL || editor->completion == NULL) return;
     const blk_unit_edit edit = {.text = sim_piece("import foo;\n")};
     blk_completion_accepted accepted = {.size = sizeof(accepted)};
+    const bool is_same = editor->is_late && editor->of->model.content == editor->accepted_content;
+    editor->is_late = false;
     const blk_result done = blk_completion_late_edits(editor->completion, &edit, 1, &accepted);
+    // Nothing changed since the proposal went in, so its import does too.
+    TEST_CHECK(!is_same || done != BLK_NOTHING_TO_DO || sim_is_read_only(editor));
     if (accepted.undo_forgotten > 0) editor->of->may_forget = true;
     sim_did(self, "blk_completion_late_edits", done, USUAL | SIM_BIT(BLK_INVALID));
 }
@@ -417,6 +421,7 @@ void sim_do_accept(sim *self) {
 /// in the text or that are over the ones of the proposal.
 static void complete_edits(sim *self, blk_completion_accept *accept, blk_unit_edit edits[2]) {
     const uint32_t kind = sim_choose(self, 6);
+    if (kind == 2) accept->edits = edits; // An empty list, which is none.
     if (kind < 3) return;
     edits[0] = (blk_unit_edit){.text = sim_piece("import foo;\n")};
     edits[1] = (blk_unit_edit){.text = {.text = NULL}};
@@ -443,9 +448,7 @@ static blk_result complete_run(sim *self, sim_editor *editor, const blk_completi
     const blk_completion_state state = complete_state(editor);
     const uint32_t picks = blk_picks_count(self->picks);
     const blk_result done = blk_completion_accept_one(editor->completion, accept, accepted);
-    blk_editor_settings settings = {.size = sizeof(settings)};
-    TEST_CHECK(blk_editor_settings_get(editor->editor, &settings) == BLK_OK);
-    if ((settings.flags & BLK_SETTING_READ_ONLY) != 0) {
+    if (sim_is_read_only(editor)) {
         const blk_completion_state after = complete_state(editor);
         TEST_CHECK(done != BLK_OK && blk_picks_count(self->picks) == picks);
         TEST_CHECK(after.seen == state.seen && after.count == state.count);
@@ -499,12 +502,14 @@ static void complete_accept(sim *self, sim_editor *editor, bool is_instead) {
     // One whose text is there already writes nothing, and still another one may take its place.
     const bool is_accepted = done == BLK_OK || done == BLK_NOTHING_TO_DO;
     if (is_accepted) editor->accepted_content = editor->of->model.content;
+    const bool is_late = (accept.flags & BLK_ACCEPT_LATE) != 0;
+    if (is_accepted) editor->is_late = is_late && done == BLK_OK && accept.edits_count == 0;
     if (is_accepted && !is_instead) editor->accepted_before = content_before;
     if ((accept.flags & BLK_ACCEPT_WITH_OTHERS) != 0) {
         sim_later(self, complete_instead_event, editor->number, 0);
     }
     if (done != BLK_OK) return;
-    if ((accept.flags & BLK_ACCEPT_LATE) != 0) {
+    if (is_late) {
         sim_later(self, complete_late_event, editor->number, 0);
     }
 }

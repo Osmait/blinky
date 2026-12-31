@@ -389,6 +389,29 @@ static void others_after_an_edit_of_somebody_else(void) {
     proposals_close(&self);
 }
 
+// No edits are no edits, whatever the pointer is: an empty list of Zig or of Rust has one (#823).
+static void a_list_without_edits_is_none(void) {
+    static proposals_world self;
+    const blk_unit_edit late = {.range = {.line = 0}, .text = piece("import foo;\n")};
+    for (uint32_t index = 0; index < 3; index += 1) {
+        proposals_open(&self, "x\nf");
+        const blk_proposal one = word("foo", 1);
+        TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+        TEST_CHECK(answer(&self, &one, 1) == BLK_OK);
+        const blk_completion_accept accept = {.size = sizeof(accept),
+            .flags = BLK_ACCEPT_LATE,
+            .edits = index == 0 ? NULL : &late,
+            .edits_count = index == 2 ? 1 : 0};
+        TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+        text_is(&self, index == 2 ? "import foo;\nx\nfoo" : "x\nfoo");
+        // With edits, they are all that there are, and none comes later.
+        const blk_result expected = index == 2 ? BLK_NOTHING_TO_DO : BLK_OK;
+        TEST_CHECK(blk_completion_late_edits(self.completion, &late, 1, NULL) == expected);
+        text_is(&self, "import foo;\nx\nfoo");
+        proposals_close(&self);
+    }
+}
+
 // Its own edits that come late are a part of it, but not if somebody else wrote before them.
 static void others_after_late_edits(void) {
     static proposals_world self;
@@ -1295,6 +1318,7 @@ int main(void) {
         TEST_CASE(the_best_and_the_others),
         TEST_CASE(the_best_does_not_fit),
         TEST_CASE(others_after_an_edit_of_somebody_else),
+        TEST_CASE(a_list_without_edits_is_none),
         TEST_CASE(others_after_late_edits),
         TEST_CASE(late_edits_after_undo),
         TEST_CASE(late_edits_go_in_no_step_of_others),
