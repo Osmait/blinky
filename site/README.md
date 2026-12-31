@@ -47,7 +47,7 @@ Once a design is chosen, the other two folders of `options/` and their fonts can
 
 The home page asks for some 640 KB: 555 are Blinky with the grammars of 14 languages, which comes compressed, and 85 are the rest, with its
 fonts. The page is read at once, with a picture of the editor in its place, and the module comes only when the editor is near the screen. From
-a server in the same computer, a Ryzen 5 5600X, somebody can type after 0.2 to 0.7 seconds, on December 31, 2026. `tests/page.mjs` says both
+a server in the same computer, a Ryzen 5 5600X, somebody can type after 0.1 to 0.8 seconds, on December 31, 2026. `tests/page.mjs` says both
 numbers again each time, and fails over 700 KB.
 
 A page of the documentation does not ask for the module. The index of the search, 620 KB, or 195 if the server compresses, comes when
