@@ -128,6 +128,9 @@ static const struct {
         "vim_half:b3b5d1f912d18800 vim_phrase:6b0a9dd3d type:318219 vim_half:ac1687c064b7ec4 "
         "edits:37f57ba28f57e93b vim_half:e85f64f2fb0e83b9 vim_phrase:0",
         GETS_TO(VIM_OTHER_IS_FULL)},
+    {"what a person typed after a text of an input method went in the middle of it",
+        "x0 vim_proposal:0",
+        HAS_NO_PLACE("a text over an argument is not strange, and it is right by now")},
     {"an app could not say the options of a window while a command waited in another one (#828)",
         "xaa24129438e50aa7 vim_keys:1 vim_set:0", GETS_TO(VIM_OPTIONS_WHILE_WAITING)},
     {"what is typed after an edit of the app went in its step of undo (#797)",

@@ -52,6 +52,7 @@ const sim_action sim_actions[] = {
     {"vim_line", 5, sim_do_vim_line},
     {"vim_app", 3, sim_do_vim_app},
     {"vim_set", 3, sim_do_vim_set},
+    {"vim_proposal", 3, sim_do_vim_proposal},
     {"vim_click", 4, sim_do_vim_click},
     {"vim_click_insert", 1, sim_do_vim_click_insert},
     {"vim_reader", 2, sim_do_vim_reader},

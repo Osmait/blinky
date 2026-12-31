@@ -108,6 +108,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `H` and `L` with a count go over a closed fold as over one line, as `j` and `k` do, also after an operator: `d3L`
   **deleted other lines** than in Vim. If something is folded they stay on the screen. `L` alone goes to the first line of a
   fold that is the last thing on the screen, and not inside of it, where an app opened it.
+- **Vim**: a text that `blk_vim_text` gives over an argument of a snippet, as what an input method writes in `foo(${1:b})`,
+  leaves the cursor after it. **What came next went inside of it**: `foo(h!ello)` in the place of `foo(hello!)`.
 - **Vim**: a key of a window is done also when the keys that wait in another window for the rest of a mapping do not fit
   there. It **was lost**, and `blk_vim_keys` answered `BLK_LIMIT_REACHED` for the other ones.
 - **Vim**: `blk_vim_command` takes a `:setlocal` also while a command waits for its answer in another window. An app that opens

@@ -8,6 +8,7 @@
 #include "vim/events.h"
 #include "vim/ex.h"
 #include "vim/ex_parts.h"
+#include "vim/follow.h"
 #include "vim/insert.h"
 #include "vim/jumps.h"
 #include "vim/kept.h"
@@ -360,6 +361,8 @@ static bk_vim_progress global_text(bk_vim_window *window, bk_vim_frame *frame) {
     const uint32_t size = window->mode == BK_VIM_INSERT ? text.size : bk_vim_step_after(text, 0);
     frame->command = bk_vim_text_part(text, size, text.size);
     const bool is_done = bk_vim_insert_text(window, bk_vim_text_part(text, 0, size));
+    // As after a key. The next step may show the cursor of Vim, and this one is of the editor.
+    bk_vim_follow_places(window);
     return is_done ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;
 }
 

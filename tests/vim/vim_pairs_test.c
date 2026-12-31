@@ -194,6 +194,42 @@ static void any_paste_is_as_without_pairs(void) {
     for (uint32_t seed = 1; seed <= 500; seed += 1) model_paste(seed);
 }
 
+/// A snippet with its first place selected between two brackets, its own ones or some that closed,
+/// and a text over it. The cursor is after all of the text, and what comes next goes there.
+static void a_text_goes_over_a_place_inside_a_pair(void) {
+    static const char *const texts[] = {"x", "hello", "\xC3\xA9", "\xE2\x80\x8B", "a\nb"};
+    static const struct {
+        const char *keys;
+        const char *body;
+        const char *before;
+        const char *after;
+        bool has_pair;
+    } cases[] = {{"i(", "${1:b}", "(", ")", true}, {"i(", "${1:some}, ${2:c}", "(", ", c)", true},
+        {"i", "foo(${1:b})", "foo(", ")", true},
+        {"i", "[${1:some}, ${2:c}];$0", "[", ", c];", true}, {"i", "(a) ${1:b}", "(a) ", "", true},
+        {"i", "${1:b};", "", ";", false}};
+    for (uint32_t index = 0; index < 30; index += 1) {
+        const char *text = texts[index % 5U];
+        const uint32_t which = index / 5U;
+        char expected[64];
+        const int size = snprintf(
+            expected, sizeof(expected), "%s%s!%s", cases[which].before, text, cases[which].after);
+        TEST_CHECK(size > 0 && (size_t)size < sizeof(expected));
+        vim_world world;
+        pairs_open(&world, blk_grammar_cpp(), "");
+        TEST_CHECK(vim_world_keys(&world, cases[which].keys) == BLK_OK);
+        const blk_snippet snippet = {.size = sizeof(snippet), .text = vim_piece(cases[which].body)};
+        TEST_CHECK(blk_editor_snippet(world.editor, &snippet, NULL) == BLK_OK);
+        TEST_CHECK((blk_editor_pairs_count(world.editor) > 0) == cases[which].has_pair);
+        TEST_CHECK(blk_vim_text(world.vim, world.window, vim_piece(text), world.time) == BLK_OK);
+        const uint64_t end = strlen(cases[which].before) + strlen(text);
+        TEST_CHECK(vim_world_state(&world).cursor == end);
+        TEST_CHECK(vim_world_keys(&world, "!") == BLK_OK);
+        vim_world_check(&world, expected, end + 1U);
+        vim_world_close(&world);
+    }
+}
+
 static void some_modes_close_nothing(void) {
     gives("abcd", "R(", "(|bcd");
     gives("a\nb", "<C-v>jI(<Esc>", "|(a\n(b");
@@ -365,6 +401,7 @@ int main(void) {
         TEST_CASE(a_text_that_comes_whole_closes_nothing),
         TEST_CASE(a_paste_is_only_its_letters),
         TEST_CASE(any_paste_is_as_without_pairs),
+        TEST_CASE(a_text_goes_over_a_place_inside_a_pair),
         TEST_CASE(some_modes_close_nothing),
         TEST_CASE(the_settings_of_the_editor_say_which),
         TEST_CASE(any_letters_are_as_without_vim),

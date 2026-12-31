@@ -728,6 +728,8 @@ bool bk_vim_follow_is_still(const bk_vim_window *window) {
 void bk_vim_show(bk_vim_window *window) {
     BK_ASSERT(window->editor != NULL);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
+    // Or the editor would go back to where the cursor was before what it wrote in a place.
+    BK_ASSERT(!window->wrote_places);
     blk_selection now = {0};
     (void)blk_editor_selections(window->editor, &now, 1);
     const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;

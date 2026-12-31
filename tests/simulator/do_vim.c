@@ -396,19 +396,24 @@ void sim_do_vim_shown(sim *self) {
     }
 }
 
+/// A text that comes whole, as the one of an input method.
+static void vim_text(sim *self, sim_editor *editor) {
+    self->time += KEY_TIME;
+    const blk_piece text = sim_words(self);
+    sim_say_piece(self, "text", text);
+    const bool is_refused = vim_is_refused(self, editor);
+    const blk_result done = blk_vim_text(self->vim, editor->window, text, self->time);
+    TEST_CHECK(!is_refused || done == BLK_BUSY);
+    sim_vim_did(self, editor, "blk_vim_text", done, VIM_ALLOWED);
+}
+
 /// A letter in Insert mode is in the text, or Vim says why not.
 void sim_do_vim_insert(sim *self) {
     sim_editor *editor = vim_any(self);
     if (editor == NULL) return;
     const uint32_t kind = sim_choose(self, 4);
     if (kind == 3) {
-        self->time += KEY_TIME;
-        const blk_piece text = sim_words(self);
-        sim_say_piece(self, "text", text);
-        const bool is_refused = vim_is_refused(self, editor);
-        const blk_result done = blk_vim_text(self->vim, editor->window, text, self->time);
-        TEST_CHECK(!is_refused || done == BLK_BUSY);
-        sim_vim_did(self, editor, "blk_vim_text", done, VIM_ALLOWED);
+        vim_text(self, editor);
         return;
     }
     // The keys of before may wait for a letter of theirs, as CTRL-K in Insert mode does.
@@ -432,6 +437,32 @@ void sim_do_vim_insert(sim *self) {
     TEST_CHECK(state.mode == BLK_VIM_INSERT && state.cursor > 0);
     const uint8_t *text = &editor->of->model.text[state.cursor - 1U];
     TEST_CHECK(text[0] == (kind == 2 ? 0xA9U : 'x'));
+}
+
+/// Somebody accepts a function while Vim inserts, and writes its arguments with an input method.
+void sim_do_vim_proposal(sim *self) {
+    static const char *const texts[] = {
+        "foo(${1:b})", "foo($1, ${2:b})$0", "${1:a} = [$1, ${2:c}];$0", "if (${1:a}) {\n\t$0\n}"};
+    sim_editor *editor = vim_any(self);
+    if (editor == NULL) return;
+    vim_type(self, editor, "<Esc>a");
+    if (self->has_ended) return;
+    const bool is_busy = sim_is_busy(self, editor->of);
+    const blk_snippet snippet = {
+        .size = sizeof(snippet), .text = sim_piece(texts[sim_choose(self, 4)])};
+    sim_say_piece(self, "snippet", snippet.text);
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    const blk_result done = blk_editor_snippet(editor->editor, &snippet, &answer);
+    if (answer.undo_forgotten > 0) editor->of->may_forget = true;
+    sim_did(self, "blk_editor_snippet", done,
+        SIM_LIMITS | SIM_BIT(BLK_NOTHING_TO_DO) | SIM_BIT(BLK_NEEDS_TOKENS) |
+            SIM_BIT(BLK_UNSUPPORTED) | (is_busy ? SIM_BIT(BLK_BUSY) : 0U));
+    if (done != BLK_OK) return;
+    const uint32_t count = 1U + sim_choose(self, 3);
+    for (uint32_t index = 0; index < count && !self->has_ended; index += 1) {
+        vim_text(self, editor);
+        if (!self->has_ended) vim_type(self, editor, "<Tab>");
+    }
 }
 
 /// A question that stays open, for what the others do while it is.

@@ -408,6 +408,7 @@ void sim_do_vim_phrase(sim *self);
 void sim_do_vim_shown(sim *self);
 void sim_do_vim_click_insert(sim *self);
 void sim_do_vim_insert(sim *self);
+void sim_do_vim_proposal(sim *self);
 void sim_do_vim_question(sim *self);
 void sim_do_vim_line(sim *self);
 void sim_do_vim_app(sim *self);
