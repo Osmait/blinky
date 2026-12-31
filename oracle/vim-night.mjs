@@ -331,6 +331,10 @@ const kinds = [
 	// A jump whose line got shorter than its column, and grew again (#805).
 	[2, () => `${one(['5|', '3l', '$', '9|'])}${one(['G', '2G', '/$<CR>', 'G``G``'])}gg0${one(['D', 'D', 'dw', '2x'])}${one(['', 'j:s/o/xx/<CR>k', 'G:%s/a/bb/<CR>gg', 'jyypgg'])}${
 		one(['i', 'A'])}${one(['0123456789xyz', 'ab', 'é0123'])}<Esc>${one(['j', 'G', ''])}${one(['``', '<C-o>', '<C-o><C-o>', '<C-o><C-o><C-i>'])}rZ`],
+	// Two jumps in one line, as the lines between them went away or are one now. An undo is `jump-undo`.
+	[2, () => `yyPPPgg${one(['jm`jm`jm`', 'm`jlm`jlm`', 'jm`jjm`j', 'lm`Gggjm`', 'jm`jm`Gm`'])}${one(['', '', '<C-o>', '<C-o><C-o>'])}${
+		one([':1d<CR>', ':2d<CR>', ':3d<CR>', ':1,2d<CR>', ':2,3d<CR>', ':1,2j<CR>', ':2,3j<CR>', ':2,4j<CR>', 'kJ', 'kdd'])}${one(['', '``'])}${
+		one(['', 'G', 'gg'])}${one(['<C-o>', '<C-o><C-o>', '3<C-o>', '<C-o><C-o><C-i>', '<C-i>'])}rZ`],
 	// An area that a line left: `.` types the line again, with its range or its count.
 	[2, () => `${one(['', '', '', '2'])}:${one(['', '', '<C-u>'])}normal! ${one(['wv', '2lv', 'viw', '\`[v\`]', 'gg0v', 'wviwywv', 'V', 'Vj', 'wvl'])}<CR>${one(['', '', 'e', 'l', 'j'])}${one(['d', '~', 'rZ', 'cZ<Esc>', '>'])}${one(['', 'j0', 'w', 'gg', '$'])}${one(['.', '.', '..', '2.', '4.'])}<Esc>`],
 	// The column after an operator over whole lines is the one of before the line that selects them.

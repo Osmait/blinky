@@ -216,6 +216,31 @@ static const marks_row gone_rows[] = {
     {"jwvjl<Esc>jdduddgvrZ", "ab cd ef\ngh ZZZZZ\nZZZZZ qr", false},
 };
 
+/// CTRL-O after a deletion that leaves two jumps in one line: only the last one of them is there.
+/// As Neovim 0.13.0 does them after `:clearjumps`, since it makes a jump when it opens a file.
+static const marks_row line_rows[] = {
+    {"/$<CR>gg0dwAxyz<Esc>j<C-o><C-o>rZ", "bbxyZ\ncc dd\nee ff\ngg hh\nii jj\nkk ll", false},
+    {"/$<CR>gg0dwj<C-o><C-o>rZ", "bZ\ncc dd\nee ff\ngg hh\nii jj\nkk ll", false},
+    {"/$<CR>gg0dwAxyz<Esc>j<C-o><C-o><C-i>rZ", "bbxyz\ncc dZ\nee ff\ngg hh\nii jj\nkk ll", false},
+    {"/$<CR>j``gg:1d<CR>G<C-o><C-o>rZ", "Zc dd\nee ff\ngg hh\nii jj\nkk ll", false},
+    {"jm`jm`gg:2d<CR>G<C-o><C-o>rZ", "Za bb\nee ff\ngg hh\nii jj\nkk ll", false},
+    {"jm`jm`jm`gg:3d<CR>jj<C-o><C-o>rZ", "aa bb\ncc dd\nZg hh\nii jj\nkk ll", false},
+    {"jm`jm`jm`gg:3d<CR>jj<C-o><C-o><C-i>rZ", "Za bb\ncc dd\ngg hh\nii jj\nkk ll", false},
+    {"jm`jm`jm`gg:2,3d<CR>G<C-o><C-o>rZ", "Za bb\ngg hh\nii jj\nkk ll", false},
+    {"jm`jm`jm`<C-o><C-o>:1,2d<CR><C-i>rZ", "Ze ff\ngg hh\nii jj\nkk ll", false},
+    {"jm`jm`jm`<C-o>:2,3d<CR><C-i>rZ", "aa bb\nZg hh\nii jj\nkk ll", false},
+    {"jm`jm`jm`<C-o>:2,3d<CR><C-o>rZ", "aa bb\nZg hh\nii jj\nkk ll", false},
+    {"jm`jm`jm`ggjJ<C-o><C-o>rZ", "aa bb\ncc dd ee ff\nZg hh\nii jj\nkk ll", false},
+    {"jm`jm`jm`ggjJ<C-o><C-o><C-o>rZ", "aa bb\ncc dd ee ff\nZg hh\nii jj\nkk ll", false},
+    {"jm`jm`jm`gg:2,3j<CR>G<C-o><C-o><C-i>rZ", "aa bb\nZc dd ee ff\ngg hh\nii jj\nkk ll", false},
+    {"jm`jm`jm`gg:2,4j<CR>G3<C-o>rZ", "aa bb\ncc dd ee ff gg hh\nii jj\nZk ll", false},
+    {"jlm`jm`kh2<C-o>rZ", "aa bb\ncZ dd\nee ff\ngg hh\nii jj\nkk ll", false},
+    {"jlm`jm`kh2<C-o><C-i>rZ", "aa bb\nZc dd\nee ff\ngg hh\nii jj\nkk ll", false},
+    {"jlm`jm`kh2<C-o>j<C-o>rZ", "aa bb\ncc dd\neZ ff\ngg hh\nii jj\nkk ll", false},
+    {"jm`jm`jm`:1,2j<CR>3<C-o>rZ", "aa bb Zc dd\nee ff\ngg hh\nii jj\nkk ll", false},
+    {"jm`jjm`j:3d<CR>3<C-o>rZ", "aa bb\nZc dd\ngg hh\nii jj\nkk ll", false},
+};
+
 static uint32_t marks_check(const char *text, const marks_row *row) {
     static char after[TEXT_MAX];
     vim_world world;
@@ -260,6 +285,14 @@ static void the_area_keeps_its_columns(void) {
     uint32_t wrong = 0;
     for (size_t index = 0; index < sizeof(gone_rows) / sizeof(gone_rows[0]); index += 1) {
         wrong += marks_check("ab cd ef\ngh ij kl\nmn op qr\nst uv wx", &gone_rows[index]);
+    }
+    TEST_CHECK(wrong == 0);
+}
+
+static void a_line_has_one_jump(void) {
+    uint32_t wrong = 0;
+    for (size_t index = 0; index < sizeof(line_rows) / sizeof(line_rows[0]); index += 1) {
+        wrong += marks_check("aa bb\ncc dd\nee ff\ngg hh\nii jj\nkk ll", &line_rows[index]);
     }
     TEST_CHECK(wrong == 0);
 }
@@ -918,7 +951,8 @@ int main(void) {
         TEST_CASE(a_mark_of_a_line_is_in_its_first_letter),
         TEST_CASE(a_mark_goes_away_with_its_line), TEST_CASE(a_mark_keeps_its_column),
         TEST_CASE(a_mark_of_a_file_keeps_its_column), TEST_CASE(an_undo_gives_the_area_back),
-        TEST_CASE(the_area_keeps_its_columns), TEST_CASE(each_mark_is_as_in_a_list_of_lines),
-        TEST_CASE(each_step_gives_its_area_back), TEST_CASE(an_old_step_leaves_the_marks)};
+        TEST_CASE(the_area_keeps_its_columns), TEST_CASE(a_line_has_one_jump),
+        TEST_CASE(each_mark_is_as_in_a_list_of_lines), TEST_CASE(each_step_gives_its_area_back),
+        TEST_CASE(an_old_step_leaves_the_marks)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

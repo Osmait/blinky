@@ -114,6 +114,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   nothing took its place**, and the app was not asked for room. Now it is asked for all that both need, before anything goes.
 - An undo or a redo writes in no other linked range (`blk_editor_link`). If the step was of before the link, `BLK_DO_UNDO` copied what it
   left to the others, so `<div>x</div>` ended as `<>x</>`, and there was **nothing to redo**.
+- **Vim**: `<C-o>` goes at once to the next line when a deletion or `J` left two jumps in one line, and a count goes as far as in Vim, also
+  if the line where it starts is in the list already. It stopped **twice in the same line**, and `3<C-o>` could go nowhere.
 - `BLK_DO_UNUSUAL_BREAKS` after an edit of the app is a step of undo of its own. It went **in the step of the app**, with its `tag`: an undo
   of a rename in several documents put the line breaks back.
 - **Vim**: a jump to a line that was cut keeps its column when a command as `:%s` waits for room, as when it does not. `<C-o>` went to the
