@@ -78,6 +78,7 @@ const HELP = `Object.assign(window, {
             } else if (type === "input") {
                 if (/omposition/.test(one) && before !== null) keys.value = before + (data ?? "");
                 else if (one === "insertText") keys.value += data;
+                else if (one === "insertReplacementText") keys.value = keys.value.slice(0, -1) + data;
                 else if (one === "deleteContentBackward") keys.value = keys.value.slice(0, -1);
                 keys.dispatchEvent(new InputEvent("input", { inputType: one, data, isComposing: before !== null, bubbles: true }));
             } else {
@@ -157,7 +158,7 @@ test("writing", "an input method, and a telephone that deletes", async (page) =>
 });
 
 // Each engine says in its own way what an input method wrote. The ones of WebKit were seen in Safari on a Mac
-// (issue #831), but for the syllable of Korean, of which only the text was seen. The ones of
+// (issues #831 and #832), but for the syllable of Korean, of which only the text was seen. The ones of
 // Chromium were seen on Linux, with `Input.imeSetComposition`. The ones of Firefox and of Android are as the
 // documents of both say, and nobody saw them for this.
 const composed = (...words) => words.flatMap((word) => [["update", word], ["input", "insertCompositionText", word]]);
@@ -175,6 +176,13 @@ const WAYS = [
     ["WebKit", "a syllable of Korean, and the space that ends it", "글 ", [["start", ""], ...composed("ㄱ", "그", "글"),
         ["input", "insertFromComposition", "글 "], ["end", "글 "], key(" ")]],
     ["WebKit", "a word that comes only at the end", "你", [["start", ""], ["input", "insertFromComposition", "你"], ["end", "你"], key(" ")]],
+    ["WebKit", "an accent that is chosen while its letter is held", "café",
+        [..."cafe"].map((letter) => ["input", "insertText", letter]).concat([["input", "insertReplacementText", "é"]])],
+    // With the arrows it is a composition over the letter before, as `textAreaInput.ts` of Monaco says.
+    ["Chromium on a Mac", "an accent that is chosen with the arrows", "café", [["input", "insertText", "cafe"],
+        ["start", " "], ...composed("è", "é"), ["end", "é"]]],
+    ["Chromium on a Mac", "an accent that is looked at and left", "cafe", [["input", "insertText", "cafe"],
+        ["start", " "], ...composed("è", " "), ["end", " "]]],
     ["Chromium", "a word of Japanese that Enter accepts", "日本", [key("Process"), ["start", ""], ...composed("に", "にほ", "日本"),
         key("Enter"), ["end", "日本"]]],
     ["Chromium", "one that Escape takes back", "", [["start", ""], ...composed("ご", ""), key("Escape"), ["end", ""]]],
@@ -204,8 +212,11 @@ for (const [engine, what, wanted, steps] of WAYS) {
     });
 }
 
-test("writing", "an input method over what is selected", async (page) => {
-    await make(page, { text: "" });
+test("writing", "an accent with several cursors, and an input method over what is selected", async (page) => {
+    await make(page, { text: "\n\n" });
+    await page.evaluate("(() => { editor.focus(); editor.run('addDown'); })()");
+    await page.evaluate("play([['input', 'insertText', 'n'], ['input', 'insertReplacementText', 'ñ']])");
+    await same(page, "editor.text", "ñ\nñ\n");
     await page.evaluate("(() => { editor.text = 'old'; editor.run('selectAll'); })()");
     await page.evaluate("play([['start', ''], ['update', 'ni'], ['input', 'insertFromComposition', '你'], ['end', '你'], ['key', ' ']])");
     await same(page, "editor.text", "你");

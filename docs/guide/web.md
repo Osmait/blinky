@@ -126,7 +126,8 @@ paint();
   and `bracket1` to `bracket6` for the brackets by how deep they are.
 - The keyboard is a `textarea` that nobody sees, and what comes from an input method are `composeStart`, `compose` and
   `composeEnd`. Browsers do not agree: in Safari the text that was chosen is only in the `data` of `compositionend`, and the key
-  that chose it comes after, with `keyCode` 229, which is not a key of the editor. `web/editor.js` has all of it.
+  that chose it comes after, with `keyCode` 229, which is not a key of the editor. On a Mac, an accent of a letter that is held
+  goes in place of that letter. `web/editor.js` has all of it.
 
 ## Text from right to left
 

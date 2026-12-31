@@ -104,6 +104,7 @@ class Editor {
     #widest = 0; // Pixels: the bar below does not come and go with each row.
     #scrolled = [0, 0]; // Where the editor left the bar: any other place is of a person.
     #composed = null; // What an input method wrote until now, or null.
+    #replaced = ""; // The letter that it writes over, if there is one.
     #copied = null;
     #clicks = 0; // Of the button that is down: one, two for words, and three for lines.
     #leaves = false; // After Esc, Tab goes to what is after the editor.
@@ -761,12 +762,16 @@ class Editor {
             const { value } = keys;
             keys.value = BEFORE;
             if (value.length < BEFORE.length) this.run("deleteLeft");
-            else if (value !== BEFORE) {
-                const text = value.startsWith(BEFORE) ? value.slice(BEFORE.length) : value;
-                this.run("type", { text, keyboard: true });
+            else if (!value.startsWith(BEFORE)) {
+                // An accent in place of the letter that is held, on a Mac.
+                this.run("compose", { text: value, unitsBefore: this.#unitBefore().length });
+            } else if (value !== BEFORE) {
+                this.run("type", { text: value.slice(BEFORE.length), keyboard: true });
             }
         });
-        const compose = (text) => {
+        const compose = (data) => {
+            // For the browser, the letter that it writes over is `BEFORE`.
+            const text = data === BEFORE && this.#replaced !== "" ? this.#replaced : data;
             // The first letters are typed, over what is selected. The others go in place of them.
             const before = this.#composed;
             if (text === before) return;
@@ -774,8 +779,9 @@ class Editor {
             else this.run("compose", { text, unitsBefore: before.length });
             this.#composed = text;
         };
-        listen(keys, "compositionstart", () => {
-            this.#composed = "";
+        listen(keys, "compositionstart", ({ data }) => {
+            this.#replaced = data === BEFORE ? this.#unitBefore() : "";
+            this.#composed = this.#replaced;
             this.run("composeStart", { keyboard: true });
         });
         listen(keys, "compositionupdate", ({ data }) => compose(data));
@@ -804,6 +810,14 @@ class Editor {
             if (text === "" || this.#options.readOnly) return;
             this.run("paste", text === this.#copied?.text ? this.#copied : { text });
         });
+    }
+
+    // The letter before the cursor, or nothing at the start of a line or after half of a pair.
+    #unitBefore() {
+        const { document, selections } = this.#core;
+        const { line, column } = document.positionOf(selections[0].cursor);
+        const unit = document.lineText(line).charAt(column - 1);
+        return /[\uD800-\uDFFF]/.test(unit) ? "" : unit;
     }
 
     #focused(hasFocus) {
