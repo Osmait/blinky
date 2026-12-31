@@ -319,6 +319,31 @@ test("pointing", "the mouse", async (page) => {
     await page.until("/^line (1\\d|2\\d)$/.test(rows()[0])");
 });
 
+// The textarea is under the pointer after a click, and nobody sees it.
+test("pointing", "a press where the cursor is", async (page) => {
+    await make(page, { text: "one two three four\nfive\n" });
+    await page.until("rows().length === 3");
+    const at = async (row, column) => {
+        await page.click(...await page.evaluate(`pixel(${row}, ${column})`));
+        await page.painted();
+        const place = await page.evaluate("middle('#one .bk-keys')");
+        assert.equal(await page.evaluate(`document.elementFromPoint(${place}).closest('.bk-code') !== null`), true);
+        return place;
+    };
+    for (const [clickCount, wanted] of [[2, "two"], [3, "one two three four\n"]]) {
+        const place = await at(0, 4);
+        for (let count = 1; count <= clickCount; count += 1) await page.click(...place, { clickCount: count });
+        await same(page, "editor.core.copied().text", wanted);
+    }
+    const [x, y] = await at(0, 4);
+    const [toX] = await page.evaluate("pixel(0, 13)");
+    await page.say("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+    await page.say("Input.dispatchMouseEvent", { type: "mouseMoved", x: toX, y, button: "left", buttons: 1 });
+    await page.say("Input.dispatchMouseEvent", { type: "mouseReleased", x: toX, y, button: "left", clickCount: 1 });
+    await same(page, "editor.core.copied().text", "two three");
+    await same(page, "editor.hasFocus", true);
+});
+
 test("pointing", "a finger", async (page) => {
     await make(page, { text: Array.from({ length: 100 }, (_, line) => `line ${line}`).join("\n") });
     await page.until("rows().length > 3");

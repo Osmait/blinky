@@ -68,9 +68,9 @@ const STYLES = `
     height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
     transform: rotate(45deg); }
 .bk-folded::before { transform: rotate(-45deg); left: 6px; top: calc(50% - 4px); }
-/* With smaller letters, a telephone makes the page larger. */
+/* With smaller letters, a telephone makes the page larger. A press where the cursor is, is of the code. */
 .bk-keys { position: absolute; width: 1px; height: var(--bk-row); min-height: 0; margin: 0;
-    padding: 0; border: 0; outline: 0; opacity: 0; resize: none; overflow: hidden;
+    padding: 0; border: 0; outline: 0; opacity: 0; resize: none; overflow: hidden; pointer-events: none;
     font-size: 16px; }
 .bk-said { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden;
     clip-path: inset(50%); }
