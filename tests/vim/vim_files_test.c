@@ -368,8 +368,8 @@ static void the_keys_go_where_the_app_goes(void) {
         const uint32_t shown = self.shown;
         bool is_right = shown == shown_rows[index].shown && state.mode == shown_rows[index].mode &&
                         state.cursor == shown_rows[index].cursor;
-        for (uint32_t file = 0; file < 2; file += 1) {
-            if (!app_has(&self, file, shown_rows[index].texts[file])) is_right = false;
+        for (uint32_t at = 0; at < 2; at += 1) {
+            if (!app_has(&self, at, shown_rows[index].texts[at])) is_right = false;
         }
         if (!is_right) {
             (void)fprintf(stderr, "%s: file %u, mode %u, cursor %u\n", shown_rows[index].keys,
