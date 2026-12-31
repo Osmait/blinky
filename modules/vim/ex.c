@@ -34,6 +34,7 @@
 #define TAKES_FOLD 8U // A line of a closed fold is all of it, also if it is the only one.
 #define NO_ROWS 16U   // A range before it is an error, also the one that `:` writes from an area.
 #define NO_BANG 32U   // And so is a `!`.
+#define TAKES_NUMBER 64U // What is before it is no line, but a window, a text or a tab.
 #define ALONE (NO_ROWS | NO_BANG)
 
 #define USUAL ((uint8_t)BK_VIM_MAP_USUAL)
@@ -69,7 +70,7 @@ static const ex_known ex_table[] = {
     {"copy", 2, BK_VIM_EX_COPY, TAKES_FOLD | NO_BANG, 0},
     {"t", 1, BK_VIM_EX_COPY, TAKES_FOLD | NO_BANG, 0},
     {">", 1, BK_VIM_EX_RIGHT, TAKES_FOLD | NO_BANG, 0},
-    {"<", 1, BK_VIM_EX_LEFT, TAKES_FOLD | NO_BANG, 0}, {"undo", 1, BK_VIM_EX_UNDO, 0, 0},
+    {"<", 1, BK_VIM_EX_LEFT, TAKES_FOLD | NO_BANG, 0}, {"undo", 1, BK_VIM_EX_UNDO, TAKES_NUMBER, 0},
     {"redo", 3, BK_VIM_EX_REDO, ALONE, 0}, {"earlier", 2, BK_VIM_EX_EARLIER, ALONE, 0},
     {"later", 3, BK_VIM_EX_LATER, ALONE, 0}, {"nohlsearch", 3, BK_VIM_EX_NO_HIGHLIGHT, ALONE, 0},
     {"set", 2, BK_VIM_EX_SET, NO_ROWS, 0}, {"setlocal", 4, BK_VIM_EX_SET_LOCAL, NO_ROWS, 0},
@@ -103,18 +104,18 @@ static const ex_known ex_table[] = {
     {"cmapclear", 5, BK_VIM_EX_MAP_CLEAR, ALONE, LINE},
     // The ones that only the app can do.
     {"write", 1, BK_VIM_EX_APP, TAKES_ALL | TAKES_FOLD, 0}, {"wall", 2, BK_VIM_EX_APP, NO_ROWS, 0},
-    {"update", 2, BK_VIM_EX_APP, TAKES_FOLD, 0}, {"quit", 1, BK_VIM_EX_APP, 0, 0},
+    {"update", 2, BK_VIM_EX_APP, TAKES_FOLD, 0}, {"quit", 1, BK_VIM_EX_APP, TAKES_NUMBER, 0},
     {"wq", 2, BK_VIM_EX_APP, TAKES_FOLD, 0}, {"xit", 1, BK_VIM_EX_APP, TAKES_FOLD, 0},
     {"exit", 3, BK_VIM_EX_APP, TAKES_FOLD, 0}, {"qall", 2, BK_VIM_EX_APP, NO_ROWS, 0},
     {"quitall", 5, BK_VIM_EX_APP, NO_ROWS, 0}, {"wqall", 3, BK_VIM_EX_APP, NO_ROWS, 0},
     {"xall", 2, BK_VIM_EX_APP, NO_ROWS, 0}, {"edit", 1, BK_VIM_EX_APP, NO_ROWS, 0},
-    {"enew", 3, BK_VIM_EX_APP, NO_ROWS, 0}, {"buffer", 1, BK_VIM_EX_APP, 0, 0},
-    {"bnext", 2, BK_VIM_EX_APP, 0, 0}, {"bprevious", 2, BK_VIM_EX_APP, 0, 0},
-    {"bNext", 2, BK_VIM_EX_APP, 0, 0}, {"bdelete", 2, BK_VIM_EX_APP, 0, 0},
-    {"only", 2, BK_VIM_EX_APP, 0, 0}, {"split", 2, BK_VIM_EX_APP, 0, 0},
-    {"vsplit", 2, BK_VIM_EX_APP, 0, 0}, {"new", 3, BK_VIM_EX_APP, 0, 0},
-    {"vnew", 3, BK_VIM_EX_APP, 0, 0}, {"tabedit", 4, BK_VIM_EX_APP, 0, 0},
-    {"tabnew", 6, BK_VIM_EX_APP, 0, 0}, {"colorscheme", 4, BK_VIM_EX_APP, ALONE, 0},
+    {"enew", 3, BK_VIM_EX_APP, NO_ROWS, 0}, {"buffer", 1, BK_VIM_EX_APP, TAKES_NUMBER, 0},
+    {"bnext", 2, BK_VIM_EX_APP, TAKES_NUMBER, 0}, {"bprevious", 2, BK_VIM_EX_APP, TAKES_NUMBER, 0},
+    {"bNext", 2, BK_VIM_EX_APP, TAKES_NUMBER, 0}, {"bdelete", 2, BK_VIM_EX_APP, TAKES_NUMBER, 0},
+    {"only", 2, BK_VIM_EX_APP, TAKES_NUMBER, 0}, {"split", 2, BK_VIM_EX_APP, TAKES_NUMBER, 0},
+    {"vsplit", 2, BK_VIM_EX_APP, TAKES_NUMBER, 0}, {"new", 3, BK_VIM_EX_APP, TAKES_NUMBER, 0},
+    {"vnew", 3, BK_VIM_EX_APP, TAKES_NUMBER, 0}, {"tabedit", 4, BK_VIM_EX_APP, TAKES_NUMBER, 0},
+    {"tabnew", 6, BK_VIM_EX_APP, TAKES_NUMBER, 0}, {"colorscheme", 4, BK_VIM_EX_APP, ALONE, 0},
     {"help", 1, BK_VIM_EX_APP, NO_ROWS, 0}, {"Open", 1, BK_VIM_EX_APP, ALONE, 0}};
 
 #define TABLE_COUNT ((uint32_t)(sizeof(ex_table) / sizeof(ex_table[0])))
@@ -326,6 +327,19 @@ static bk_vim_text ex_argument(
     return bk_vim_build_text(&build);
 }
 
+/// Whether the number before a command is of a window, a text, a tab or a step, and not of a line.
+static bool ex_takes_number(const bk_vim_ex_command *command) {
+    BK_ASSERT(command->id != BK_VIM_EX_NONE);
+    BK_ASSERT(command->name.size > 0);
+    if (!command->is_defined) return (command->flags & TAKES_NUMBER) != 0;
+    for (uint32_t index = 0; index < TABLE_COUNT; index += 1) {
+        const ex_known *known = &ex_table[index];
+        if (!bk_vim_text_is(ex_name(known), command->name)) continue;
+        return (known->flags & TAKES_NUMBER) != 0;
+    }
+    return false;
+}
+
 /// Whether a command may have the range and the `!` that go before its argument. If not, it says
 /// so.
 static bool ex_may_have(bk_vim_window *window, const bk_vim_ex_command *command) {
@@ -336,6 +350,12 @@ static bool ex_may_have(bk_vim_window *window, const bk_vim_ex_command *command)
                                     : (command->flags & NO_ROWS) != 0;
     const bool no_bang = is_defined ? (command->modes & BLK_VIM_COMMAND_BANG) == 0
                                     : (command->flags & NO_BANG) != 0;
+    // `'<,'>`, which `:` writes over an area. Also if the app has its own of that name, but for one
+    // that says that it takes lines.
+    if (command->range.has_place && (no_rows || !is_defined) && ex_takes_number(command)) {
+        bk_vim_fail(window, BK_VIM_TEXT("E16: Invalid range"), (bk_vim_text){0});
+        return false;
+    }
     if (command->range.given > 0 && no_rows) {
         bk_vim_fail(window, BK_VIM_TEXT("E481: No range allowed"), (bk_vim_text){0});
         return false;

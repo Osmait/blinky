@@ -59,6 +59,7 @@ typedef struct bk_vim_ex_range {
     uint32_t given; // How many addresses there were, up to 2.
     bool is_turned; // The last one was before the first one.
     bool is_zero;   // The last one is the row before the first of the text, and `last` is 0.
+    bool has_place; // One of them is a mark or a search, which is always a line of the text.
 } bk_vim_ex_range;
 
 /// A command that was read.
@@ -86,6 +87,7 @@ typedef struct bk_vim_ex_reader {
     bk_vim_text text;
     uint32_t at;
     bool has_first; // An address was read before, so `+1` counts from the end of a closed fold.
+    bool has_place; // One that was read is a mark or a search.
 } bk_vim_ex_reader;
 
 uint8_t bk_vim_ex_letter(const bk_vim_ex_reader *reader); // Zero at the end.

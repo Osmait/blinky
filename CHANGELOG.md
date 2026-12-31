@@ -45,6 +45,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   letter, as in Neovim. It took it too.
 - **Vim**: an `<Esc>` in the `:` line that a mapping, a macro or a `:normal` opens runs that line, as in Vim: `:nmap Q :d<Esc>x`
   deletes a line. It left the line, and what came after it ran alone. `<C-c>` leaves it, and so does who types Escape.
+- **Vim**: `:q!`, `:undo`, `:bnext`, `:split` and the others that take no lines are `E16: Invalid range` from a selection, as in
+  Neovim. An app that defines its own `:q` without `BLK_VIM_COMMAND_RANGE` had E481 there, and one that does not was asked to
+  close.
 - **Guide**: a new page, [Places, views and files](docs/guide/places.md): going to a line that may be in a closed fold, opening a
   file as it was left, a text that nobody writes, selecting a rectangle, and one file in two parts of the window.
 - **Vim**: with a snippet open, a key that is not for its places, as `<C-k>a:`, and another one after it in the same call wrote the

@@ -706,6 +706,33 @@ static void a_command_of_the_app_takes_only_what_it_says(void) {
     }
 }
 
+/// The range that `:` writes from an area is E16 for a command of Vim that takes no lines, also if
+/// the app has its own of that name. If the app says that it takes them, it gets them.
+static void a_command_with_a_name_of_vim_refuses_an_area(void) {
+    static const struct {
+        const char *name;
+        uint32_t flags;
+        const char *line;
+        const char *message; // Empty if it goes to the app.
+    } cases[] = {{"quit", BLK_VIM_COMMAND_BANG, "/two/quit!", "E16: Invalid range"},
+        {"quit", BLK_VIM_COMMAND_BANG, "2quit!", "E481: No range allowed"},
+        {"quit", BLK_VIM_COMMAND_RANGE, "/two/quit", ""},
+        {"write", BLK_VIM_COMMAND_BANG, "/two/write", "E481: No range allowed"},
+        {"Quiet", BLK_VIM_COMMAND_BANG, "/two/quit!", "E16: Invalid range"},
+        {"Quiet", BLK_VIM_COMMAND_BANG, "2quit!", ""}};
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        vim_world world;
+        const bool is_asked = cases[index].message[0] == 0;
+        open_text(&world, "one\ntwo\nthree");
+        TEST_CHECK(blk_vim_command_define(
+                       world.vim, vim_piece(cases[index].name), 1, cases[index].flags) == BLK_OK);
+        TEST_CHECK(
+            vim_world_command(&world, cases[index].line) == (is_asked ? BLK_OK : BLK_UNSUPPORTED));
+        if (!is_asked) TEST_CHECK(is_text(vim_world_state(&world).message, cases[index].message));
+        vim_world_close(&world);
+    }
+}
+
 /// A command of the app is the motion of an operator, and the app changes the text before it
 /// answers. The operator still starts at its letter.
 static void an_operator_waits_where_its_letter_goes(void) {
@@ -1427,6 +1454,7 @@ int main(void) {
         TEST_CASE(a_question_may_be_in_each_line), TEST_CASE(what_random_keys_broke_stays_right),
         TEST_CASE(a_command_of_the_app_gets_what_was_typed),
         TEST_CASE(a_command_of_the_app_takes_only_what_it_says),
+        TEST_CASE(a_command_with_a_name_of_vim_refuses_an_area),
         TEST_CASE(an_operator_waits_where_its_letter_goes),
         TEST_CASE(an_operator_that_lost_its_letter_does_nothing),
         TEST_CASE(its_options_and_matches_are_seen), TEST_CASE(its_limits_leave_the_text),

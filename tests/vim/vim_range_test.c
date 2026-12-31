@@ -214,6 +214,12 @@ static void a_command_without_a_range_refuses_one(void) {
         {"// b\nfoo\nbar\nbaz", "v:let @a='x'<CR>\"aP", "// b\nfoo\nbar\nbaz", 0, NULL},
         {"// b\nfoo\nbar\nbaz", "v:nnoremap Q x<CR>Qx", "/ b\nfoo\nbar\nbaz", 0, NULL},
         {"// b\nfoo\nbar\nbaz", ":1noh|d<CR>", "// b\nfoo\nbar\nbaz", 0, "E481"},
+        // A number is of a window, a text or a step here, and so a mark or a search is none.
+        {"// b\nfoo\nbar\nbaz", "V:q!<CR>", "// b\nfoo\nbar\nbaz", 0, "E16: Invalid range"},
+        {"// b\nfoo\nbar\nbaz", ":/foo/bnext|d<CR>", "// b\nfoo\nbar\nbaz", 0,
+            "E16: Invalid range"},
+        {"// b\nfoo\nbar\nbaz", "v:undo|d<CR>", "// b\nfoo\nbar\nbaz", 0, "E16: Invalid range"},
+        {"// b\nfoo\nbar\nbaz", "V:qa!<CR>", "// b\nfoo\nbar\nbaz", 0, "E481"},
         {"// b\nfoo\nbar\nbaz", ":g/o/1noh<CR>", "// b\nfoo\nbar\nbaz", 5, "E481"},
         {"// b\nfoo\nbar\nbaz", ":%redo|d<CR>", "// b\nfoo\nbar\nbaz", 0, "E481"},
         {"// b\nfoo\nbar\nbaz", ":d!<CR>", "// b\nfoo\nbar\nbaz", 0, "E477"},

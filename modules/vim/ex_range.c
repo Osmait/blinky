@@ -151,6 +151,7 @@ static bool ex_range_base(bk_vim_ex_reader *reader, int64_t from, int64_t *row, 
     BK_ASSERT(from >= -1);
     BK_ASSERT(!*is_there);
     if (letter == '/' || letter == '?' || letter == '\\') {
+        reader->has_place = true;
         return ex_range_pattern(reader, from, row, is_there);
     }
     if (bk_vim_is_digit(letter)) {
@@ -162,7 +163,9 @@ static bool ex_range_base(bk_vim_ex_reader *reader, int64_t from, int64_t *row, 
     *is_there = true;
     reader->at += 1;
     *row = letter == '.' ? from : bk_vim_row_last(reader->window);
-    return letter != '\'' || ex_range_mark(reader, row);
+    if (letter != '\'') return true;
+    reader->has_place = true;
+    return ex_range_mark(reader, row);
 }
 
 bool bk_vim_ex_address(bk_vim_ex_reader *reader, int64_t from, int64_t *row, bool *is_there) {
@@ -218,6 +221,7 @@ static bool ex_range_many(bk_vim_ex_reader *reader, int64_t rows[2]) {
     rows[0] = 0;
     rows[1] = bk_vim_row_last_written(window);
     if (sign == '*') {
+        reader->has_place = true;
         const uint32_t start = bk_vim_letter_mark(window, '<');
         const uint32_t end = bk_vim_letter_mark(window, '>');
         if (start == BK_VIM_NOWHERE || end == BK_VIM_NOWHERE) return ex_range_wrong(window);
@@ -297,6 +301,7 @@ bool bk_vim_ex_range_read(bk_vim_ex_reader *reader, bk_vim_ex_range *range) {
     range->given = given;
     range->is_turned = is_turned;
     range->is_zero = last < 0;
+    range->has_place = reader->has_place;
     return true;
 }
 
