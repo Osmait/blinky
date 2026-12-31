@@ -176,11 +176,23 @@ static uint32_t folding_change_lines(
     return left_out;
 }
 
+// Whether the ranges that were left out may be hidden now, though the folds are the same.
+static bool folding_has_new_room(const bk_folding *folding) {
+    const bk_projection *projection = folding->projection;
+    BK_ASSERT(folding->is_applied);
+    BK_ASSERT(folding->hides <= projection->hides);
+    if (folding->left_out == 0) return false;
+    const bool has_changed = projection->hides != folding->hides ||
+                             projection->spans.alone_count < folding->alone;
+    return has_changed && bk_projection_has_room_to_hide(projection);
+}
+
 bool bk_folding_apply(bk_folding *folding) {
     const bk_folds *folds = folding->folds;
     BK_ASSERT(folding->document != NULL);
     BK_ASSERT(folds->document == folding->document);
-    if (folding->is_applied && folding->version == folds->version) return false;
+    const bool is_same_version = folding->is_applied && folding->version == folds->version;
+    if (is_same_version && !folding_has_new_room(folding)) return false;
     folding->is_applied = true;
     folding->version = folds->version;
     const uint32_t next_count = folding_read(folding);
@@ -202,6 +214,8 @@ bool bk_folding_apply(bk_folding *folding) {
         hidden = none;
     }
     folding->left_out = folding_change_lines(folding->projection, next, hidden, true);
+    folding->alone = folding->projection->spans.alone_count;
+    folding->hides = folding->projection->hides;
     bk_fold_hidden *kept = folding->hidden;
     folding->hidden = folding->next;
     folding->next = kept;

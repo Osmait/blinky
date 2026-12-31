@@ -26,6 +26,8 @@ typedef struct bk_folding {
     bool is_applied;   // Otherwise `version` says nothing.
     bool has_moved;    // An edit added or removed lines while some were hidden.
     uint32_t left_out; // Ranges that the projection could not hide or show, the last time.
+    uint32_t alone;    // `alone_count` of its spans after that, and `hides`: with fewer, or with
+    uint64_t hides;    // others hidden, there may be room for the ones that were left out.
 } bk_folding;
 
 /// `ranges_max`: how many may be hidden, which is the sum of the limits of the folds.

@@ -1,6 +1,7 @@
 // An app that folds, gives ranges as a server would, edits, and asks for the guides, with small
-// limits and with a view that comes and goes. After each step that ends, the view hides just what
-// is folded, and a command never hides a cursor that was seen.
+// limits and with a view that comes and goes, whose room the app may take. After each step that
+// ends, the view hides just what is folded, or it has no room, and a command never hides a cursor
+// that was seen.
 #define BLK_UNSTABLE
 #include "blinky.h"
 
@@ -11,6 +12,7 @@
 #include "test.h"
 #include "text/app.h"
 #include "view/projection.h"
+#include "view/spans.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -24,6 +26,7 @@
 #define SAVED_MAX 32U
 #define GUIDES_MAX 200U
 #define LINES_MAX 2048U
+#define ZONES_MAX 4U
 
 typedef struct world {
     const uint8_t *data;
@@ -32,6 +35,7 @@ typedef struct world {
     blk_document *document;
     blk_editor *editor;
     blk_view *view; // Or NULL.
+    bool app_hides; // Some lines of the view.
     blk_document_colours *colours;
     blk_document_brackets *brackets;
     blk_document_indents *indents;
@@ -129,8 +133,14 @@ static void hidden_check(world *self) {
     static bool hidden[LINES_MAX];
     const blk_folds_info info = info_of(self);
     const uint32_t lines = lines_of(self);
-    if (lines > LINES_MAX || self->view == NULL || info.hidden_left_out > 0) return;
+    if (lines > LINES_MAX || self->view == NULL || self->app_hides) return;
     if (info.is_stale == 1) return;
+    const bk_projection *projection = bk_api_view_projection(self->view);
+    if (info.hidden_left_out > 0) {
+        // Two are kept for each zone, and a range asks for three at most.
+        TEST_CHECK(!bk_spans_has_room(&projection->spans, (2U * ZONES_MAX) + 3U));
+        return;
+    }
     for (uint32_t line = 0; line < lines; line += 1) {
         hidden[line] = false;
     }
@@ -146,15 +156,15 @@ static void hidden_check(world *self) {
         }
         last = fold;
     }
-    const bk_projection *projection = bk_api_view_projection(self->view);
     for (uint32_t line = 0; line < lines; line += 1) {
         TEST_CHECK(bk_projection_is_seen(projection, (bk_line){line}) != hidden[line]);
     }
 }
 
-// Whether both ends of every selection are in lines that are seen.
+// Whether both ends of every selection are in lines that are seen. The folds take them to the line
+// above, and do not know whether the app hides that one.
 static bool cursors_are_seen(world *self) {
-    if (self->view == NULL) return false;
+    if (self->view == NULL || self->app_hides) return false;
     const bk_projection *projection = bk_api_view_projection(self->view);
     const blk_text *text = blk_document_text(self->document);
     blk_selection selections[CURSORS_MAX];
@@ -276,8 +286,8 @@ static blk_view_settings take_settings(world *self) {
 static void view_open(world *self) {
     const blk_view_settings settings = take_settings(self);
     const blk_view_options options = {.size = sizeof(options),
-        .spans_max = 256,
-        .zones_max = 4,
+        .spans_max = take(self) % 2U == 0 ? 256U : 24U + (take(self) % 16U),
+        .zones_max = ZONES_MAX,
         .tall_max = 4,
         .hints_max = 8,
         .hint_bytes_max = 256,
@@ -296,6 +306,26 @@ static void view_open(world *self) {
     TEST_CHECK(blk_view_create(&options, &self->view) == BLK_OK);
 }
 
+// The app hides some lines that are apart, which takes the room of the folds, or shows them all and
+// goes on, as in its next frame.
+static void act_room(world *self) {
+    if (self->view == NULL) return;
+    const uint32_t lines = lines_of(self);
+    const uint32_t count = self->app_hides && take(self) % 2U == 0 ? 0U : 1U + (take(self) % 12U);
+    const uint32_t first = take(self) % 8U;
+    for (uint32_t index = 0; index < count && first < lines; index += 1) {
+        const uint32_t line = first + (2U * index);
+        if (line < lines) (void)blk_view_lines_hide(self->view, line, 1);
+    }
+    if (count > 0) {
+        self->app_hides = true;
+        return;
+    }
+    TEST_CHECK(blk_view_lines_show(self->view, 0, lines) == BLK_OK);
+    self->app_hides = false;
+    act_step(self);
+}
+
 static void act_view(world *self) {
     const uint32_t kind = take(self) % 6U;
     if (self->view == NULL) {
@@ -305,6 +335,7 @@ static void act_view(world *self) {
     if (kind == 0) {
         blk_view_destroy(self->view);
         self->view = NULL;
+        self->app_hides = false;
     }
     if (kind == 1) {
         const blk_view_settings settings = take_settings(self);
@@ -477,14 +508,15 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     world self = {.data = data, .left = size, .allocator = app_allocator(&memory)};
     world_open(&self);
     for (uint32_t step = 0; step < STEPS_MAX && self.left > 0; step += 1) {
-        const uint32_t which = take(&self) % 16U;
+        const uint32_t which = take(&self) % 18U;
         if (which < 5) act_step(&self);
         if (which >= 5 && which < 8) act_command(&self);
         if (which == 8) act_folds(&self);
         if (which == 9) act_guides(&self);
         if (which == 10) act_view(&self);
         if (which == 11) act_rules(&self);
-        if (which >= 12) act_text(&self);
+        if (which >= 12 && which < 16) act_text(&self);
+        if (which >= 16) act_room(&self);
         folds_check(&self);
     }
     world_close(&self);

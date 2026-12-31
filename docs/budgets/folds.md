@@ -97,6 +97,7 @@ The text never notices, and the answers say what is missing:
 | The limit of ranges | The deepest ones are left out, as in Monaco, and the answer says how many there were |
 | The ranges made by hand, or that stay folded without a range of their own | The last ones are left out, and are counted |
 | The depths, 1,024 | What is deeper has no folds |
+| The room of the view, `spans_max` | The lines of the ranges without room are seen, and `hidden_left_out` counts them. They are tried again when the folds change, or when a step comes after lines or zones gave some room back |
 | The lines that a guide may read, 1,024, while the text is not known | It is as far as is known, and the answer says so |
 
 ## For an app

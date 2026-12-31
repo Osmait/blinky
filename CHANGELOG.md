@@ -7,6 +7,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The lines that had no colours because the text was inside of too many things, more than 4,096 ways, have them again when there
   is room. After deleting what took it, code and texts stayed with the wrong colours, and `lines_known` said that they were right,
   until each line was edited or the language was set. It is what happens with 10 MB of another language in a file that is Ruby.
+- A fold that had no room in its view (`hidden_left_out`) is hidden by the next `blk_folds_step` once there is room again, as after
+  `blk_view_lines_show` or without some zones. Its lines were seen until the folds changed.
 - `blk_document_brackets_run` reads no more lines than it is told, also after a command in thousands of lines, as replacing in all
   of a file. It read every line that the command changed in one call: 350 ms with 20,000 places in 10 MB of C, and 2.4 ms now with
   1,000 lines for each call. While it answers 0 there is more, as before. A frame did the same if the brackets have no colours or

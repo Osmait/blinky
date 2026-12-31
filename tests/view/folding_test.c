@@ -209,6 +209,33 @@ static void test_what_has_no_room_waits_for_it(void) {
     view_close();
 }
 
+// Somebody else takes the room, and gives it back without any change of the folds.
+static void test_what_had_no_room_is_hidden_when_there_is(void) {
+    static char text[512];
+    memset(text, 0, sizeof(text));
+    for (uint32_t at = 0; at < 40; at += 1) text_add(text, at * 5U, "a\n b\n");
+    view_open(text, HEADS_PLAIN, 40);
+    folds_world_settle(&world);
+    uint32_t line = 0;
+    while (bk_projection_hide(&projection, (bk_line){line}, 1, BK_HIDDEN_BY_APP) == BK_OK) {
+        line += 2;
+    }
+    TEST_CHECK(line > 0 && line < 70);
+    TEST_CHECK(fold_at(78));
+    TEST_CHECK(bk_folding_apply(&folding));
+    TEST_CHECK(folding.left_out == 1);
+    TEST_CHECK(bk_projection_is_seen(&projection, (bk_line){79}));
+    const uint64_t hides = projection.hides;
+    TEST_CHECK(!bk_folding_apply(&folding)); // There is no more room than before.
+    TEST_CHECK(projection.hides == hides);
+    TEST_CHECK(bk_projection_show(&projection, (bk_line){0}, line, BK_HIDDEN_BY_APP) == BK_OK);
+    TEST_CHECK(bk_folding_apply(&folding));
+    TEST_CHECK(folding.left_out == 0);
+    TEST_CHECK(!bk_projection_is_seen(&projection, (bk_line){79}));
+    TEST_CHECK(!bk_folding_apply(&folding));
+    view_close();
+}
+
 static void test_the_ranges_may_cross_after_an_edit(void) {
     view_open("a\n b\nc\n d\ne", HEADS_PLAIN, 64);
     folds_world_settle(&world);
@@ -353,6 +380,7 @@ int main(void) {
         TEST_CASE(test_a_text_always_has_a_line_that_is_seen),
         TEST_CASE(test_the_last_line_that_is_seen_goes_away),
         TEST_CASE(test_what_has_no_room_waits_for_it),
+        TEST_CASE(test_what_had_no_room_is_hidden_when_there_is),
         TEST_CASE(test_the_ranges_may_cross_after_an_edit),
         TEST_CASE(test_any_edits_and_folds_hide_what_monaco_hides),
     };
