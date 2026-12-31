@@ -68,3 +68,8 @@ somebody goes to the box.
 - The editor has no keys of Vim, because the package for the web does not have that module.
 - The wheel and the finger move the page, and not the editor, until somebody goes in it. Esc and then Tab leave it.
 - A font that comes after the first tenth of a second waits for the next page. If it changed the letters then, the page would move.
+
+## Publishing it
+
+`.github/workflows/pages.yml` makes the site of `main`, tries it and publishes it in https://osmait.github.io/blinky/. It never starts by
+itself: `gh workflow run pages.yml`, after a change that somebody should see there.
