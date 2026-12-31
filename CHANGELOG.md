@@ -45,6 +45,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Several people**: a proposal that has no room after its other edits went in, or a BLK_FINDING_REPLACE_ALL that stops in the
   middle, when the last thing that another person did changed nothing in this text, as deleting what was deleted here too. It
   **stopped the program**. Now it is as if nobody had asked for it, and the cursors are where they were.
+- **Vim**: a `[` that nobody closed is a letter in a pattern, whatever comes after it, so `/a[i-1` finds `a[i-1]` as in Vim. It ended with
+  E944, as `i-1` was read as a range. `\_[` too, which was E769.
 - **Three pages of the guide left out a step, and an app that follows them loses text.** The library is the same: look at your app.
   - **`large.md`, saving**: if a person may type while the file is copied, look at `edits` again **before** the function reads the new
     file, and copy all again if it is another number. The new file had parts of two moments, and after `BLK_LARGE_CHANGED` from

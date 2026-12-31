@@ -163,6 +163,135 @@ static void no_class_takes_a_line_break(void) {
     TEST_CHECK(wrong == 0);
 }
 
+/// Vim takes a `[` that nobody closed for a letter, as somebody who looks for `a[i-1` leaves it. So
+/// what comes after it is no class, and nothing there is an error. Both engines of Neovim agree.
+static void an_open_bracket_is_a_letter(void) {
+    static const vim_row rows[] = {
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "/a[i<CR>x",
+            "foo\nx = [i-1];\nfor (n[k-2])\nr[z-a]", 8},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "/a[i-1<CR>x",
+            "foo\nx = [i-1];\nfor (n[k-2])\nr[z-a]", 8},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "/n[k-2<CR>x",
+            "foo\nx = a[i-1];\nfor ([k-2])\nr[z-a]", 21},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "/r[z-a<CR>x",
+            "foo\nx = a[i-1];\nfor (n[k-2])\n[z-a]", 29},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "G?a[i-1<CR>x",
+            "foo\nx = [i-1];\nfor (n[k-2])\nr[z-a]", 8},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "d/a[i-1<CR>", "a[i-1];\nfor (n[k-2])\nr[z-a]",
+            0},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "/r[z-a]<CR>x",
+            "oo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", 0},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", ":g/a[i-1/d<CR>",
+            "foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", 0},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", ":%s/r[z-a/Q/<CR>",
+            "foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", 0},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", ":%s/r[z-a//<CR>",
+            "foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", 0},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", ":%s/r[z-a<CR>",
+            "foo\nx = a[i-1];\nfor (n[k-2])\n]", 29},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "/\\(foo\\|r[z-a\\)<CR>x",
+            "foo\nx = a[i-1];\nfor (n[k-2])\n[z-a]", 29},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "/\\v(n[k-2)<CR>x",
+            "foo\nx = a[i-1];\nfor ([k-2])\nr[z-a]", 21},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "/\\V\\[z-a<CR>x",
+            "foo\nx = a[i-1];\nfor (n[k-2])\nrz-a]", 30},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "/A[I-1\\c<CR>x",
+            "foo\nx = [i-1];\nfor (n[k-2])\nr[z-a]", 8},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", ":let @/=\"r[z-a\"<CR>nx",
+            "foo\nx = a[i-1];\nfor (n[k-2])\n[z-a]", 29},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "/\\_[z-a<CR>x",
+            "foo\nx = a[i-1];\nfor (n[k-2])\nrz-a]", 30},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "/a\\_[i-1<CR>x",
+            "foo\nx = [i-1];\nfor (n[k-2])\nr[z-a]", 8},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "/\\_[z-a]<CR>x",
+            "oo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", 0},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "/\\_[<CR>x",
+            "foo\nx = ai-1];\nfor (n[k-2])\nr[z-a]", 9},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", "/\\(\\_[z-a\\)<CR>x",
+            "foo\nx = a[i-1];\nfor (n[k-2])\nrz-a]", 30},
+        {"[^z-a\n[]z-a\n[a-\\]\n[a\\", "/[]z-a<CR>x", "[^z-a\n]z-a\n[a-\\]\n[a\\", 6},
+        {"[^z-a\n[]z-a\n[a-\\]\n[a\\", "/[a-\\<CR>x", "[^z-a\n[]z-a\na-\\]\n[a\\", 12},
+        {"[^z-a\n[]z-a\n[a-\\]\n[a\\", "/[\\d99999999999<CR>x", "^z-a\n[]z-a\n[a-\\]\n[a\\", 0},
+        {"[^z-a\n[]z-a\n[a-\\]\n[a\\", "/[^z-a<CR>x", "^z-a\n[]z-a\n[a-\\]\n[a\\", 0},
+        {"[^z-a\n[]z-a\n[a-\\]\n[a\\", "/[z-[:alpha:<CR>x", "^z-a\n[]z-a\n[a-\\]\n[a\\", 0},
+        {"az-a] b]c\n]\n[A-]] \\ -", "/[A-\\]]<CR>x", "az-a] b]c\n]\n[A-] \\ -", 15},
+        {"az-a] b]c\n]\n[A-]] \\ -", "/[a-\\]]<CR>x", "z-a] b]c\n]\n[A-]] \\ -", 0},
+        {"az-a] b]c\n]\n[A-]] \\ -", "/[a-\\]<CR>x", "z-a] b]c\n]\n[A-]] \\ -", 0},
+        {"foo\nx = a[i-1];\nfor (n[k-2])\nr[z-a]", ":set nomagic<CR>/r\\[z-a<CR>x",
+            "foo\nx = a[i-1];\nfor (n[k-2])\n[z-a]", 29},
+        // After a `\_` too, so it takes no end of a line.
+        {"aa-1", "/\\_[<CR>x", "a-1", 0},
+        {"b\nib", ":%s/\\_[<CR>", "b\nib", 0},
+        {"ab\nb[\na b", "G?\\_[<CR>x", "ab\nb\na b", 3},
+        {"ab\nb[\na b", "d/\\_[<CR>", "[\na b", 0},
+    };
+    ROWS(rows);
+}
+
+/// What comes after an open `[`: nothing here closes it.
+static void open_make(char *made, uint32_t made_max, test_random *random) {
+    static const char *const parts[] = {"a", "z", "-", "i-1", "z-a", "a-z", "[", "[:alpha:", "[.",
+        "^", "\\]", "\\\\", "\\d99999999999", "\\x61", "\\n", "\\s", "\\|", "\xC3\xA9", " ", "."};
+    made[0] = '\0';
+    for (uint32_t count = test_random_next(random) % 5U; count > 0; count -= 1) {
+        test_text_add(made, made_max, PICK(parts, random));
+    }
+}
+
+typedef struct open_found {
+    blk_vim_match matches[64];
+    uint64_t count;      // As large as the cursor: all of it is compared.
+    uint64_t cursors[2]; // After the search from the start, forward and backward.
+} open_found;
+
+static open_found open_find(
+    vim_world *world, const char *text, const char *start, const char *rest) {
+    open_found found = {.count = 0};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        char keys[160] = "gg0";
+        test_text_add(keys, sizeof(keys), index == 0 ? "/" : "?");
+        test_text_add(keys, sizeof(keys), start);
+        test_text_add(keys, sizeof(keys), rest);
+        test_text_add(keys, sizeof(keys), "<CR>");
+        TEST_CHECK(vim_world_keys(world, keys) == BLK_OK);
+        blk_vim_state state = {.size = sizeof(state)};
+        TEST_CHECK(blk_vim_state_get(world->vim, world->window, &state) == BLK_OK);
+        found.cursors[index] = state.cursor;
+    }
+    found.count = blk_vim_matches(world->vim, world->window, 0, strlen(text), found.matches, 64);
+    TEST_CHECK(found.count <= 64);
+    return found;
+}
+
+/// It needs no Neovim: an open `[` finds the same as `\[`, whatever comes after it.
+static void an_open_bracket_finds_as_an_escaped_one(void) {
+    static const char text[] =
+        "a[i-1 [z-a] a[a-z\n[[:alpha:] [-] ]\\ [^a\n[\xC3\xA9 [z [61 [ a[z]\n";
+    static const char *const starts[][2] = {{"[", "\\["}, {"\\_[", "\\["}, {"a[", "a\\["},
+        {"\\v[", "\\v\\["}, {"\\V\\[", "\\V["}, {"\\cA[", "\\cA\\["}};
+    test_random random = {.state = 810};
+    vim_world world;
+    vim_world_open(&world, vim_piece(text), 0, (vim_world_size){0});
+    TEST_CHECK(vim_world_command(&world, "set hlsearch") == BLK_OK);
+    uint32_t wrong = 0;
+    uint32_t found = 0;
+    for (uint32_t run = 0; run < 3000; run += 1) {
+        const char *const *start = starts[run % (sizeof(starts) / sizeof(starts[0]))];
+        char rest[96];
+        open_make(rest, sizeof(rest), &random);
+        const open_found open = open_find(&world, text, start[0], rest);
+        const open_found wanted = open_find(&world, text, start[1], rest);
+        found += open.count > 0 ? 1U : 0U;
+        if (memcmp(&open, &wanted, sizeof(open)) == 0) continue;
+        wrong += 1;
+        (void)fprintf(stderr, "%s%s: %u, and not %u\n", start[0], rest, (uint32_t)open.count,
+            (uint32_t)wanted.count);
+    }
+    vim_world_close(&world);
+    TEST_CHECK(wrong == 0);
+    TEST_CHECK(found > 300); // It compares something.
+}
+
 /// Vim writes a match that takes the end of its line, and goes on in what is written and the rest
 /// of the line. So a line that was joined does not start again.
 static void a_joined_line_does_not_start_again(void) {
@@ -327,8 +456,10 @@ static void a_long_text_goes_before_too(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_line_break_is_no_control_letter),
-        TEST_CASE(no_class_takes_a_line_break), TEST_CASE(a_joined_line_does_not_start_again),
-        TEST_CASE(a_joined_line_has_what_is_written), TEST_CASE(a_look_behind_sees_what_is_written),
-        TEST_CASE(a_question_goes_on_as_without_it), TEST_CASE(a_long_text_goes_before_too)};
+        TEST_CASE(no_class_takes_a_line_break), TEST_CASE(an_open_bracket_is_a_letter),
+        TEST_CASE(an_open_bracket_finds_as_an_escaped_one),
+        TEST_CASE(a_joined_line_does_not_start_again), TEST_CASE(a_joined_line_has_what_is_written),
+        TEST_CASE(a_look_behind_sees_what_is_written), TEST_CASE(a_question_goes_on_as_without_it),
+        TEST_CASE(a_long_text_goes_before_too)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

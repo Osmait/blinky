@@ -55,30 +55,6 @@ bool bk_vim_pattern_folds(bk_vim_text source, bool ignores_case, bool is_smart) 
     return ignores_case && !(is_smart && has_capital);
 }
 
-/// The `]` of a `[...]`, or the end of the text: `skip_anyof` of Vim. `at` is after the `[`.
-static uint32_t patterns_collection_end(bk_vim_text text, uint32_t at) {
-    const bk_vim_text escaped = BK_VIM_TEXT("]^-\\nrtebdoxuU");
-    uint32_t end = at;
-    BK_ASSERT(at <= text.size);
-    if (end < text.size && text.bytes[end] == '^') end += 1;
-    if (end < text.size && (text.bytes[end] == ']' || text.bytes[end] == '-')) end += 1;
-    while (end < text.size && text.bytes[end] != ']') {
-        const uint8_t byte = text.bytes[end];
-        const uint8_t next = end + 1U < text.size ? text.bytes[end + 1U] : 0;
-        end += 1;
-        if (byte == '\\') {
-            if (bk_vim_text_find(escaped, 0, next) < escaped.size) end += 1;
-        } else if (byte == '-') { // What a range ends with.
-            if (next != 0 && next != ']') end += 1;
-        } else if (byte == '[') { // Its `]` is of the name, if it is one.
-            const uint32_t name = bk_vim_reading_named(bk_vim_text_part(text, end - 1U, text.size));
-            if (name > 0) end += name - 1U;
-        }
-    }
-    BK_ASSERT(end <= text.size);
-    return end;
-}
-
 /// Where the letter of a pattern that starts at a byte ends. One with a backslash is one, and so is
 /// all of a `[...]`. `has_brackets` is whether a `[` opens it, and if not, it is `\[`.
 static uint32_t patterns_letter_end(bk_vim_text text, uint32_t at, bool *has_brackets) {
@@ -86,7 +62,7 @@ static uint32_t patterns_letter_end(bk_vim_text text, uint32_t at, bool *has_bra
     BK_ASSERT(at < text.size);
     const bool is_escaped = text.bytes[at] == '\\';
     if (is_escaped ? next == '[' && !*has_brackets : text.bytes[at] == '[' && *has_brackets) {
-        const uint32_t end = patterns_collection_end(text, at + (is_escaped ? 2U : 1U));
+        const uint32_t end = bk_vim_reading_closed(text, at + (is_escaped ? 2U : 1U));
         return end < text.size ? end + 1U : end;
     }
     // Vim does not look at `\m` nor at `\M` here.
@@ -700,9 +676,9 @@ static bool patterns_under(bk_vim_reading *read) {
         return patterns_atom(read, BK_VIM_TEXT("(?<![^\\n])"), BK_VIM_ATOM_PLACE);
     }
     if (kind == '$') return patterns_atom(read, BK_VIM_TEXT("(?![^\\n])"), BK_VIM_ATOM_PLACE);
+    if (kind == '[') return bk_vim_reading_collection(read, true); // It may be only a letter.
     read->break_last = read->out.size + 1U;
     if (kind == '.') return patterns_atom(read, BK_VIM_TEXT("[^]"), BK_VIM_ATOM_LETTERS);
-    if (kind == '[') return bk_vim_reading_collection(read, true);
     BK_ASSERT(read->at <= read->source.size);
     return bk_vim_reading_class(read, kind, true) || bk_vim_reading_fail(read, BAD_SEARCH);
 }

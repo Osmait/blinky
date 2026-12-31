@@ -238,10 +238,28 @@ static patterns_class_match patterns_class_find(bk_vim_text text) {
     return (patterns_class_match){.letter = letter, .size = letter == 0 ? 0 : end + 2U};
 }
 
-uint32_t bk_vim_reading_named(bk_vim_text text) {
-    const uint32_t size = patterns_class_find(text).size;
-    BK_ASSERT(size <= text.size);
-    return size;
+uint32_t bk_vim_reading_closed(bk_vim_text text, uint32_t at) {
+    const bk_vim_text escaped = BK_VIM_TEXT("]^-\\nrtebdoxuU");
+    uint32_t end = at;
+    BK_ASSERT(at <= text.size);
+    if (end < text.size && text.bytes[end] == '^') end += 1;
+    if (end < text.size && (text.bytes[end] == ']' || text.bytes[end] == '-')) end += 1;
+    while (end < text.size && text.bytes[end] != ']') {
+        const uint8_t byte = text.bytes[end];
+        const uint8_t next = end + 1U < text.size ? text.bytes[end + 1U] : 0;
+        end += 1;
+        if (byte == '\\') {
+            if (bk_vim_text_find(escaped, 0, next) < escaped.size) end += 1;
+        } else if (byte == '-') { // What a range ends with.
+            if (next != 0 && next != ']') end += 1;
+        } else if (byte == '[') { // Its `]` is of the name, if it is one.
+            const uint32_t name =
+                patterns_class_find(bk_vim_text_part(text, end - 1U, text.size)).size;
+            if (name > 0) end += name - 1U;
+        }
+    }
+    BK_ASSERT(end <= text.size);
+    return end;
 }
 
 /// `[:name:]`. False if it is not one of them, and then it is just letters.
@@ -288,14 +306,13 @@ static uint32_t patterns_class_one(bk_vim_reading *read) {
     return letter;
 }
 
-/// A letter or a range of them.
-static bool patterns_class_part(bk_vim_reading *read) {
+/// A letter or a range of them. `end` is where the `]` is.
+static bool patterns_class_part(bk_vim_reading *read, uint32_t end) {
     const bk_vim_text source = read->source;
     const uint32_t first = patterns_class_one(read);
     uint32_t last = first;
-    BK_ASSERT(read->at <= source.size);
-    const bool is_range = read->at + 1U < source.size && source.bytes[read->at] == '-' &&
-                          source.bytes[read->at + 1U] != ']';
+    BK_ASSERT(end < source.size);
+    const bool is_range = read->at + 1U < end && source.bytes[read->at] == '-';
     if (is_range) {
         read->at += 1;
         last = patterns_class_one(read);
@@ -309,45 +326,46 @@ static bool patterns_class_part(bk_vim_reading *read) {
     return true;
 }
 
+/// A `[` that nobody closed is a letter, whatever comes after it: also what would be an error in a
+/// class. So it is after a `\_`.
+static void patterns_class_open(bk_vim_reading *read) {
+    const uint32_t first = read->out.size;
+    BK_ASSERT(read->at > 0);
+    BK_ASSERT(read->at <= read->source.size);
+    bk_vim_reading_letter(&read->out, '[');
+    patterns_class_done(read, first, BK_VIM_ATOM_LETTERS);
+}
+
 bool bk_vim_reading_collection(bk_vim_reading *read, bool has_break) {
     const bk_vim_text source = read->source;
-    const uint32_t opened = read->at;
+    const uint32_t end = bk_vim_reading_closed(source, read->at);
+    if (end == source.size) {
+        patterns_class_open(read);
+        return true;
+    }
     const uint32_t first = read->out.size;
     bk_vim_build *out = &read->out;
-    const bool is_not = read->at < source.size && source.bytes[read->at] == '^';
+    const bool is_not = source.bytes[read->at] == '^';
     if (is_not) read->at += 1;
     bk_vim_build_add(out, is_not ? BK_VIM_TEXT("[^") : BK_VIM_TEXT("["));
     bool takes_break = has_break;
-    bool is_closed = false;
     read->class_has_zero = false;
-    for (bool is_first = true; !is_closed && read->at < source.size; is_first = false) {
-        const uint8_t byte = source.bytes[read->at];
-        const bool is_break = byte == '\\' && read->at + 1U < source.size &&
-                              source.bytes[read->at + 1U] == 'n';
-        if (byte == ']' && !is_first) {
-            read->at += 1;
-            is_closed = true;
-        } else if (is_break) {
+    while (read->at < end) {
+        const bool is_break = source.bytes[read->at] == '\\' && source.bytes[read->at + 1U] == 'n';
+        if (is_break) {
             read->at += 2;
             takes_break = has_break || !is_not; // `[^a\n]` does not take it, as `[^a]`.
-        } else if (!patterns_class_name(read) && !patterns_class_part(read)) {
+        } else if (!patterns_class_name(read) && !patterns_class_part(read, end)) {
             return false;
         }
     }
-    if (!is_closed) { // It was only a `[`.
-        if (has_break) return bk_vim_reading_fail(read, BK_VIM_TEXT("E769: Missing ] after \\_["));
-        read->at = opened;
-        out->size = first;
-        bk_vim_reading_letter(out, '[');
-        patterns_class_done(read, first, BK_VIM_ATOM_LETTERS);
-        return true;
-    }
+    read->at = end + 1U;
     BK_ASSERT(read->at <= source.size);
     // `\_[^\x0a]` leaves the line breaks out too, in the engine that Vim chooses by itself.
     if (is_not && read->class_has_zero) takes_break = false;
     if (takes_break != is_not) bk_vim_build_add(out, BK_VIM_TEXT("\\n"));
     bk_vim_build_letter(out, ']');
     patterns_class_done(read, first, BK_VIM_ATOM_LETTERS);
-    if (takes_break) read->break_last = first + 1U;
+    if (takes_break || has_break) read->break_last = first + 1U;
     return true;
 }

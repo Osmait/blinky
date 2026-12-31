@@ -85,8 +85,9 @@ void bk_vim_reading_word(bk_vim_reading *read, bool is_start);
 /// After the `[`.
 bool bk_vim_reading_collection(bk_vim_reading *read, bool has_break);
 
-/// How many bytes a `[:name:]` has at the start of a text, or 0 if there is none that is known.
-uint32_t bk_vim_reading_named(bk_vim_text text);
+/// The `]` of a `[...]`, or the end of the text if nobody closed it: `skip_anyof` of Vim. `at` is
+/// after the `[`. Who looks for the end of a pattern and who reads it have to agree.
+uint32_t bk_vim_reading_closed(bk_vim_text text, uint32_t at);
 
 /// The number after `\%d`, `\%x`, `\%u`, `\%U` or `\%o`. BK_VIM_NOWHERE if it is of no letter.
 uint32_t bk_vim_reading_code(bk_vim_reading *read, uint32_t kind);

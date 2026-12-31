@@ -56,7 +56,7 @@ const motion = () => pick(5) === 0 ? one(['f', 'F', 't', 'T']) + sought() : pick
 	pick(20) === 0 ? one(['`', '\'']) + one(['a', '`', '[', ']', '<lt>', '>', '{', '}', '(', ')']) : one(LONELY);
 const object = () => one(['i', 'a']) + one(['w', 'W', 's', 'p', '"', '\'', '`', '(', ')', 'b', '{', 'B', '[', '<lt>', 't']);
 /** With a sign of the command inside of brackets, a `[` that nobody closes, and what says of the case anywhere. */
-const SIGNED = ['[^/]*$', '[/a]', '[]/]', '[^]/?]\\+', '[a-/]', '[[:punct:]/]', 'a[1', 'e$\\c', '\\cO', 'one\\C$', '\\V\\[/]', '\\M[/'];
+const SIGNED = ['[^/]*$', '[/a]', '[]/]', '[^]/?]\\+', '[a-/]', '[[:punct:]/]', 'a[1', 'a[x-1', '[o-a\\|e', '\\_[z-a', '[1-\\]]', 'e$\\c', '\\cO', 'one\\C$', '\\V\\[/]', '\\M[/'];
 /** The letter 10 is in all of these, and none takes a line break. */
 const CONTROLS = ['[[:cntrl:]]', '[\\x00-\\x1f]', '[\\t- ]', '[^\\x0a]\\+', '\\%x0a', '[^[:cntrl:]]', '[\\d10a]'];
 const pattern = () => one(['a', 'o', 'one', '\\w\\+', '^', '$', '\\<lt>\\w', '[aeo]', '.', '\\s*$', 'x*', '\\d\\+', '\\(o\\)\\(.\\)', 'é', ',', '^\\s*',
