@@ -989,7 +989,9 @@ static bool put_area_fits(bk_vim_window *window, const bk_vim_region *region, bk
             work.is_forward = true;
         }
         if (text->kind == BK_VIM_LINES && mode == BK_VIM_VISUAL_BLOCK && !how->is_before) {
-            work.at = region->end;
+            // Under the cursor, which may be in the first row of the block (#801).
+            const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+            work.at = (bk_vim_place){.row = row > last ? last : row};
             work.is_forward = true;
         }
         put_make(&work);

@@ -33,9 +33,8 @@
 #define AREA_LINES 40U
 #define AREA_WORDS 600U // Of the long line.
 #define AREA_BYTES 8192U
-/// The room that is left, most of the times and at most.
+/// The room that is left half of the times. The other ones it is about what the put writes.
 #define AREA_LITTLE 3000U
-#define AREA_MORE 40000U
 #define AREA_PLENTY (1U << 22U)
 /// What a snapshot has of the memory of a document.
 #define HELD_BYTES 30000U
@@ -901,15 +900,19 @@ static bool area_is(vim_world *world, vim_world *other) {
            memcmp(text, text_other, size) == 0;
 }
 
-static const char *area_put(test_random *random) {
-    static const char *const puts[] = {"p", "p", "P", "3p", "gp", "2gP", "]p", "[p", "2]p"};
-    return puts[test_random_next(random) % (sizeof(puts) / sizeof(puts[0]))];
+static const char *area_put(test_random *random, bool is_under) {
+    static const char *const puts[] = {"p", "p", "P", "3p", "gp", "2gP", "]p", "[p", "2]p", "9]p"};
+    static const char *const under[] = {"]p", "3]p", "9]p", "9]p"};
+    const uint32_t choice = test_random_next(random);
+    return is_under ? under[choice % 4U] : puts[choice % (sizeof(puts) / sizeof(puts[0]))];
 }
 
 /// Lines with tabs and of any size, and the last one is long: what goes past it is written with it.
 static uint32_t area_text(test_random *random, char *text, uint32_t size) {
+    // The deep ones are for `]p`, which writes the indentation again in each line.
     static const char *const lines[] = {"one two three", "", "a", "\tb\tc\td", "    \tfour five",
-        "  one\ttwo", "\t\t\t\tdeep", "ab \t cd"};
+        "  one\ttwo", "\t\t\t\tdeep", "ab \t cd", "\t\t\t\t\t\t\t\t\t\tx",
+        "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tdeeper"};
     const uint32_t count = 2U + (test_random_next(random) % AREA_LINES);
     const uint32_t words = test_random_next(random) % 3U == 0 ? 0U : AREA_WORDS;
     uint32_t used = 0;
@@ -928,8 +931,9 @@ static uint32_t area_text(test_random *random, char *text, uint32_t size) {
     return used;
 }
 
-/// Copies something, and puts it over something else.
-static void area_keys(test_random *random, char *keys, uint32_t size) {
+/// Copies something, and puts it over something else. One of four times they are lines, over a
+/// block with the cursor in its first row: they go in under it, with its indentation (#801).
+static bool area_keys(test_random *random, char *keys, uint32_t size) {
     static const char *const starts[] = {
         "gg", "gg", "ggl", "G", "ggjj", "Gk", "2G", ":set et sw=4<CR>gg"};
     static const char *const copies[] = {"<C-v>jly", "<C-v>G$y", "<C-v>Gk$y", "yj", "yyyG", "yw",
@@ -937,13 +941,19 @@ static void area_keys(test_random *random, char *keys, uint32_t size) {
     static const char *const goes[] = {
         "", "gg", "ggj", "G", "G$", "Gk", "ggl", "gg3l", "G20l", "ggjl", "gg$"};
     static const char *const areas[] = {"v", "v", "vl", "v$", "vj", "vG$", "V", "Vj", "VG", "<C-v>",
-        "<C-v>j", "<C-v>jl", "<C-v>G", "<C-v>G$", "<C-v>Gl"};
+        "<C-v>j", "<C-v>jl", "<C-v>G", "<C-v>G$", "<C-v>Gl", "Vk", "vk", "vb"};
+    static const char *const lines[] = {"yj", "yyyG", "9yy", "yG"};
+    static const char *const upwards[] = {"<C-v>k", "<C-v>jo", "<C-v>Go", "<C-v>gg", "<C-v>3kl"};
+    const bool is_under = test_random_next(random) % 4U == 0;
     keys[0] = 0;
     test_text_add(keys, size, starts[test_random_next(random) % 8U]);
-    test_text_add(keys, size, copies[test_random_next(random) % 12U]);
+    test_text_add(keys, size,
+        is_under ? lines[test_random_next(random) % 4U] : copies[test_random_next(random) % 12U]);
     test_text_add(keys, size, goes[test_random_next(random) % 11U]);
-    test_text_add(keys, size, areas[test_random_next(random) % 15U]);
+    test_text_add(keys, size,
+        is_under ? upwards[test_random_next(random) % 5U] : areas[test_random_next(random) % 18U]);
     TEST_CHECK(strlen(keys) + 4U < size);
+    return is_under;
 }
 
 /// The area goes away first, and then nothing may be missing: the text is the one that a document
@@ -961,27 +971,32 @@ static void a_put_over_an_area_waits_before_it(void) {
     for (uint32_t round = 0; round < AREA_ROUNDS; round += 1) {
         char keys[64];
         const uint32_t bytes = area_text(&random, text, sizeof(text));
-        area_keys(&random, keys, sizeof(keys));
-        const char *put = area_put(&random);
-        const uint32_t more = test_random_next(&random) %
-                              (test_random_next(&random) % 2U == 0 ? AREA_LITTLE : AREA_MORE);
+        const bool is_under = area_keys(&random, keys, sizeof(keys));
+        const char *put = area_put(&random, is_under);
+        const uint32_t choice = test_random_next(&random);
+        const bool is_near = test_random_next(&random) % 2U == 0;
         if (round % part.count != part.at) continue;
         const blk_piece piece = {.text = (const uint8_t *)text, .text_bytes = bytes};
         const bool is_held = round % 3U == 2U;
-        const vim_world_size size = {
-            .document_bytes = bytes + 1U + more + (is_held ? HELD_ROOM : 0U)};
         vim_world plenty;
         vim_world little;
         vim_world none;
         vim_world_open(&plenty, piece, 0, (vim_world_size){.document_bytes = AREA_PLENTY});
+        if (is_held) (void)memory_hold(&plenty, false);
+        (void)vim_world_keys(&plenty, keys);
+        (void)vim_world_keys(&plenty, put);
+        // Little room, or from half of what the put writes to somewhat more than it.
+        const uint32_t after = vim_world_text(&plenty, now, sizeof(now));
+        const uint32_t grows = after > bytes ? after - bytes : 0U;
+        const uint32_t more = is_near ? (grows / 2U) + (choice % (grows + AREA_LITTLE))
+                                      : choice % AREA_LITTLE;
+        const vim_world_size size = {
+            .document_bytes = bytes + 1U + more + (is_held ? HELD_ROOM : 0U)};
         vim_world_open(&little, piece, 0, size);
         vim_world_open(&none, piece, 0, size);
         little.gives_room = true;
-        if (is_held) (void)memory_hold(&plenty, false);
         blk_snapshot *const snapshots[] = {
             is_held ? memory_hold(&little, true) : NULL, is_held ? memory_hold(&none, true) : NULL};
-        (void)vim_world_keys(&plenty, keys);
-        (void)vim_world_keys(&plenty, put);
         (void)vim_world_keys(&little, keys);
         (void)vim_world_keys(&little, put);
         (void)vim_world_keys(&none, keys);
