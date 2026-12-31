@@ -141,9 +141,13 @@ if(BLK_DEVELOPER AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic" AND NOT BLK_SANITI
       target_link_libraries(${name} PRIVATE blinky_treesitter_counted blinky_counted
         $<TARGET_FILE:blinky_ts_c> ${runtime_library} blinky_treesitter_counted
         blinky_counted blinky_warnings)
-      target_link_options(${name} PRIVATE
-        "LINKER:--defsym=__real_memcpy=memcpy,--defsym=__real_memmove=memmove"
-        "LINKER:--defsym=__real_memset=memset,--defsym=__real_memcmp=memcmp")
+      if(APPLE)
+        target_compile_definitions(${name} PRIVATE GROWTH_ONLY_JUMPS) # As if they were not there.
+      else()
+        target_link_options(${name} PRIVATE
+          "LINKER:--defsym=__real_memcpy=memcpy,--defsym=__real_memmove=memmove"
+          "LINKER:--defsym=__real_memset=memset,--defsym=__real_memcmp=memcmp")
+      endif()
       add_dependencies(${name} blinky_ts_c blinky_tree_sitter)
       add_test(NAME ${name} COMMAND ${name} ${which})
       set_tests_properties(${name} PROPERTIES TIMEOUT 120)

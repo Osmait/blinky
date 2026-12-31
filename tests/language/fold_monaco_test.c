@@ -588,9 +588,7 @@ typedef struct lines_of {
 } lines_of;
 
 #define LINES(...)                                                                                 \
-    (lines_of) {                                                                                   \
-        .count = sizeof((uint32_t[]){__VA_ARGS__}) / sizeof(uint32_t), .of = {__VA_ARGS__}         \
-    }
+    ((lines_of){.count = sizeof((uint32_t[]){__VA_ARGS__}) / sizeof(uint32_t), .of = {__VA_ARGS__}})
 #define NO_LINES ((lines_of){.count = 0})
 
 static bk_fold_lines lines_take(lines_of lines) {

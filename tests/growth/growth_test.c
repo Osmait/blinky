@@ -82,10 +82,10 @@ static seen seen_of(const growth_world *world) {
 
 static bool has_changed(const seen *before, const seen *after) {
     const blk_view_info *old = &before->view;
-    const blk_view_info *new = &after->view;
+    const blk_view_info *now = &after->view;
     return before->version != after->version || before->selections != after->selections ||
-           old->scroll_top != new->scroll_top || old->scroll_left != new->scroll_left ||
-           old->rows_count != new->rows_count;
+           old->scroll_top != now->scroll_top || old->scroll_left != now->scroll_left ||
+           old->rows_count != now->rows_count;
 }
 
 static cost cost_of(const growth_row *row, uint32_t size) {

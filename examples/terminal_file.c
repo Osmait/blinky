@@ -1,6 +1,8 @@
+#ifdef __linux__
 // `fallocate` is only there with this name.
 // NOLINTNEXTLINE(bugprone-reserved-*,cert-dcl*,readability-identifier-naming)
 #define _GNU_SOURCE 1
+#endif
 #include "terminal_file.h"
 
 #include <errno.h>
@@ -17,9 +19,9 @@
 #ifdef __linux__
 #include <linux/falloc.h>
 #include <sys/xattr.h>
-#endif
 
 #define ATTRIBUTE_BYTES 65536U // The most that Linux takes, of a value and of all the names.
+#endif
 
 static bool is_plain(int file, struct stat *now) {
     return fstat(file, now) == 0 && S_ISREG(now->st_mode);

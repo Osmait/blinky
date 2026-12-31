@@ -223,7 +223,7 @@ typedef enum sweep_place {
 
 static const char *const places[SWEEP_PLACES] = {"action", "frame", "undo"};
 
-static uint64_t cost_at(const cost *all, sweep_place place) {
+static uint64_t cost_at(const cost *all, uint32_t place) {
     return place == SWEEP_ACTION ? all->action : place == SWEEP_FRAME ? all->frame : all->undo;
 }
 

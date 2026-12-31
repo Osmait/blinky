@@ -1,6 +1,8 @@
+#ifdef __linux__
 // `unshare` is only there with this name.
 // NOLINTNEXTLINE(bugprone-reserved-*,cert-dcl*,readability-identifier-naming)
 #define _GNU_SOURCE 1
+#endif
 #include "small_disk.h"
 
 #include <stdbool.h>

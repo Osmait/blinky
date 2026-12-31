@@ -7,6 +7,8 @@
 # - concurrency-*: it only knows functions of libc, and the core has none. `symbols` proves it.
 # - include-cleaner ignores the headers of Linux that libc includes, as `asm-generic/errno-base.h`:
 #   a program includes the ones of POSIX, as `errno.h`, and the others are not there elsewhere.
+#   macOS has each name in a private header of its SDK, as `off_t` in `sys/_types/_off_t.h`. So there
+#   the headers of the system are not judged: Linux does it, where this path does not exist.
 # - the headers of `modules/vim` are not looked at yet: `key.h` gives a number to some names of an enum
 #   and not to all, and `struct bk_vim_window` has 34 bytes of padding.
 # - `names.h` and `config.h` of `modules/treesitter` give other names to the functions of tree-sitter,
@@ -35,7 +37,7 @@ WarningsAsErrors: '*'
 HeaderFilterRegex: '/(src|modules/large|modules/lsp|modules/together|modules/treesitter|web|examples|tests|tools|include)/'
 ExcludeHeaderFilterRegex: '/modules/treesitter/(names|config)\.h$'
 CheckOptions:
-  misc-include-cleaner.IgnoreHeaders: 'asm-generic/.*;sys/poll\.h'
+  misc-include-cleaner.IgnoreHeaders: 'asm-generic/.*;sys/poll\.h;MacOSX[0-9.]*\.sdk/usr/include/.*'
   bugprone-unused-return-value.CheckedReturnTypes: '^bk_result$'
   readability-braces-around-statements.ShortStatementLines: '2'
   readability-function-size.LineThreshold: '70'
