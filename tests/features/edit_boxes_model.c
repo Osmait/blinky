@@ -38,6 +38,7 @@
 #define COLUMNS 1024U
 #define BOXES_MAX 512U
 #define ROW_BYTES 256U
+#define FAR_BYTES 16U // Of a small window that reads less than a line.
 #define MEMORY_BYTES (1U << 21U)
 
 #define FONTS 7U // Any number: it says how wide each letter is.
@@ -397,11 +398,32 @@ static void check_every_way(world *self, bk_edit_boxes_question question) {
     }
 }
 
-static void check_far(world *self, const bk_edit_boxes_question *question, uint32_t line) {
+// The first letter that goes out is in the window, also in a line that is longer than what it
+// reads.
+static void check_far_letter(const world *self) {
+    const uint32_t start = self->pieces[0].edit.start.at;
+    for (uint32_t index = 0; index < self->count; index += 1) {
+        if (self->pieces[index].edit.text.size > 0) return; // It shows the new line.
+    }
+    if (strchr("\r\n\t", self->text[start]) != NULL) return; // They have no box.
+    bool is_seen = false;
+    for (uint32_t index = 1; index < self->boxes.count; index += 1) {
+        const bk_edit_box *box = &self->boxes.boxes[index];
+        if (box->kind != BK_EDIT_BOX_TEXT_OLD) continue;
+        if (box->text <= start && start - box->text < box->text_bytes) is_seen = true;
+    }
+    TEST_CHECK(is_seen);
+}
+
+static void check_far(
+    world *self, const bk_edit_boxes_question *question, uint32_t line, uint32_t bytes_max) {
     if (self->is_folded[line]) return;
     bk_edit_boxes_clear(&self->boxes);
     const bk_far_boxes_question far = {.edit = question, .line = line};
-    if (!bk_far_boxes_make(&self->boxes, &self->measure, &far)) return;
+    self->measure.row_bytes_max = bytes_max;
+    const bool is_made = bk_far_boxes_make(&self->boxes, &self->measure, &far);
+    self->measure.row_bytes_max = ROW_BYTES;
+    if (!is_made) return;
     const bk_edit_box *window = &self->boxes.boxes[0];
     TEST_CHECK(window->kind == BK_EDIT_BOX_FAR);
     for (uint32_t index = 1; index < self->boxes.count; index += 1) {
@@ -413,10 +435,12 @@ static void check_far(world *self, const bk_edit_boxes_question *question, uint3
             TEST_CHECK(box->text + box->text_bytes <= strlen(self->text));
         }
     }
+    check_far_letter(self);
 }
 
 static void world_text(world *self, bytes_left *bytes) {
     const uint32_t wanted = 1U + take(bytes, PIECES_MAX);
+    const bool only_out = take(bytes, 4) == 0;
     void (*const take_letters)(bytes_left *, char *, uint32_t) = self->is_measured ? take_points
                                                                                    : take_text;
     take_letters(bytes, self->text, take(bytes, TEXT_MAX - 1U));
@@ -427,7 +451,7 @@ static void world_text(world *self, bytes_left *bytes) {
         const uint32_t start = point_start(self->text, from + take(bytes, size - from + 1U));
         const uint32_t end = point_start(self->text, start + (take(bytes, size - start + 1U) / 2U));
         char *written = self->written[self->count];
-        take_letters(bytes, written, take(bytes, PIECE_MAX));
+        take_letters(bytes, written, only_out ? 0U : take(bytes, PIECE_MAX));
         const uint32_t written_size = (uint32_t)strlen(written);
         from = end + 1U;
         while (from < size && point_start(self->text, from) != from) from += 1U;
@@ -573,7 +597,9 @@ static void world_check(world *self, bytes_left *bytes) {
     }
     if (question.look == BK_EDIT_LOOK_DELETION) check_old(self);
     check_every_way(self, question);
-    check_far(self, &question, take(bytes, lines));
+    const uint32_t line = take(bytes, lines);
+    check_far(self, &question, line, ROW_BYTES);
+    check_far(self, &question, line, FAR_BYTES);
 }
 
 void edit_boxes_model_play(const uint8_t *data, uint32_t size_bytes) {

@@ -10,6 +10,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   frame, does not **stop the program** any more. It happened when the lines wrap in another way now and the screen was not at the
   start, for an edit that comes after another one that was accepted, or with `BLK_OFFER_ASKED`. In other cases the Tab went to an
   edit that was already on the screen, or accepted one that was not.
+- The small window of a next edit that is out of the screen has the letters that change also when they are far away in a long line, after its
+  first `row_bytes_max` bytes. For a deletion, or a place to go to, it had **other letters** of that line.
 - What an app asks a view after a change, and before the next frame, is as after that frame. If the width, the settings, the hints
   or the text above had changed, the rows on the screen were only a guess until somebody painted them: a click went to another
   line (`blk_view_hit_get`), and `blk_view_box_get`, `blk_view_letters`, `blk_view_runs`, `blk_view_boxes`, `blk_view_reader_page` and

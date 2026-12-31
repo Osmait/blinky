@@ -14,14 +14,15 @@
 #include <stdio.h>
 #include <string.h>
 
-#define LINE_BYTES UINT64_C(4) // Of `view_world_lines`: three digits and a break.
+#define LINE_BYTES UINT64_C(4)    // Of `view_world_lines`: three digits and a break.
+#define LONG_BYTES UINT64_C(2500) // A row of `view_world.c` has 1,000 at most.
 
 typedef struct show_world {
     view_world world;
     blk_next_edit *next_edit;
 } show_world;
 
-static void next_open(show_world *self) {
+static void next_open_with(show_world *self, uint32_t lines_bytes_max) {
     const blk_next_edit_options options = {.size = sizeof(options),
         .allocator = app_allocator(&self->world.memory),
         .editor = self->world.editor,
@@ -29,8 +30,12 @@ static void next_open(show_world *self) {
         .text_bytes_max = 1024,
         .lines_max = 32,
         .boxes_max = 64,
-        .lines_bytes_max = 256};
+        .lines_bytes_max = lines_bytes_max};
     TEST_CHECK(blk_next_edit_create(&options, &self->next_edit) == BLK_OK);
+}
+
+static void next_open(show_world *self) {
+    next_open_with(self, 256);
 }
 
 static void show_open(show_world *self, const char *text, uint32_t columns) {
@@ -301,6 +306,42 @@ static void out_of_the_screen(void) {
     const blk_next_edit_box *letters = box_of(&shown, BLK_BOX_TEXT_OLD);
     TEST_CHECK(letters != NULL && letters->text == 5U * LINE_BYTES && letters->text_bytes == 3);
     show_close(&self);
+}
+
+// A line may have more letters than a row of the view. The window has the ones that change.
+static void far_in_a_long_line(void) {
+    static const uint64_t places[] = {0, 8, 498, 499, 501, 502, 998, 999, 1001, 1500, 2494, 2496};
+    for (uint32_t index = 0; index < 3U * sizeof(places) / sizeof(places[0]); index += 1) {
+        static show_world self;
+        static char text[(30U * LINE_BYTES) + LONG_BYTES + 1U];
+        const uint32_t kind = index % 3U; // Letters go out, only a place, or others come in.
+        memcpy(text, view_world_lines(30), 30U * LINE_BYTES);
+        text[(30U * LINE_BYTES) - 1U] = '\n';
+        for (uint32_t at = 0; at + 1U < LONG_BYTES; at += 2) {
+            memcpy(&text[(30U * LINE_BYTES) + at], "é", 2);
+        }
+        blk_view_settings settings = view_world_settings();
+        settings.width = 100U * (uint32_t)WORLD_COLUMN;
+        view_world_open(&self.world, text, &settings);
+        next_open_with(&self, 2U * (uint32_t)LONG_BYTES);
+        const uint64_t place = (30U * LINE_BYTES) + (places[index / 3U] / 2U * 2U);
+        const blk_offer one = {.size = sizeof(one),
+            .flags = kind == 1 ? BLK_OFFER_PLACE : 0U,
+            .edit = {.start = place,
+                .end = place + 4U,
+                .text = {(const uint8_t *)"xyz", kind == 2 ? 3U : 0U},
+                .id = 1}};
+        TEST_CHECK(blk_next_edit_offer(self.next_edit, &one) == BLK_OK);
+        const blk_next_edit_shown shown = show(&self, 0);
+        TEST_CHECK(shown.side == BLK_SIDE_BELOW && box_of(&shown, BLK_BOX_FAR) != NULL);
+        const blk_next_edit_box letters = box_there(
+            &shown, kind == 2 ? BLK_BOX_TEXT : BLK_BOX_TEXT_OLD);
+        const uint64_t seen = kind == 2 ? place - (30U * LINE_BYTES) : place;
+        const uint64_t end = (uint64_t)letters.text + letters.text_bytes;
+        // A place has no width, so it may be after the last letter that is seen.
+        TEST_CHECK(letters.text <= seen && (seen < end || (kind == 1 && seen == end)));
+        show_close(&self);
+    }
 }
 
 // An edit of one letter in the first hidden line, or in the next one.
@@ -894,6 +935,7 @@ int main(void) {
         TEST_CASE(the_way_stays),
         TEST_CASE(a_rename),
         TEST_CASE(out_of_the_screen),
+        TEST_CASE(far_in_a_long_line),
         TEST_CASE(in_a_fold),
         TEST_CASE(widths_that_are_missing),
         TEST_CASE(a_part_of_a_letter_out_of_the_screen),

@@ -40,6 +40,25 @@ static bool only_goes_out(const bk_edit_look_question *edit) {
     return true;
 }
 
+// The bytes of a line that are read, which are the ones that a row may have. In a longer one, they
+// are around the place that has to be seen.
+static bk_edit_span line_part(
+    const bk_reader *reader, bk_line_bytes line, uint32_t place, uint32_t bytes_max) {
+    bk_edit_span part = {line.start, line.end};
+    BK_ASSERT(bytes_max > 0);
+    BK_ASSERT(line.start <= line.end);
+    if (line.end - line.start <= bytes_max) return part;
+    const uint32_t before = bytes_max / 2U;
+    if (place > line.start + before) part.start = place - before;
+    // Only whole letters.
+    while (!bk_reader_is_place(reader, part.start)) part.start -= 1U;
+    if (line.end - part.start > bytes_max) part.end = part.start + bytes_max;
+    while (part.end > part.start && !bk_reader_is_place(reader, part.end)) part.end -= 1U;
+    BK_ASSERT(part.start >= line.start);
+    BK_ASSERT(part.end - part.start <= bytes_max);
+    return part;
+}
+
 // A line of the document. It goes over the room for a row, so nothing else may be measured there.
 static void text_old(
     far_text *self, bk_edit_measure *measure, const bk_far_boxes_question *question) {
@@ -48,15 +67,12 @@ static void text_old(
     const uint32_t line = question->is_place
                               ? bk_reader_place(edit->reader, question->place).of[BK_SUM_BREAKS]
                               : edit->lines->first;
-    const bk_line_bytes bytes = bk_reader_line(edit->reader, (bk_line){line});
-    uint32_t size = bytes.end - bytes.start;
-    if (size > measure->row_bytes_max) {
-        size = measure->row_bytes_max;
-        // Only whole letters.
-        while (size > 0 && !bk_reader_is_place(edit->reader, (uint64_t)bytes.start + size)) {
-            size -= 1U;
-        }
-    }
+    const uint32_t start = question->is_place ? question->place.at : first->start.at;
+    const uint32_t end = question->is_place ? start : first->end.at;
+    BK_ASSERT(start <= end);
+    const bk_edit_span bytes = line_part(
+        edit->reader, bk_reader_line(edit->reader, (bk_line){line}), start, measure->row_bytes_max);
+    const uint32_t size = bytes.end - bytes.start;
     const uint64_t copied = bk_reader_copy(
         edit->reader, (bk_byte){bytes.start}, measure->row_text, size);
     BK_ASSERT(copied == size);
@@ -66,9 +82,6 @@ static void text_old(
     self->text.kind = BK_EDIT_BOX_TEXT_OLD;
     self->text.own_kind = BK_EDIT_BOX_OLD_LETTERS;
     self->text.own = self->spans;
-    const uint32_t start = question->is_place ? question->place.at : first->start.at;
-    const uint32_t end = question->is_place ? start : first->end.at;
-    BK_ASSERT(start <= end);
     self->range = (bk_edit_span){
         start > bytes.start ? start - bytes.start : 0, end > bytes.start ? end - bytes.start : 0};
     for (uint32_t index = 0; index < edit->count && !question->is_place; index += 1) {
