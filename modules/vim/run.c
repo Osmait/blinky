@@ -271,7 +271,7 @@ static run_mapped run_map(bk_vim_window *window, bool is_late) {
     if (found.place == BK_VIM_NOWHERE) return RUN_KEY;
     const bk_vim_mapping *mapping = &vim->mappings.all[found.place];
     const uint32_t *to = &vim->mappings.keys[mapping->to_first];
-    const uint32_t first = vim->mappings.keys[mapping->from_first];
+    const uint32_t *from = &vim->mappings.keys[mapping->from_first];
     const bk_vim_typed as = {.can_map = mapping->can_map};
     BK_ASSERT(found.count == mapping->from_count);
     vim->map_depth += 1;
@@ -291,8 +291,13 @@ static run_mapped run_map(bk_vim_window *window, bool is_late) {
         bk_vim_ring(window);
         return RUN_ENDS;
     }
-    // If the right side starts with the first key of the left one, that key is not mapped again.
-    if (mapping->to_count > 0 && to[0] == first) {
+    // If the right side starts with all of the left one, its first key is not mapped again. With
+    // only a part of it, as in `:nmap <leader>a <leader>b`, it is another mapping.
+    uint32_t same = 0;
+    while (same < mapping->from_count && same < mapping->to_count && to[same] == from[same]) {
+        same += 1;
+    }
+    if (same == mapping->from_count) {
         vim->typeahead.keys[vim->typeahead.count - 1U].can_map = false;
     }
     return RUN_AGAIN;

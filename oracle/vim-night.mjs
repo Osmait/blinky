@@ -259,6 +259,12 @@ const kinds = [
 		return `:imap Q ${one(['a', 'ab ', ''])}${key()}${one(['x', 'x ', ''])}${maybe(2, key)}b<CR>${one(['i', 'A', 'o'])}${one(['', 'é ', 'one'])}Q<Esc>`;
 	}],
 	[1, () => `:nmap Q ${one([':d<C-v><CR>', 'iZ<C-v><Esc>', '<C-v><C-a>', ':s/o/x/e<C-v><CR>', 'A;<C-v><Esc>:-1t.<C-v><CR>', 'm\`<C-v><C-o>'])}${one(['', 'x', '~'])}<CR>Q`],
+	// Mappings that call each other and start with the same letters. The Escape says that none of them is longer.
+	[1, () => {
+		const from = () => `,${many(2, () => one(['a', 'b']))}`;
+		const does = () => one(['x', 'dd', 'w', 'iZ<lt>Esc>']);
+		return `:nmap ${from()} ${from()}${maybe(3, does)}<CR>:nnoremap ${from()} ${does()}<CR>${from()}<Esc>${maybe(2, () => `${from()}<Esc>`)}`;
+	}],
 	// A search that Up gives back, with its offset, after the same sign or after the other one.
 	[2, () => {
 		const sign = one(['/', '?']);

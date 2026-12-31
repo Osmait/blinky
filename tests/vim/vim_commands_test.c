@@ -1279,6 +1279,30 @@ static void an_empty_line_is_left_by_a_global(void) {
     CHECK_ROWS(rows);
 }
 
+/// The right side is mapped too, unless it starts with all of the left one (#825).
+static void a_mapping_calls_one_with_the_same_first_key(void) {
+#define ROWS "a1 b1\na2 b2\na3 b3"
+    static const commands_row rows[] = {
+        {ROWS, ":let mapleader=\" \"|nmap <lt>leader>a <lt>leader>b|nnoremap <lt>leader>b dd<CR> a",
+            "a2 b2\na3 b3", 0, ""},
+        {ROWS, ":nmap ,a ,b|nnoremap ,b dd<CR>,a", "a2 b2\na3 b3", 0, ""},
+        {ROWS, ":nmap ,a ,b|nmap ,b ,c|nnoremap ,c x<CR>,a", "1 b1\na2 b2\na3 b3", 0, ""},
+        {ROWS, ":xmap ,a ,b|xnoremap ,b d<CR>V,a", "a2 b2\na3 b3", 0, ""},
+        {ROWS, ":omap ia ib|onoremap ib w<CR>dia", "b1\na2 b2\na3 b3", 0, ""},
+        {ROWS, ":imap ;a ;b|inoremap ;b Z<CR>i;a<Esc>", "Za1 b1\na2 b2\na3 b3", 0, ""},
+        {ROWS, ":cmap ;a ;b|cnoremap ;b x<CR>:s/a/;a/<CR>", "x1 b1\na2 b2\na3 b3", 0, ""},
+        {ROWS, ":nmap yy yjp|nmap y Y<CR>yy", "a1 b1\na2 b2\na1 b1\na3 b3", 12, ""},
+        {ROWS, ":nmap ab aZ<lt>Esc>|nnoremap a x<CR>ab", "1 b1\na2 b2\na3 b3", 0, ""},
+        // These start with all of it, and one is not mapped at all.
+        {ROWS, ":nmap dd ddx<CR>dd", "2 b2\na3 b3", 0, ""},
+        {ROWS, ":nmap j jx<CR>j", "a1 b1\n2 b2\na3 b3", 6, ""},
+        {ROWS, ":nmap jj jjx|nmap j x<CR>jj", "a1 b1\n b2\na3 b3", 6, ""},
+        {ROWS, ":nnoremap ,a ,b|nnoremap ,b dd<CR>,a", ROWS, 0, NULL},
+    };
+#undef ROWS
+    CHECK_ROWS(rows);
+}
+
 /// And one with a backslash or a CTRL-V before is of the mapping.
 static void a_bar_ends_a_mapping(void) {
     static const commands_row rows[] = {
@@ -2935,7 +2959,8 @@ int main(void) {
         TEST_CASE(a_comment_ends_a_command), TEST_CASE(small_things_of_the_keys),
         TEST_CASE(a_normal_goes_over_the_numbers_of_the_lines),
         TEST_CASE(the_end_of_the_text_stays), TEST_CASE(the_empty_line_at_the_end_may_be_named),
-        TEST_CASE(an_empty_line_is_left_by_a_global), TEST_CASE(a_bar_ends_a_mapping),
+        TEST_CASE(an_empty_line_is_left_by_a_global),
+        TEST_CASE(a_mapping_calls_one_with_the_same_first_key), TEST_CASE(a_bar_ends_a_mapping),
         TEST_CASE(a_bar_ends_every_mapping_command), TEST_CASE(each_alternative_has_its_own_cut),
         TEST_CASE(a_match_after_a_cut_is_seen), TEST_CASE(a_class_with_a_backslash_and_no_number),
         TEST_CASE(quotes_again_after_a_letter_of_two_bytes),
