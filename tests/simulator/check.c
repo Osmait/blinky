@@ -137,6 +137,16 @@ static void check_editor(sim_editor *editor) {
         TEST_CHECK(snippet.is_open == 1);
         sim_range_check(editor->of, snippet.choice_start, snippet.choice_end);
     }
+    // Backspace takes out both letters of a pair only while the editor remembers one.
+    blk_selection main = {0};
+    blk_range pair = {.start = 0};
+    blk_editor_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_editor_settings_get(editor->editor, &settings) == BLK_OK);
+    TEST_CHECK(blk_editor_selections(editor->editor, &main, 1) > 0);
+    if (blk_editor_pair_deleted(editor->editor, main.cursor, &pair) == BLK_OK) {
+        const uint32_t pairs = blk_editor_pairs_count(editor->editor);
+        TEST_CHECK(pairs > 0 || settings.delete_closed == BLK_CLOSED_ALWAYS);
+    }
 }
 
 static void check_proposals(sim_editor *editor) {
