@@ -212,7 +212,8 @@ reason in `docs/DIVERGENCES.md`.
 
 `tests/vim/vim_room_test.c` types commands in a document with little room, whose app reserves when it is asked, and in one
 that had the room from the start: the text, the cursor, the registers, the message and each step of undo are the same.
-`vim_waiting_replay` types the 22,376 cases again with a build of the module where every command waits for room once.
+`vim_waiting_replay` types the 22,376 cases again with a build of the module where every command waits for room once, and the
+cases of each night too. `vim_waiting_commands_test` and the others with that name are the tests of rows of `tests/vim/` with it.
 
 `tests/vim/vim_random.c` types keys at random in two documents at once, one with little room and one with plenty, and the app
 changes the text in between. After each key both are the same and the cursor is on a letter, and at the end undo gives the

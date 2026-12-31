@@ -750,6 +750,7 @@ bk_vim_progress bk_vim_ex_next(bk_vim_window *window, bk_vim_frame *frame) {
 void bk_vim_ex_ended(struct blk_vim *vim) {
     const bk_vim_text next = bk_vim_kept_text(&vim->command_next);
     BK_ASSERT(vim->command_last.size <= BK_VIM_LINE_BYTES);
+    if (vim->room.is_lacking) return; // It is typed again when the app answers.
     // One that ran `@:` is not the last one: that would run itself.
     if (vim->has_command_next && !vim->is_command_again) {
         const bool is_set = bk_vim_kept_set(&vim->command_last, next);

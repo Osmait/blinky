@@ -263,7 +263,8 @@ void bk_vim_insert_rows_go(bk_vim_window *window) {
     insert->rows_tail = end.column - at.column;
 }
 
-/// Puts the rows where the insert started again. The ones that are shorter stay out.
+/// Puts the rows where the insert started again. The ones that are shorter stay out, after the
+/// others: if the text has no room the key is done again, and nobody puts the places back.
 static void block_start_again(bk_vim_window *window) {
     bk_vim_insert *insert = &window->insert;
     uint32_t *places = window->vim->block_places;
@@ -286,6 +287,7 @@ static void block_start_again(bk_vim_window *window) {
         const uint32_t columns = bk_vim_columns_at(window, bk_vim_place_of(window, end));
         if (columns < column) continue;
         const uint32_t wanted = insert->rows_at_end ? columns - column : column;
+        places[index] = places[count];
         places[count] = block_place(window, row, wanted) - grown;
         count += 1;
     }

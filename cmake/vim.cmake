@@ -190,6 +190,27 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
       ENVIRONMENT "${sanitizer_environment}")
   endforeach()
 
+  # The rows of the tests that only type keys, with that build too: what Vim does is the same if
+  # each command waits. Those that read the events by themselves cannot. Name, and in how many parts.
+  foreach(one arrows|1 breaks|1 commands|5 count|1 ends|1 insert|8 keys|1 line|1 marks|1 range|1
+      tags|1 width|1)
+    string(REPLACE "|" ";" one "${one}")
+    list(GET one 0 file)
+    list(GET one 1 parts)
+    set(name vim_waiting_${file}_test)
+    blinky_program(${name} tests/vim/vim_${file}_test.c tests/vim/vim_world.c tests/vim/waiting.c
+      tests/text/app.c tests/odd.c tests/test.c)
+    target_include_directories(${name} PRIVATE modules)
+    target_compile_definitions(${name} PRIVATE VIM_WORLD_WAITS)
+    target_link_libraries(${name} PRIVATE blinky_vim_waiting blinky_grammars)
+    math(EXPR last "${parts} - 1")
+    foreach(part RANGE ${last})
+      add_test(NAME ${name}_${part} COMMAND ${name})
+      set_tests_properties(${name}_${part} PROPERTIES TIMEOUT 60
+        ENVIRONMENT "BLINKY_TEST_CASES=${part}/${parts};${sanitizer_environment}")
+    endforeach()
+  endforeach()
+
   # With the sanitizers the library has names of theirs.
   if(NOT BLK_SANITIZERS)
     add_test(NAME vim_symbols COMMAND ${CMAKE_COMMAND} -D "NM=${CMAKE_NM}"

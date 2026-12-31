@@ -162,10 +162,23 @@ static void where_it_started_goes_with_the_indentation(void) {
     CHECK_ROWS(rows);
 }
 
+/// After an arrow the lines of a block that are shorter stay out, once and also if the text has to
+/// wait for room. Neovim's answers.
+static void a_short_line_of_a_block_stays_out(void) {
+    static const vim_row rows[] = {
+        {"aaaaaa\nbb\ncccccc", "<C-v>2jI<End>x<Esc>", "aaaaaax\nbb\nccccccx", 6},
+        {"aaaaaa\nbb\ncccccc", "<C-v>2jI<End>xy<BS><Esc>", "aaaaaax\nbb\nccccccx", 6},
+        {"aaaa\nb\ncccc\n\ndddd", "<C-v>4jI<Right><Right>xy<Esc>", "aaxyaa\nb\nccxycc\n\nddxydd",
+            2},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_line_goes_to_the_column_of_the_start),
         TEST_CASE(with_control_they_go_to_the_ends_of_the_text),
         TEST_CASE(where_it_started_may_be_no_more),
-        TEST_CASE(where_it_started_goes_with_the_indentation)};
+        TEST_CASE(where_it_started_goes_with_the_indentation),
+        TEST_CASE(a_short_line_of_a_block_stays_out)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

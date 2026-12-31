@@ -199,11 +199,23 @@ static void a_sign_with_a_backslash_is_of_the_pattern(void) {
     vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
 }
 
+/// A line that asks for room is typed again when it has it, and it is not the last one until then.
+static void the_line_of_now_is_not_the_last_one(void) {
+    static const vim_row rows[] = {
+        {"one a\nb a", ":s/a/X/<CR>:put :<CR>", "one X\ns/a/X/\nb a", 6},
+        {"one a\nb a", ":s/a/X/<CR>:put :|put :<CR>", "one X\ns/a/X/\ns/a/X/\nb a", 13},
+        {"one a\nb a", ":s/a/X/<CR>:put :<CR>:put :<CR>", "one X\ns/a/X/\nput :\nb a", 13},
+        {"one a\nb a", ":s/a/X/<CR>j:put :<CR>@:", "one X\nb a\ns/a/X/\nput :", 17},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(an_escape_that_nobody_types_runs_the_line),
         TEST_CASE(a_let_of_the_search_goes_forward),
         TEST_CASE(a_mapping_may_have_letters_of_control),
         TEST_CASE(the_history_of_a_search_has_its_offset),
-        TEST_CASE(a_sign_with_a_backslash_is_of_the_pattern)};
+        TEST_CASE(a_sign_with_a_backslash_is_of_the_pattern),
+        TEST_CASE(the_line_of_now_is_not_the_last_one)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

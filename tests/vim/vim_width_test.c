@@ -543,7 +543,8 @@ static void text_of_the_app_is_not_broken(void) {
     vim_world_open(&world, vim_piece("aaa bbb"), 0, (vim_world_size){0});
     TEST_CHECK(vim_world_command(&world, "set textwidth=7") == BLK_OK);
     (void)vim_world_keys(&world, "A");
-    TEST_CHECK(blk_vim_text(world.vim, world.window, vim_piece(" ccc ddd"), 0) == BLK_OK);
+    const blk_result typed = blk_vim_text(world.vim, world.window, vim_piece(" ccc ddd"), 0);
+    TEST_CHECK(vim_world_give_room(&world, typed) == BLK_OK);
     (void)vim_world_text(&world, after, sizeof(after));
     TEST_CHECK(strcmp(after, "aaa bbb ccc ddd") == 0);
     (void)vim_world_keys(&world, "x");

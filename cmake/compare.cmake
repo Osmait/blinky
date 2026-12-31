@@ -89,6 +89,19 @@ function(compare name program cases)
   endif()
 endfunction()
 
+# Plays the cases of the last oracle again with another program.
+function(play name program cases)
+  execute_process(COMMAND "${programs}/${program}" ${cases} WORKING_DIRECTORY "${root}"
+    RESULT_VARIABLE result OUTPUT_FILE "${folder}/${name}.txt" ERROR_FILE "${folder}/${name}.txt"
+    TIMEOUT 3600)
+  if(result EQUAL 0)
+    message(STATUS "${name}: the same")
+  else()
+    message(STATUS "${name}: NOT THE SAME. ${folder}/${name}.txt says what")
+    set(wrong "${wrong};${name}" PARENT_SCOPE)
+  endif()
+endfunction()
+
 # The ones that take VSCODE OUTPUT HOW_MANY SEED: name, program and how many.
 foreach(one
     "brackets|brackets_replay|300" "completion|completion_replay|2000"
@@ -158,9 +171,11 @@ if(wanted)
   math(EXPR last "${TIMES} * 4 - 1")
   foreach(part RANGE ${last})
     math(EXPR seed "${SEED} * 1000 + ${part}")
-    compare("vim-${part}" vim_corpus_replay
-      "${folder}/vim-${part}.tsv;${root}/tests/known/none.txt;0;1;night"
+    set(cases "${folder}/vim-${part}.tsv;${root}/tests/known/none.txt;0;1;night")
+    compare("vim-${part}" vim_corpus_replay "${cases}"
       oracle/vim-night.mjs "${folder}/vim-${part}.tsv" ${seed} 1000 "${NVIM}")
+    # And when each command waits for room once.
+    play("vim-waiting-${part}" vim_waiting_replay "${cases}")
   endforeach()
 endif()
 

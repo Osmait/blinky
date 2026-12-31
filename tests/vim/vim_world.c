@@ -148,6 +148,9 @@ void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_
     TEST_CHECK(blk_vim_create(&options, &self->vim) == BLK_OK);
     TEST_CHECK(blk_vim_window_open(
                    self->vim, self->document, self->editor, self->view, &self->window) == BLK_OK);
+#ifdef VIM_WORLD_WAITS // With the module of `waiting.c`: each command waits for room once.
+    self->gives_room = true;
+#endif
 }
 
 void vim_world_close(vim_world *self) {

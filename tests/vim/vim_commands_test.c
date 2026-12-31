@@ -1624,7 +1624,10 @@ static bool option_look(const option_row *row, bool is_set, char *seen, size_t s
         has_told = has_told || event.kind == BLK_VIM_EVENT_OPTION ||
                    event.kind == BLK_VIM_EVENT_SEARCH;
     }
-    (void)blk_vim_keys(world.vim, world.window, vim_piece(row->keys), BLK_VIM_KEYS_MAP, world.time);
+    const blk_result typed = blk_vim_keys(
+        world.vim, world.window, vim_piece(row->keys), BLK_VIM_KEYS_MAP, world.time);
+    // Only if it waits, for it reads the events that are looked at below.
+    if (vim_world_state(&world).missing_bytes > 0) (void)vim_world_give_room(&world, typed);
     const blk_vim_state state = vim_world_state(&world);
     (void)vim_world_text(&world, text, sizeof(text));
     int size = snprintf(seen, seen_max, "[%s] %u %u [%.*s] [%.*s] %u", text, (uint32_t)state.cursor,
