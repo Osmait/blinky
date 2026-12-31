@@ -385,7 +385,8 @@ static bool is_own_source(const char *path) {
 
 bool tidy_file_has_rules(const char *path) {
     BK_ASSERT(path != NULL);
-    return scan_ends_with(path, ".yml") || is_build(path) || is_own_source(path);
+    return scan_ends_with(path, ".yml") || scan_ends_with(path, ".md") || is_build(path) ||
+           is_own_source(path);
 }
 
 void tidy_file_check(tidy_report *report, const tidy_file *file) {

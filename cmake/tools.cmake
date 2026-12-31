@@ -1,6 +1,7 @@
 # The tools of `tools/`, and what they check.
 
-blinky_program(tidy tools/tidy/main.c tools/tidy/rules.c tools/tidy/samples.c tools/tidy/scan.c)
+blinky_program(tidy tools/tidy/links.c tools/tidy/main.c tools/tidy/rules.c tools/tidy/samples.c
+  tools/tidy/scan.c)
 target_include_directories(tidy PRIVATE tools/tidy)
 add_test(NAME tidy COMMAND tidy "${PROJECT_SOURCE_DIR}")
 add_test(NAME tidy_samples COMMAND tidy --samples)

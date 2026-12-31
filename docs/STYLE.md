@@ -32,6 +32,7 @@ Each rule has a sample that breaks it, in `tools/tidy/samples.c` or `tests/sampl
 | The actions of CI are pinned to a commit | `workflow_pinned` |
 | Nothing is downloaded while building [T12] | `dependency_fetched` |
 | Each folder of `third_party` has a row in `THIRD_PARTY_NOTICES.md` [T12] | `dependency_unlisted` |
+| Each link of a page to a file of the repository goes to one that is there | `dead_link` |
 | A commit that solves an issue says why nobody saw it and what sees its kind now, and why no generator learned it if it only leaves cases | `fixes`, from `cmake/check_fixes.cmake` |
 | Each strange situation that the code marks with `BK_SEEN` is reached by a model, by the simulator or by a check of every command, or `tests/known/unseen.txt` says why not | `seen`, from `cmake/check_seen.cmake` |
 | Each run of the simulator that found an error gets to the `BK_SEEN` of its correction, or says why it has none | `simulator_found`, in `tests/simulator/simulator_test.c` |

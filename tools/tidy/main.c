@@ -1,4 +1,5 @@
 // Usage: `tidy ROOT` checks the repository, and `tidy --samples` checks the rules themselves.
+#include "scan.h"
 #include "tidy.h"
 
 #include <dirent.h>
@@ -67,7 +68,22 @@ static void entry_check(
     tidy_dependency_check(report, path, whole->inventory);
     if (!tidy_file_has_rules(path)) return;
     (void)file_read(path, text, sizeof(text));
-    tidy_file_check(report, &(tidy_file){.path = path, .text = text});
+    const tidy_file file = {.path = path, .text = text};
+    tidy_file_check(report, &file);
+    tidy_links_check(report, &file, file_exists);
+}
+
+// The pages of the first folder, which has other files that are of no rule.
+static void documents_check(tidy_report *report) {
+    static char text[TIDY_TEXT_SIZE_BYTES_MAX];
+    DIR *entries = opendir(".");
+    if (entries == NULL) stop("cannot open", ".");
+    for (const struct dirent *entry = readdir(entries); entry != NULL; entry = readdir(entries)) {
+        if (!scan_ends_with(entry->d_name, ".md")) continue;
+        (void)file_read(entry->d_name, text, sizeof(text));
+        tidy_links_check(report, &(tidy_file){.path = entry->d_name, .text = text}, file_exists);
+    }
+    (void)closedir(entries);
 }
 
 // What Zig leaves beside the `build.zig` of an example: packages of others, and its cache. Git does
@@ -94,7 +110,7 @@ static void folder_check(
 static uint32_t repository_check(void) {
     static const char *const roots[] = {".github", "cmake", "src", "tests", "tools"};
     static const char *const roots_optional[] = {
-        "bench", "examples", "include", "modules", "oracle", "third_party", "web"};
+        "bench", "docs", "examples", "include", "modules", "oracle", "third_party", "web"};
     static repository whole;
     static const char *const files[] = {"CMakeLists.txt", "build.zig.zon"};
     static folder_stack stack;
@@ -125,6 +141,7 @@ static uint32_t repository_check(void) {
     for (size_t index = 0; index < sizeof(roots_optional) / sizeof(roots_optional[0]); index += 1) {
         if (file_exists(roots_optional[index])) folder_push(&stack, roots_optional[index]);
     }
+    documents_check(&report);
     while (stack.count > 0) {
         char folder[TIDY_PATH_SIZE_BYTES_MAX];
         stack.count -= 1;

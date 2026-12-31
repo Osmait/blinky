@@ -115,11 +115,22 @@ static const sample samples_of_dependencies[] = {
     {"dependency_unlisted", "third_party/two/a.c", "| One | `third_party/one/` | 1.0 | MIT |\n"},
 };
 
+static const sample samples_of_links[] = {
+    {NULL, "tests/a.md", "[a](text/tested_test.c), [`b`](./text/tested_test.c#c) and [d](#e)\n"},
+    {NULL, "tests/web/a.md", "[a](https://a.org/b) [c](mailto:d@e.org)\n"},
+    {NULL, "tests/a.md", "`[a](b.md)` is code\n```\n[a](b.md)\n```\n"},
+    {NULL, "tests/a.c", "// [a](b.md)\n"},
+    {"dead_link", "tests/a.md", "[a](tests/text/tested_test.c)\n"},
+    {"dead_link", "a.md", "`c` is [a](b.md#c)\n"},
+    {"dead_link", "a.md", "```c\n```\n`one accent, and [a](b.md)\n"},
+};
+
 // No rule looks inside of these, so they are not read.
-static const char *const samples_not_read[] = {"third_party/a/b.c", "web/a.png", "docs/a.md"};
+static const char *const samples_not_read[] = {"third_party/a/b.c", "web/a.png", "docs/a.txt"};
 
 static bool sample_exists(const char *path) {
-    return strcmp(path, "tests/text/tested_test.c") == 0;
+    return strcmp(path, "tests/text/tested_test.c") == 0 ||
+           strcmp(path, "tests/./text/tested_test.c") == 0;
 }
 
 // An example must break its rule once, and no other.
@@ -162,6 +173,13 @@ uint32_t tidy_samples_check(void) {
         const sample *each = &samples_of_dependencies[index];
         report.count = 0;
         tidy_dependency_check(&report, each->path, each->text);
+        wrong += sample_judge(each, &report);
+    }
+    for (size_t index = 0; index < COUNT(samples_of_links); index += 1) {
+        const sample *each = &samples_of_links[index];
+        report.count = 0;
+        tidy_links_check(
+            &report, &(tidy_file){.path = each->path, .text = each->text}, sample_exists);
         wrong += sample_judge(each, &report);
     }
     return wrong;

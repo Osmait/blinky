@@ -39,6 +39,9 @@ void tidy_file_check(tidy_report *report, const tidy_file *file);
 void tidy_place_check(
     tidy_report *report, const char *path, const char *build, bool (*exists)(const char *path));
 
+/// Whether the files that a page names in its links are there.
+void tidy_links_check(tidy_report *report, const tidy_file *file, bool (*exists)(const char *path));
+
 /// Whether what others made is in the inventory. `inventory` is `THIRD_PARTY_NOTICES.md`.
 void tidy_dependency_check(tidy_report *report, const char *path, const char *inventory);
 
