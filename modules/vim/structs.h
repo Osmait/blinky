@@ -827,6 +827,7 @@ typedef struct bk_vim_frame {
     bool has_rows;     // A `:normal` with a range, which goes by the numbers of the lines.
     bool keeps_end;    // The last line break is not of its range, and stays.
     bool has_replaced; // A `:s` of a `:g` changed something, so it ends at a first letter.
+    bool has_failed;   // A key of a `:normal` of a `:g` said an error, so no other line is done.
     // The CTRL-O that a `:normal` is the command of, which its own keys know nothing about.
     bool one_command_replaces;
     bool is_quiet;     // After a `:silent!`, or inside of one.

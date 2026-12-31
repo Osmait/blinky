@@ -173,6 +173,17 @@ static void run_peek(bk_vim_window *window) {
     vim->typeahead.count -= found.count;
 }
 
+/// An error with a message ends each `:g` that it is in, after the command of this line. One that
+/// only rings does not.
+static void run_end_globals(struct blk_vim *vim) {
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    for (uint32_t index = 0; index < vim->frames_count; index += 1) {
+        bk_vim_frame *frame = &vim->frames[index];
+        BK_ASSERT(frame->window > 0);
+        frame->has_failed = frame->has_failed || frame->kind == BK_VIM_FRAME_GLOBAL;
+    }
+}
+
 void bk_vim_run_abort(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
     bk_vim_ring(window);
@@ -185,6 +196,7 @@ void bk_vim_run_abort(bk_vim_window *window) {
     const bool has_said = window->message.size > 0 && window->message_level == BK_VIM_FAILS;
     const bool is_quiet = bk_vim_type_is_quiet(vim);
     if (!is_quiet && (!is_inside || has_said)) window->held.is_held = false;
+    if (!is_quiet && has_said) run_end_globals(vim);
     if (!is_quiet) bk_vim_type_drop(vim);
     bk_vim_area_fails(window);
     BK_ASSERT(window->pending.keys_count == 0);

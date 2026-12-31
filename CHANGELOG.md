@@ -37,6 +37,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: after an insert longer than `insert_bytes_max`, which is 64 KiB, `<C-a>`, `".p`, `<C-r>.`, `:put .` and `@.` wrote only
   a part of it, and said nothing. They write nothing now and say that it was too long, and `blk_vim_register_get` has nothing for
   `.`. An app where people insert more at once makes the limit larger. Without any insert, `<C-a>` and `<C-r>.` say E29.
+- **Vim**: an error with a message inside of the keys of `:g/x/normal`, as `"zp` of a register that nobody wrote or `:foo`, ends the
+  `:g`, as in Neovim. It went on with the next lines, each one with its error. What only rings, as `fQ`, does not end it.
 - **Guide**: a new page, [Places, views and files](docs/guide/places.md): going to a line that may be in a closed fold, opening a
   file as it was left, a text that nobody writes, selecting a rectangle, and one file in two parts of the window.
 - **Vim**: with a snippet open, a key that is not for its places, as `<C-k>a:`, and another one after it in the same call wrote the

@@ -2372,6 +2372,40 @@ static void a_match_is_found_after_the_end_of_a_selected_line(void) {
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
+/// An error with a message ends the `:g` that it is in, and one that only rings does not. The keys
+/// around the `:normal` or the `:g` go on. The answers are of Neovim 0.13.
+static void an_error_ends_a_global(void) {
+#define ERROR_TEXT "one two\nfoo bar\none\nend"
+    static const commands_row rows[] = {
+        {ERROR_TEXT, ":g/o/normal ~\"zpx<CR>", "One two\nfoo bar\none\nend", 1, NULL},
+        {ERROR_TEXT, ":g/o/normal ~'zx<CR>", "One two\nfoo bar\none\nend", 1, NULL},
+        {ERROR_TEXT, ":g/o/normal ~:foo<C-v><CR>x<CR>", "One two\nfoo bar\none\nend", 1, NULL},
+        {ERROR_TEXT, ":g/o/normal ~/QQ<C-v><CR>x<CR>", "One two\nfoo bar\none\nend", 1, NULL},
+        {ERROR_TEXT, ":g/o/normal ~i<C-v><C-a>x<CR>", "One two\nfoo bar\none\nend", 0, NULL},
+        {ERROR_TEXT, ":g/o/normal ~:s/q/x/<C-v><CR>x<CR>", "Oe two\nFo bar\nOe\nend", 15, NULL},
+        {ERROR_TEXT, ":g/o/.,+1normal ~\"zp<CR>", "One two\nFoo bar\none\nend", 9, NULL},
+        {ERROR_TEXT, ":g/o/s/o/x/|normal $~\"zp<CR>", "xne twO\nfoo bar\none\nend", 0, NULL},
+        {ERROR_TEXT, ":v/foo/normal ~\"zp<CR>", "One two\nfoo bar\none\nend", 1, NULL},
+        {ERROR_TEXT, ":%normal ~\"zpx<CR>", "One two\nFoo bar\nOne\nEnd", 21, NULL},
+        {ERROR_TEXT, ":g/o/normal ~fQx<CR>", "One two\nFoo bar\nOne\nend", 17, NULL},
+        {ERROR_TEXT, ":g/o/normal ~g;x<CR>", "ne two\noo bar\nne\nend", 14, NULL},
+        {ERROR_TEXT, ":g/o/normal ~@zx<CR>", "One two\nFoo bar\nOne\nend", 17, NULL},
+        {ERROR_TEXT, ":g/o/normal ~5Jx<CR>", "One two foo bar oneend", 19, NULL},
+        {ERROR_TEXT, ":g/o/normal ~:s/q/x/e<C-v><CR>x<CR>", "Oe two\nFo bar\nOe\nend", 15, NULL},
+        {ERROR_TEXT, ":g/o/silent! normal ~\"zpx<CR>", "Oe two\nFo bar\nOe\nend", 15, NULL},
+        {ERROR_TEXT, ":silent! g/o/normal ~\"zpx<CR>", "Oe two\nFo bar\nOe\nend", 15, NULL},
+        {ERROR_TEXT, ":nmap Q :g/o/normal ~\"zp<lt>CR>jx<CR>Q", "One two\nfo bar\none\nend", 9,
+            NULL},
+        {ERROR_TEXT, ":normal :g/o/normal ~\"zp<C-v><CR>~<CR>", "ONe two\nfoo bar\none\nend", 2,
+            NULL},
+        {ERROR_TEXT, ":g/o/normal \"zp<CR>:g/o/normal ~fQ<CR>", "One two\nFoo bar\nOne\nend", 17,
+            NULL},
+        {ERROR_TEXT, ":nmap Q :g/o/foo<lt>CR>jx<CR>Q", ERROR_TEXT, 0, NULL},
+    };
+#undef ERROR_TEXT
+    CHECK_ROWS(rows);
+}
+
 /// What is left of a line that a `:g` or a motion that finds nothing goes through.
 static void the_next_command_starts_where_vim_does(void) {
     static const commands_row rows[] = {
@@ -2879,7 +2913,7 @@ int main(void) {
         TEST_CASE(a_tilde_is_the_text_of_each_time), TEST_CASE(a_refused_pattern_is_remembered),
         TEST_CASE(a_loose_mark_is_of_the_blank_before),
         TEST_CASE(the_blanks_of_enter_are_not_of_the_line_of_undo),
-        TEST_CASE(a_global_that_fails_ends_at_a_letter),
+        TEST_CASE(a_global_that_fails_ends_at_a_letter), TEST_CASE(an_error_ends_a_global),
         TEST_CASE(a_text_without_lines_leaves_the_registers)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

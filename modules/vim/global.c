@@ -410,6 +410,10 @@ bk_vim_progress bk_vim_ex_step(struct blk_vim *vim, bk_vim_frame *frame) {
         const bool is_typed = bk_vim_stuff(vim, frame->keys, frame->keys_count, frame->can_map);
         return is_typed ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;
     }
+    if (frame->has_failed) {
+        if (frame->has_replaced) global_first_letter(window);
+        return BK_VIM_STEP_ENDS; // The error was of the keys inside, and the ones around go on.
+    }
     if (is_last) {
         if (frame->has_replaced) global_first_letter(window);
         const bk_vim_text output = bk_vim_kept_text(&frame->output);

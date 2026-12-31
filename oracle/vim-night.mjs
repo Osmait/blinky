@@ -248,6 +248,9 @@ const kinds = [
 		return one([`:${line}<CR>`, `:${line}<CR>x`, `:g/./${line.replace('silent! g/o/', 'silent! ').replace('silent! g/./', 'silent! ')}<CR>`,
 			`:nnoremap Q :silent! ${one(['s/QQ/x/', 'foo', '/QQ/d', "'qd", 'normal! f('])}<lt>CR>${one(['x', 'dw', 'iZ<lt>Esc>'])}<CR>Q`]);
 	}],
+	// And without it, an error with a message ends the `:g` that it is in. One that only rings does not.
+	[2, () => `:${one(['g/o/', 'g/./', 'v/o/', 'g/o/s/$/;/|', '%', ''])}${one(['', '', 'silent! '])}normal${one(['', '!'])} ${one(['~', 'x', 'A;<C-v><Esc>', ''])}${one(['"zp', "'q", "d'q", ':foo<C-v><CR>', '/QQ<C-v><CR>',
+		'i<C-r>z', 'fQ', 'd9k', '@z', ':s/QQ/x/<C-v><CR>', '99J', ':/QQ/d<C-v><CR>', 'ci"'])}${one(['', 'x', 'A-'])}<CR>`],
 	// What `:normal` leaves open for its next line, and the lines that a `:g` still has to go to.
 	[2, () => `:${one(['%', '1,2', '2,3', '.,$', 'g/./', 'g/o/', 'v/\\w/'])}normal ${one(['vl', 'v', 'V', 'lv', 'vlo', 'vd', 'vj', 'Vj', 'V<C-v><Esc>', 'v$'])}<CR>${one(['', 'd<Esc>', 'x', 'y<Esc>'])}`],
 	// The last area again, with the column that it wanted, and over the one that is there.
