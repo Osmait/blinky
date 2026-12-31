@@ -1,5 +1,6 @@
-# The code of each page of `docs/guide/` is a program: it is built as the rest, it runs, and it has
-# to print what the page says. The code of `web.md` is JavaScript, and `cmake/web.cmake` has it.
+# The code of each page of `docs/guide/`, and of `README.md`, is a program: it is built as the rest, it
+# runs, and it has to print what the page says. The code of `web.md` is JavaScript, and
+# `cmake/web.cmake` has it.
 if(CMAKE_SYSTEM_NAME STREQUAL "Generic" OR BLK_SANITIZERS MATCHES "fuzzer")
   return()
 endif()
@@ -22,14 +23,35 @@ function(blinky_guide_program name page)
     blinky_vim blinky_warnings)
 endfunction()
 
+function(blinky_guide_test name page)
+  blinky_guide_program(${name} "${page}")
+  add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} -D "PROGRAM=$<TARGET_FILE:${name}>"
+    -D "GUIDE=$<TARGET_FILE:guide>" -D "PAGE=${PROJECT_SOURCE_DIR}/${page}"
+    -D "FOLDER=${guide_folder}" -P "${PROJECT_SOURCE_DIR}/cmake/check_guide.cmake")
+  set_tests_properties(${name} PROPERTIES TIMEOUT 60 ENVIRONMENT "${sanitizer_environment}")
+endfunction()
+
 foreach(page IN ITEMS start memory threads frame person places direction code marks find snippets diff servers typing
     together vim large)
-  blinky_guide_program(guide_${page} "docs/guide/${page}.md")
-  add_test(NAME guide_${page} COMMAND ${CMAKE_COMMAND} -D "PROGRAM=$<TARGET_FILE:guide_${page}>"
-    -D "GUIDE=$<TARGET_FILE:guide>" -D "PAGE=${PROJECT_SOURCE_DIR}/docs/guide/${page}.md"
-    -D "FOLDER=${guide_folder}" -P "${PROJECT_SOURCE_DIR}/cmake/check_guide.cmake")
-  set_tests_properties(guide_${page} PROPERTIES TIMEOUT 60 ENVIRONMENT "${sanitizer_environment}")
+  blinky_guide_test(guide_${page} "docs/guide/${page}.md")
 endforeach()
+blinky_guide_test(guide_readme README.md)
+
+# The command of `README.md` for who has nothing but a compiler. It takes every file of the core, so
+# one build is enough, and one without sanitizers.
+if(NOT BLK_SANITIZERS)
+  set(readme_check ${CMAKE_COMMAND} -D "COMPILER=${CMAKE_C_COMPILER}" -D "FLAGS=${CMAKE_C_FLAGS}"
+    -D "GUIDE=$<TARGET_FILE:guide>" -D "ROOT=${PROJECT_SOURCE_DIR}")
+  add_test(NAME readme_command COMMAND ${readme_check} -D "PAGE=${PROJECT_SOURCE_DIR}/README.md"
+    -D "FOLDER=${PROJECT_BINARY_DIR}/readme" -P "${PROJECT_SOURCE_DIR}/cmake/check_readme.cmake")
+  set_tests_properties(readme_command PROPERTIES TIMEOUT 300)
+  # A command that forgets a folder.
+  add_test(NAME sample_readme_command COMMAND ${CMAKE_COMMAND} -D "EXPECTED=command.md fails:"
+    -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${readme_check}
+    -D "PAGE=${PROJECT_SOURCE_DIR}/tests/samples/guide/command.md"
+    -D "FOLDER=${PROJECT_BINARY_DIR}/readme_sample"
+    -P "${PROJECT_SOURCE_DIR}/cmake/check_readme.cmake")
+endif()
 
 # A page that says another thing, and pages whose blocks nobody would read.
 blinky_guide_program(sample_guide_output tests/samples/guide/output.md)

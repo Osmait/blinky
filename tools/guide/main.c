@@ -1,4 +1,5 @@
-// Takes the code out of a page of `docs/guide/`, so that a test builds it and runs it.
+// Takes the code out of a page of `docs/guide/`, or of `README.md`, so that a test builds it and
+// runs it.
 //
 // Usage: `guide LANGUAGE PAGE FILE` writes the blocks of a language, each line in its own place, so
 // that a mistake of the compiler has the line of the page. `guide output PAGE FILE` writes only the
@@ -18,7 +19,7 @@
 #define LINE_BYTES_MAX 512U
 
 // Of any other one there is no test, and it is probably a mistake.
-static const char *const languages[] = {"c", "js", "output", "cmake", "sh", "html"};
+static const char *const languages[] = {"c", "js", "output", "cmake", "sh", "html", "zig"};
 
 static _Noreturn void stop(const char *page, uint32_t line, const char *reason) {
     (void)fprintf(stderr, "%s:%u: %s\n", page, (unsigned)line, reason);
