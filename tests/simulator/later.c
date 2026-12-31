@@ -51,7 +51,7 @@ void sim_events_run(sim *self) {
         const sim_event event = self->events[first];
         self->events_count -= 1;
         self->events[first] = self->events[self->events_count];
-        sim_choices_set(self, event.choices);
+        sim_choices_set(self, event.choices, UINT32_MAX);
         event.run(self, &event);
     }
 }

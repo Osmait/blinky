@@ -138,7 +138,8 @@ struct sim_server;
 struct sim {
     app_memory memory;
     blk_allocator allocator;
-    uint64_t choices; // The ones that are left of this step.
+    uint64_t choices;      // The ones that are left of this step.
+    uint64_t choices_left; // The most that they may be.
     uint64_t choices_first;
     uint64_t refills;
     uint32_t clock;
@@ -204,11 +205,13 @@ extern const uint32_t sim_actions_count;
 
 // Choosing ----------------------------------------------------------------------------------------
 
-/// A number less than `count`, from the choices of the step. When they end it is always zero.
+/// A number less than `count`, from the choices of the step. When they end there are new ones, and
+/// with a step of zero it is always zero.
 uint32_t sim_choose(sim *self, uint32_t count);
-/// From here on they are of these numbers.
-void sim_choices_set(sim *self, uint64_t choices);
-/// New ones that come from the first ones of the step, for what takes many of them.
+/// From here on they are of this number, which could have been any one up to `choices_max`.
+void sim_choices_set(sim *self, uint64_t choices, uint64_t choices_max);
+/// New ones that come from the first ones of the step. What does it has the same ones after it,
+/// whatever it chose before.
 void sim_choices_refill(sim *self);
 /// The first number that has not been used for anything else.
 uint32_t sim_number(sim *self);

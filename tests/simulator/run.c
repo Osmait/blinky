@@ -94,11 +94,20 @@ static uint64_t run_bytes_take(const uint8_t *bytes, size_t bytes_count, size_t 
     return number;
 }
 
+/// The bytes of a step are less than the choices that it has, and a number that ends early is the
+/// first one of everything from there on. So the bytes that lack come from the other ones.
+static uint64_t run_choices_fill(uint64_t choices) {
+    test_random random = {.state = choices};
+    if (choices == 0) return 0;
+    return choices | (run_number(&random) << (8U * (STEP_BYTES - 1U)));
+}
+
 sim_run sim_run_of_bytes(const uint8_t *bytes, size_t bytes_count) {
     sim_run run = {.setup = run_bytes_take(bytes, bytes_count, 0, 8)};
     for (size_t at = 8; at < bytes_count && run.steps_count < SIM_STEPS_MAX; at += STEP_BYTES) {
         run.steps[run.steps_count] = (sim_step){.action = bytes[at] % sim_actions_count,
-            .choices = run_bytes_take(bytes, bytes_count, at + 1U, STEP_BYTES - 1U)};
+            .choices = run_choices_fill(
+                run_bytes_take(bytes, bytes_count, at + 1U, STEP_BYTES - 1U))};
         run.steps_count += 1;
     }
     return run;
@@ -153,7 +162,7 @@ void sim_run_write(const sim_run *run, char *text, size_t text_max) {
 
 /// Nothing waits any more: no question, no sequence, and nobody replaces.
 static void run_quiet(sim *self) {
-    sim_choices_set(self, 0);
+    sim_choices_set(self, 0, UINT64_MAX);
     sim_background_end(self);
     for (uint32_t index = 0; index < SIM_EDITORS_MAX; index += 1) {
         sim_editor *editor = &self->editors[index];
@@ -231,7 +240,7 @@ static _Noreturn void run_assert(
 static void run_step(sim *self, const sim_step *step) {
     const sim_action *action = &sim_actions[step->action];
     sim_say(self, "%s:%" PRIx64, action->name, step->choices);
-    sim_choices_set(self, step->choices);
+    sim_choices_set(self, step->choices, UINT64_MAX);
     action->run(self);
     if (self->has_ended) return;
     sim_events_run(self);

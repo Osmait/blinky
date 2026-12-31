@@ -51,7 +51,7 @@ static const struct {
         "vim_keys:0 vim_click:d05"},
     {"the first text of two edits was the one of the second", "x0 edits:2933067f7623"},
     {"the indentation of a paste had no room",
-        "xb46f close:7830c57d5ddb4699 promise:aa81 sequence:7b"},
+        "x56 close:7830c57d5ddb4699 sequence:ac sequence:eed"},
     {"a command said nothing of a paste that waits",
         "x3145b sequence:17e command:14712c16c7677f9c history:7"},
     {"a rename for a file that was closed and opened again",
@@ -62,12 +62,9 @@ static const struct {
         "find_go:0 ask:a3761 sequence:543f type:0 server:e089 fold:0 history:0 vim_keys:0 "
         "server:0 next_edit:0"},
     {"Vim read letters that the document had moved",
-        "x8cdeabb64f3bef47 promise:f1a180b59452d293 format:ec8f vim_keys:103e4f4e2e21ece0 "
-        "vim_line:0 vim_app:0 fold:0 vim_keys:ef12 command:0 vim_keys:0 vim_keys:0 vim_keys:0 "
-        "find:0 view:0 vim_keys:0 ask:0 echoes:0 fold:0 window:d914ee7cb0 format:0 "
-        "suggest:6cd22251e20a899c window:61c9abd6eca6d14d edit:5 promise:0 format:0 window:9 "
-        "vim_keys:ef04 vim_keys:0 vim_keys:0 edit:0 vim_keys:0 vim_keys:0 vim_question:0 "
-        "edit:c94f3ae3acdc9e9 vim_keys:9e91 find:0 select:0 vim_click:0 vim_keys:4a vim_keys:0"},
+        "x9c53e7fcf74f7d45 room:0 suggest:d6a470 suggest:a9d2d69c6216766 vim_keys:22 format:0 "
+        "suggest:8b4180 vim_keys:3b719c2a5fb1788b vim_keys:8b11c20ff2de edit:5e03d0 edit:0 "
+        "vim_keys:7cee2831e7d891fe promise:8b44e00f8bb22136 room:e934"},
     {"a key between two rounds of replacing all ended their step of undo",
         "xf5d716b22e749ea4 sequence:0 paste:67479edd7c3 snippet:863e6998d6f1fbb1 replace_all:fc "
         "command:0 occurrences:0 edits:0 vim_keys:0 command:0 command:0 command:0"},
@@ -83,11 +80,7 @@ static const struct {
     {"an occurrence of a find with a pattern, which is refused",
         "x0 setting:59c456c0 occurrences:2ba2007a069c503 command:8a5f17937e14467"},
     {"an answer about the saved file while the text had more",
-        "x20bc14bdfb7e990e format:418084be81a1252f type:7fab9638b4678943 type:46ece9fb394a1e85 "
-        "command:f6b92405db277282 next_edit:b8627100c8830236 background:74d785aa00820e7e "
-        "hide:7c82d1daef1aa5a9 type_apart:7ca44c4f345aa0ac snippet:f4a4f217ebce5e17 "
-        "command:29b1ac17b221fc29 step:1b6384940c75ab01 snippet:2afd9ca25a4bbd5a "
-        "mark:6668fbbc6fd97dd1"},
+        "x2eb67620866cbfd0 open:0 link:d0d6cf link:0 fold:0 command:0 suggest:0"},
     {"a cursor before a hint of several rows was above the screen",
         "x7a1139dd42cb8478 type:73d edit:6 item:bf31d629afc25a35 type:e3"},
     {"undo after an arrow in a snippet took what was typed before it", "x0 vim_click_insert:9"},
@@ -121,7 +114,8 @@ static void simulator_texts_stay(void) {
     static const uint32_t lines[][2] = {{1, 1}, {1, 100}, {100, 1}, {7, 7}};
     for (size_t index = 0; index < sizeof(lines) / sizeof(lines[0]); index += 1) {
         const uint64_t second = simulator_long(lines[index][1], 1);
-        sim_choices_set(&self, simulator_long(lines[index][0], 0) + (LONG_CHOICES * second));
+        sim_choices_set(
+            &self, simulator_long(lines[index][0], 0) + (LONG_CHOICES * second), UINT64_MAX);
         const blk_piece text = sim_words(&self);
         static uint8_t before[SIM_TEXTS_BYTES];
         TEST_CHECK(text.text_bytes > 0 && text.text_bytes <= sizeof(before));
@@ -131,6 +125,53 @@ static void simulator_texts_stay(void) {
         TEST_CHECK(memcmp(before, text.text, (size_t)text.text_bytes) == 0);
         sim_words_check(&self);
     }
+}
+
+#define CHOICES_OF 256U
+#define CHOICES_TURNS 100U // Many more than what fits in the number of a step.
+#define CHOICES_STEPS 64U
+
+/// Whatever an action chose before, what it chooses then may be any one, and not always the first.
+/// With zero it is always the first one.
+static void choices_check(uint64_t choices_max, const uint64_t *numbers) {
+    static sim self;
+    uint32_t others[CHOICES_TURNS] = {0};
+    for (uint32_t step = 0; step < CHOICES_STEPS; step += 1) {
+        sim_choices_set(&self, numbers[step], choices_max);
+        for (uint32_t turn = 0; turn < CHOICES_TURNS; turn += 1) {
+            if (sim_choose(&self, CHOICES_OF) != 0) others[turn] += 1;
+        }
+    }
+    for (uint32_t turn = 0; turn < CHOICES_TURNS; turn += 1) {
+        TEST_CHECK(others[turn] > CHOICES_STEPS / 2U);
+    }
+    sim_choices_set(&self, 0, choices_max);
+    for (uint32_t turn = 0; turn < CHOICES_TURNS; turn += 1) {
+        TEST_CHECK(sim_choose(&self, CHOICES_OF) == 0);
+    }
+}
+
+static void simulator_choices_last(void) {
+    uint8_t bytes[8U + (CHOICES_STEPS * 6U)];
+    uint64_t numbers[CHOICES_STEPS];
+    uint64_t numbers_later[CHOICES_STEPS];
+    test_random random = {.state = 3};
+    for (uint32_t step = 0; step < CHOICES_STEPS; step += 1) {
+        numbers_later[step] = test_random_next(&random);
+        numbers[step] = (numbers_later[step] << 32U) | test_random_next(&random);
+    }
+    choices_check(UINT64_MAX, numbers);
+    choices_check(UINT32_MAX, numbers_later);
+    // Each step of the fuzzer has fewer bytes.
+    for (size_t index = 0; index < sizeof(bytes); index += 1) {
+        bytes[index] = (uint8_t)test_random_next(&random);
+    }
+    const sim_run given = sim_run_of_bytes(bytes, sizeof(bytes));
+    TEST_CHECK(given.steps_count == CHOICES_STEPS);
+    for (uint32_t step = 0; step < CHOICES_STEPS; step += 1) {
+        numbers[step] = given.steps[step].choices;
+    }
+    choices_check(UINT64_MAX, numbers);
 }
 
 #define NUMBERS 8U
@@ -225,6 +266,7 @@ int main(void) {
         TEST_CASE(simulator_seeds_4),
         TEST_CASE(simulator_found),
         TEST_CASE(simulator_texts_stay),
+        TEST_CASE(simulator_choices_last),
         TEST_CASE(simulator_ways),
         TEST_CASE(simulator_run_written),
     };

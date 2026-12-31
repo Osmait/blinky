@@ -31,10 +31,13 @@ There is no clock, no thread and nothing random but the seed, so the same seed i
 
 A run (`run.h`) is a number for how everything is made and a list of up to 400 steps. A step is an action and 64 bits of
 choices, and it does not depend on the others: any of them can be taken away, and the rest is still a run. Small choices
-are the simple ones, so `0` is always the plainest case. In each run some actions come six times more than usual and
+are the simple ones, so `0` is always the plainest case. An action that takes more than 64 bits gets new ones that come from
+those, inside of `sim_choose`: a number that has ended is zero for ever, and what is chosen last would always be the first of
+everything. One step of each twelve needs them. In each run some actions come six times more than usual and
 others never do: with all of them always, what needs several of one kind would hardly happen.
 
-The fuzzer gives the same steps with its bytes: 8 for how it is made, and 6 for each step.
+The fuzzer gives the same steps with its bytes: 8 for how it is made, and 6 for each step, where the bits that lack come from
+the others.
 
 ## What is always so
 

@@ -552,7 +552,7 @@ void sim_open(sim *self, uint64_t setup) {
     const bool is_said = self->is_said;
     (void)memset(self, 0, sizeof(*self));
     self->is_said = is_said;
-    sim_choices_set(self, setup);
+    sim_choices_set(self, setup, UINT64_MAX);
     self->allocator = app_allocator(&self->memory);
     self->time = 1000;
     self->look_every = looks[sim_choose(self, 4)];
@@ -576,7 +576,7 @@ void sim_open(sim *self, uint64_t setup) {
         if (index == 2 && sim_choose(self, 2) == 0) continue;
         sim_editor_open(self, &self->editors[index], sim_any_document(self));
     }
-    sim_choices_set(self, 0);
+    sim_choices_set(self, 0, UINT64_MAX);
     sim_look(self);
 }
 

@@ -13,14 +13,19 @@
 
 uint32_t sim_choose(sim *self, uint32_t count) {
     TEST_CHECK(count > 0);
+    // A number that has ended is zero for ever, and the rest would be the first one of everything.
+    if (self->choices_left < count) sim_choices_refill(self);
     const uint32_t chosen = (uint32_t)(self->choices % count);
     self->choices /= count;
+    self->choices_left /= count;
     return chosen;
 }
 
-void sim_choices_set(sim *self, uint64_t choices) {
+void sim_choices_set(sim *self, uint64_t choices, uint64_t choices_max) {
+    TEST_CHECK(choices <= choices_max);
     self->choices = choices;
     self->choices_first = choices;
+    self->choices_left = choices_max;
     self->refills = 0;
     self->texts_bytes = 0;
     self->given_count = 0;
@@ -32,6 +37,7 @@ void sim_choices_refill(sim *self) {
     test_random more = {.state = self->choices_first ^ (self->refills * 0xD1B54A32D192ED03U)};
     const uint64_t high = test_random_next(&more);
     self->choices = (high << 32U) | test_random_next(&more);
+    self->choices_left = UINT64_MAX;
 }
 
 uint32_t sim_number(sim *self) {
