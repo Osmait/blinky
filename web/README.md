@@ -22,6 +22,7 @@ The element needs a height. The colours follow the `color-scheme` of the page, a
 | What to import | What it is |
 | --- | --- |
 | `@osmait/blinky/editor` | An editor in an element: the keyboard, the mouse, telephones, input methods, the clipboard, screen readers, and a box to find |
+| `@osmait/blinky/react` | The same as a component: `<Blinky text={text} onChange={setText} language="javascript" />` |
 | `@osmait/blinky` | Only the core, for who paints in another way. It also works in node and in a worker |
 | `@osmait/blinky/fast` | The address of a larger module, 14 to 23% faster over long files: `create(element, { source: fast })` |
 

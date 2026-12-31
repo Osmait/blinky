@@ -124,9 +124,36 @@ const unmount = mount(document.body.appendChild(document.createElement("div")), 
 await unmount();
 ```
 
-In React this is `useEffect(() => { const leave = mount(place.current, options); return () => { leave(); }; }, [])`, with a `ref`
-in an empty `div`. In Svelte it is an action, and in Vue `onMounted` and `onUnmounted`. The element is of the editor: the framework
+For React there is [a component](#in-react). In Svelte this is an action, and in Vue `onMounted` and `onUnmounted`. The element is of the editor: the framework
 puts nothing in it. All the editors of a page share one module, which is loaded once.
+
+## In React
+
+`@osmait/blinky/react` is a component, for React 18 or later, which is the one of the app:
+
+```jsx
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
+import { Blinky } from "@osmait/blinky/react";
+
+function App() {
+    const [text, setText] = useState("let a = 1;\n");
+    return <Blinky text={text} onChange={setText} language="javascript" options={{ tabSize: 2 }} style={{ height: 300 }} />;
+}
+
+createRoot(document.getElementById("root")).render(<App />);
+```
+
+- When `text` is another one, as after a formatter or a button, only what is not the same changes, in one step of undo, and the cursors stay in their
+  text. A text that `onChange` gave does nothing when it comes back, so it may come late.
+- `text` does not stop who writes: that is `options={{ readOnly: true }}`. Without `text`, or without `onChange`, the editor has its own.
+- `ref`, and `onReady`, give the editor of this page, with all that it has. `ref` is null until the module is there.
+- For another file give another `key`, as `<Blinky key={path} ... />`: it is another editor, with its own undo.
+- `options` are the ones of `create`. The ones that `editor.options` takes may change. If one is taken out, `theme`, `readOnly`, `wrap`, `lineNumbers`,
+  `find` and `keys` are as usual again, and the others stay: say their value.
+- If the module does not come, `onError` has the error, or the nearest boundary of errors.
+- `onChange` copies all the text each time. With a text of many MB, leave it out and read `text` of the editor when you save.
+- In a server it is an empty `div`. The rest of its properties, as `className` and `style`, go to that `div`, which needs a height.
 
 ## Several files
 

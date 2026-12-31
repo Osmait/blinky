@@ -8,6 +8,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   colours as variables of CSS, the keyboard, input methods, telephones, the clipboard, a box to find and a screen reader
   ([how](docs/guide/page.md)). The web site and `examples/web/` use it. The core alone is `@osmait/blinky`.
   That is its name in npm, where it is not yet.
+- `@osmait/blinky/react` is a component of React over that editor: `<Blinky text={text} onChange={setText} />`. React is an optional peer dependency
+  ([how](docs/guide/page.md)).
+- Setting `text` of an editor of the package changes only what is not the same, and the cursors stay in their text.
 - The package has both builds of its module, and `@osmait/blinky/fast` is the address of the second one. `load` reads its module in node too, without
   being given its bytes, and says what came when an address gives something that is not a module.
 - An app in Rust has two crates in `rust/`: `blinky`, which is safe, and `blinky-sys`, with the raw declarations, which compiles the library with

@@ -4,7 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { escape } from "./markdown.mjs";
 
-const NAMES = { sh: "shell", js: "javascript", ts: "typescript", h: "c", py: "python", md: "markdown", yml: "yaml" };
+const NAMES = { sh: "shell", js: "javascript", jsx: "javascript", ts: "typescript", h: "c", py: "python", md: "markdown", yml: "yaml" };
 const ROW = 10;
 
 export async function colourist(folder) {

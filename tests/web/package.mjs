@@ -21,7 +21,7 @@ const npm = (...values) => execFileSync("npm", values, { cwd: folder, encoding: 
 const [packed] = JSON.parse(npm("pack", "--json", "--pack-destination", out));
 const WANTED = ["LICENSE", "README.md", "THIRD_PARTY_NOTICES.md", "blinky-fast.wasm", "blinky.d.ts", "blinky.js",
     "blinky.wasm", "editor.d.ts", "editor.js", "fast.d.ts", "fast.js", "find.js", "keys.js", "look.js", "memory.js",
-    "package.json"];
+    "package.json", "react.d.ts", "react.js"];
 assert.deepEqual(packed.files.map((file) => file.path).toSorted(), WANTED.toSorted());
 execFileSync("tar", ["-xzf", path.join(out, packed.filename), "-C", installed, "--strip-components", "1"]);
 
@@ -31,7 +31,9 @@ const version = ["MAJOR", "MINOR", "PATCH"].map((part) =>
 assert.equal(manifest.version, version);
 // A name with a scope is private in npm, unless it says so. And nobody publishes it by mistake.
 assert.deepEqual([manifest.name, manifest.publishConfig, manifest.private], ["@osmait/blinky", { access: "public" }, true]);
-assert.equal(manifest.dependencies ?? manifest.peerDependencies, undefined);
+assert.equal(manifest.dependencies, undefined);
+// Only one file asks for React, and npm does not bring it to who does not have it.
+assert.deepEqual([manifest.peerDependencies, manifest.peerDependenciesMeta], [{ react: ">=18" }, { react: { optional: true } }]);
 for (const [name, to] of Object.entries(manifest.exports)) {
     for (const file of typeof to === "string" ? [to] : Object.values(to)) {
         assert(fs.existsSync(path.join(installed, file)), `${name} goes to ${file}, which is not there`);
@@ -43,7 +45,8 @@ for (const file of WANTED.filter((name) => /\.(js|ts)$/.test(name))) {
     for (const [, to] of text.matchAll(/(?:from |import\(|new URL\()"(\.[^"]+)"/g)) {
         assert(fs.existsSync(path.join(installed, to)), `${file} asks for ${to}, which is not there`);
     }
-    assert.doesNotMatch(text, /from "(?!\.)/, `${file} asks for another package`);
+    const others = [...text.matchAll(/from "([^."][^"]*)"/g)].map(([, name]) => name);
+    assert.deepEqual(others, file.startsWith("react.") ? ["react"] : [], `${file} asks for another package`);
 }
 
 // By its name -------------------------------------------------------------------------------------------------------

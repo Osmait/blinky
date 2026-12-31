@@ -72,4 +72,10 @@ TypeScript would be dependencies, so these are by hand. The page and the script 
 All but esbuild and bun was done again, the same day, when its name became `@osmait/blinky`.
 
 TypeScript 6.0.3 with `strict` and `exactOptionalPropertyTypes` takes the types, with `bundler` and with `nodenext`, and refuses an event and a
-colour that do not exist. Nobody has tried webpack, Firefox or Safari, a real telephone, or a screen reader that a person hears.
+colour that do not exist.
+
+`@osmait/blinky/react` was tried in the same way with React 19.3.1: the example of the guide with Vite 8.4.2, its server and what it builds, and its
+types in both ways. Installing the package brings no React. Vite says that `"use client"` may be lost in what it builds: it is for who renders in
+a server, and in a page nothing is wrong without it.
+
+Nobody has tried webpack, Next, React 18, Firefox or Safari, a real telephone, or a screen reader that a person hears.

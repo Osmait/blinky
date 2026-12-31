@@ -58,6 +58,7 @@ case. So both builds are in the package, which takes twice as much in the disk o
   that it sees are not the text.
 - **A height of its own.** The element has one, as with a picture. An editor that grows with its text is an option for later.
 - **Components of React, Vue and the others.** `create` and `destroy` are what one of them needs, and the guide has one in ten lines.
+  ADR 0027 has the one of React.
 - **The module inside of the JavaScript**, in base 64: it is a third larger, and it is read twice.
 - **Publishing it.** `private` of `package.json` stops `npm publish` until the owner takes it out.
 

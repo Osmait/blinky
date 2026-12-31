@@ -17,10 +17,13 @@
   "exports": {
     ".": { "types": "./blinky.d.ts", "default": "./blinky.js" },
     "./editor": { "types": "./editor.d.ts", "default": "./editor.js" },
+    "./react": { "types": "./react.d.ts", "default": "./react.js" },
     "./fast": { "types": "./fast.d.ts", "default": "./fast.js" },
     "./blinky.wasm": "./blinky.wasm",
     "./blinky-fast.wasm": "./blinky-fast.wasm",
     "./package.json": "./package.json"
   },
+  "peerDependencies": { "react": ">=18" },
+  "peerDependenciesMeta": { "react": { "optional": true } },
   "files": ["*.js", "*.d.ts", "*.wasm", "THIRD_PARTY_NOTICES.md"]
 }

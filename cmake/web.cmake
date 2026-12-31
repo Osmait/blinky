@@ -69,7 +69,7 @@ blinky_web_module(blinky_web "${web_folder}" blinky ${BLK_WEB_LANGUAGES})
 function(blinky_web_files folder)
   configure_file(web/package.json.in "${folder}/package.json" @ONLY)
   foreach(file README.md blinky.d.ts blinky.js editor.d.ts editor.js fast.d.ts fast.js find.js keys.js
-      look.js memory.js)
+      look.js memory.js react.d.ts react.js)
     configure_file("web/${file}" "${folder}/${file}" COPYONLY)
   endforeach()
   # Who copies the folder has to carry them.
@@ -140,6 +140,13 @@ blinky_web_test(web_package "${PROJECT_SOURCE_DIR}/tests/web/package.mjs" "${web
   "${PROJECT_BINARY_DIR}/web-package" "${PROJECT_SOURCE_DIR}/include/blinky.h")
 foreach(part writing pointing app page)
   blinky_web_test(web_editor_${part} "${PROJECT_SOURCE_DIR}/tests/web/editor.mjs" "${web_folder}" ${part})
+endforeach()
+# React is of others, and is not in this repository: whoever has it in a folder says where it is, or puts it
+# in `build/try/react`. Without it the test says that it is skipped.
+set(BLK_REACT "${PROJECT_SOURCE_DIR}/build/try/react/node_modules" CACHE PATH "Where react and react-dom are")
+foreach(part server writing outside options leaving)
+  blinky_web_test(web_react_${part} "${PROJECT_SOURCE_DIR}/tests/web/react.mjs" "${web_folder}"
+    "${PROJECT_BINARY_DIR}/web-react-${part}" "${BLK_REACT}" "${PROJECT_SOURCE_DIR}/docs/guide/page.md" ${part})
 endforeach()
 blinky_web_test(web_page "${PROJECT_SOURCE_DIR}/tests/web/page.mjs" "${page_folder}")
 # The web site, with the languages of the code that it has. `site/README.md` says how to see it.

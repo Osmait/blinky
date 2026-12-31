@@ -78,6 +78,40 @@ const isInMargin = ({ paint }) =>
     paint.some((one) => ["glyph", "lines", "firstLine", "margin"].includes(one));
 const isBehind = ({ paint }) => paint.some((one) => one === "back" || one === "block");
 
+const bytesOf = (text) => new TextEncoder().encode(text).length;
+const isHalf = (unit) => unit >= 0xDC00 && unit <= 0xDFFF; // The second one of a pair.
+
+// Changes only what is between the first letter and the last one that are others, so the cursors stay in
+// their text. One that was in the middle goes to the same line and column.
+function textPut(core, wanted) {
+    const { document } = core;
+    const now = document.text();
+    if (now === wanted) return "nothingToDo";
+    const most = Math.min(now.length, wanted.length);
+    let first = 0;
+    while (first < most && now.charCodeAt(first) === wanted.charCodeAt(first)) first += 1;
+    if (isHalf(now.charCodeAt(first)) || isHalf(wanted.charCodeAt(first))) first -= 1;
+    let last = 0;
+    while (last < most - first &&
+        now.charCodeAt(now.length - 1 - last) === wanted.charCodeAt(wanted.length - 1 - last)) last += 1;
+    if (last > 0 && isHalf(now.charCodeAt(now.length - last))) last -= 1;
+    const start = bytesOf(now.slice(0, first));
+    const end = start + bytesOf(now.slice(first, now.length - last));
+    const isInside = (place) => place > start && place < end;
+    const before = core.selections.map(({ anchor, cursor }) => [anchor, cursor].map((place) =>
+        isInside(place) ? document.positionOf(place) : null));
+    const result = document.edit([{ start, end, text: wanted.slice(first, wanted.length - last) }]);
+    if (result !== "ok" || !before.flat().some((one) => one !== null)) return result;
+    const after = core.selections;
+    if (after.length !== before.length) return result; // Some of them are one now.
+    core.select(after.map(({ anchor, cursor }, index) => {
+        const [from, to] = before[index];
+        return { anchor: from === null ? anchor : document.placeOf(from),
+            cursor: to === null ? cursor : document.placeOf(to) };
+    }));
+    return result;
+}
+
 class Editor {
     #blinky;
     #forget; // The module failed, so nobody else gets it.
@@ -158,10 +192,8 @@ class Editor {
 
     get text() { return this.core.document.text(); }
     set text(text) {
-        this.act(({ document }) => {
-            if (document.text() === text) return "nothingToDo";
-            return document.edit([{ start: 0, end: document.end().byte, text }]);
-        });
+        const wanted = String(text).replaceAll("\r\n", "\n"); // As the core has it.
+        this.act((core) => textPut(core, wanted));
     }
 
     get language() { return this.core.document.language; }
