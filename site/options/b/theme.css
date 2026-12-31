@@ -1,41 +1,15 @@
-/* A paint is its field, its ink, the sheet of the code over it and one strong colour. */
+/* A paint is a ground and an ink, and what is between them comes from both. */
 @font-face { font-family: "Cantarell"; src: url(fonts/cantarell.woff2) format("woff2"); font-weight: 100 800; font-display: swap; }
 @font-face { font-family: "Maple Mono"; src: url(fonts/maple-mono.woff2) format("woff2"); font-display: swap; }
-:root { color-scheme: light; --sans: "Cantarell", "Open Sans", system-ui, sans-serif; --display: var(--sans); --mono: "Maple Mono"; --radius: 14px;
-    --ground: #bba9ff; --ink: #1f1147; --soft: #3b2a70; --line: #8f7ad9; --panel: #fcfaff; --on-panel: #1f1147;
-    --band: #1f1147; --on-band: #e9e2ff; --link: #1f1147;
-    --code-back: #fcfaff; --code-text: #1f1147; --code-dim: #75669f; --code-selection: #d9ceff; --code-match: #ffe08a;
-    --code-guide: #e4dcfa; --code-cursor: #6a1fd0;
-    --k-comment: #6f629a; --k-keyword: #6a1fd0; --k-type: #0f6a63; --k-string: #a13a12; --k-number: #a3195b;
-    --k-operator: #5b4d86; --k-name: #0b5a9c; --k-function: #0b5a9c; --k-invalid: #c01818;
-    --k-bracket1: #6a1fd0; --k-bracket2: #a3195b; --k-bracket3: #0f6a63; }
-[data-paint="butter"] { --ground: #ffd95a; --ink: #33260a; --soft: #5a4513; --line: #c79f22; --panel: #fffbec; --on-panel: #33260a;
-    --band: #33260a; --on-band: #ffe99a; --link: #33260a;
-    --code-back: #fffbec; --code-text: #33260a; --code-dim: #80703f; --code-selection: #ffe48c; --code-match: #ffc2a3;
-    --code-guide: #f0e4b8; --code-cursor: #b3400e; --k-comment: #7a6a3b; --k-keyword: #a8390b; --k-type: #17657a;
-    --k-string: #4c6b10; --k-number: #9b2563; --k-operator: #6b5a28; --k-name: #17657a; --k-function: #17657a;
-    --k-bracket1: #a8390b; --k-bracket2: #17657a; --k-bracket3: #9b2563; }
-[data-paint="chalk"] { --ground: #e8ebee; --ink: #16181d; --soft: #474d57; --line: #b3bac3; --panel: #ffffff; --on-panel: #16181d;
-    --band: #16181d; --on-band: #e8ebee; --link: #16181d;
-    --code-back: #ffffff; --code-text: #16181d; --code-dim: #6c7380; --code-selection: #cfe0f7; --code-match: #ffe08a;
-    --code-guide: #e3e6ea; --code-cursor: #0a5fd0; --k-comment: #666d79; --k-keyword: #0a55bd; --k-type: #0f6a63;
-    --k-string: #9a3b12; --k-number: #a3195b; --k-operator: #4b525d; --k-name: #6a2fb0; --k-function: #6a2fb0;
-    --k-bracket1: #0a55bd; --k-bracket2: #a3195b; --k-bracket3: #0f6a63; }
-[data-paint="sea"] { color-scheme: dark; --ground: #0a5f8f; --ink: #ffffff; --soft: #d5ecfb; --line: #4d95bd; --panel: #062f49; --on-panel: #e8f6ff;
-    --band: #c9ebff; --on-band: #062f49; --link: #ffffff;
-    --code-back: #062f49; --code-text: #e8f6ff; --code-dim: #86aec6; --code-selection: #13628e; --code-match: #705416;
-    --code-guide: #14455f; --code-cursor: #ffd95a; --k-comment: #93b9cf; --k-keyword: #ffd95a; --k-type: #8ff0dd;
-    --k-string: #ffb997; --k-number: #ffb0d8; --k-operator: #b7d6e8; --k-name: #a8d8ff; --k-function: #a8d8ff; --k-invalid: #ff9c9c;
-    --k-bracket1: #ffd95a; --k-bracket2: #ffb0d8; --k-bracket3: #8ff0dd; }
-[data-paint="pine"] { color-scheme: dark; --ground: #0f4a3c; --ink: #e6f8dd; --soft: #bfdfc5; --line: #47806d; --panel: #07291f; --on-panel: #e6f8dd;
-    --band: #cdf2b4; --on-band: #07291f; --link: #e6f8dd;
-    --code-back: #07291f; --code-text: #e6f8dd; --code-dim: #83ab97; --code-selection: #1f6450; --code-match: #6a5410;
-    --code-guide: #174436; --code-cursor: #cdf2b4; --k-comment: #8cb39f; --k-keyword: #b9f08e; --k-type: #8fe3f0;
-    --k-string: #ffd08a; --k-number: #ffb3c0; --k-operator: #afd3bf; --k-name: #d3c4ff; --k-function: #d3c4ff; --k-invalid: #ff9c9c;
-    --k-bracket1: #b9f08e; --k-bracket2: #ffd08a; --k-bracket3: #8fe3f0; }
-[data-paint="brick"] { color-scheme: dark; --ground: #a83018; --ink: #fff0e6; --soft: #ffdccb; --line: #dd7a62; --panel: #35100a; --on-panel: #fff0e6;
-    --band: #ffd9c2; --on-band: #35100a; --link: #fff0e6;
-    --code-back: #35100a; --code-text: #fff0e6; --code-dim: #c09a8c; --code-selection: #7a2a17; --code-match: #6b5312;
-    --code-guide: #552217; --code-cursor: #ffd95a; --k-comment: #c7a294; --k-keyword: #ffb38a; --k-type: #9be8d8;
-    --k-string: #ffe08a; --k-number: #ffb3d6; --k-operator: #e3c0b1; --k-name: #c8d4ff; --k-function: #c8d4ff; --k-invalid: #ff9c9c;
-    --k-bracket1: #ffb38a; --k-bracket2: #ffe08a; --k-bracket3: #9be8d8; }
+:root { color-scheme: light; --sans: "Cantarell", "Open Sans", system-ui, sans-serif; --mono: "Maple Mono";
+    --ground: #efeafd; --ink: #2b1c5a; --hue: #7a2bb5; --other: #a33c1c; }
+[data-paint="butter"] { --ground: #fbf0cb; --ink: #3d2f0a; --hue: #a03c08; --other: #3f6212; }
+[data-paint="pine"] { color-scheme: dark; --ground: #12332b; --ink: #dcefe2; --hue: #a9e08a; --other: #f0c27a; }
+[data-paint="night"] { color-scheme: dark; --ground: #17162a; --ink: #e4e1f5; --hue: #b9a5ff; --other: #f2b48c; }
+:root { --soft: color-mix(in oklab, var(--ink) 74%, var(--ground)); --line: color-mix(in oklab, var(--ink) 16%, var(--ground));
+    --code-back: color-mix(in oklab, var(--ink) 5%, var(--ground)); --code-text: var(--ink); --code-dim: var(--soft);
+    --code-selection: color-mix(in oklab, var(--hue) 24%, var(--ground)); --code-match: color-mix(in oklab, var(--other) 28%, var(--ground));
+    --code-guide: var(--line); --code-cursor: var(--hue);
+    --k-comment: var(--soft); --k-keyword: var(--hue); --k-type: var(--hue); --k-string: var(--other); --k-number: var(--other);
+    --k-operator: var(--soft); --k-name: var(--ink); --k-function: var(--ink); --k-invalid: var(--other);
+    --k-bracket1: var(--soft); --k-bracket2: var(--hue); --k-bracket3: var(--other); }

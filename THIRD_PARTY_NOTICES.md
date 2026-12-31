@@ -43,7 +43,7 @@ What is only in `parity/`, `data/unicode/`, `tests/` and `site/` never goes in a
 | Keys and texts of the tests of the Vim mode of CodeMirror 5, without what they expect | `parity/recorded/vim-codemirror.tsv` | 5 | MIT, below |
 | The logarithm of FDLIBM | `table_logarithm` in `src/features/diff_table.c` | 5.3 | The notice below |
 | The letters that look like one of ASCII in each language, and the ones that are not seen, as VS Code has them | `src/language/lookalike_tables.h` | the commit below | MIT |
-| The fonts of the web site, cut to the letters that it uses: Archivo, Cantarell, Roboto Flex, Adwaita Mono, JetBrains Mono and Maple Mono | `site/fonts/` | 2.001, 0.311, 3.100, 34.8.0, 2.304 and 7.900 | SIL Open Font License 1.1, in `site/fonts/OFL.txt` |
+| The fonts of the web site, cut to the letters that it uses: Archivo, Cantarell, Adwaita Mono, JetBrains Mono and Maple Mono | `site/fonts/` | 2.001, 0.311, 34.8.0, 2.304 and 7.900 | SIL Open Font License 1.1, in `site/fonts/OFL.txt` |
 | What the tests of VS Code about text do and expect | `parity/recorded/` | `efda38e70c05a91a89e6d8261990aa2463b935bd` | MIT |
 
 ## Unicode License V3

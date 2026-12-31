@@ -1,13 +1,14 @@
-/* The blue of the editors of the eighties. A selection is the shape of the page, and yellow is only
-   for cursors and for what is pressed. */
-@font-face { font-family: "Roboto Flex"; src: url(fonts/roboto-flex.woff2) format("woff2"); font-weight: 400 900; font-stretch: 100% 151%; font-display: swap; }
-@font-face { font-family: "JetBrains Mono"; src: url(fonts/jetbrains-mono.woff2) format("woff2"); font-display: swap; }
-:root { color-scheme: dark; --sans: "Roboto Flex", "Roboto", system-ui, sans-serif; --display: var(--sans); --mono: "JetBrains Mono"; --radius: 6px;
-    --stretch: 151%;
-    --ground: #1a1fc4; --ink: #f4f5ff; --soft: #cdd4ff; --line: #5a62e6; --panel: #12159b; --on-panel: #f4f5ff;
-    --band: #12159b; --on-band: #f4f5ff; --link: #f4f5ff; --mark: #c9d2ff; --on-mark: #12159b; --hot: #ffe45c; --on-hot: #1b1a00;
-    --code-back: #12159b; --code-text: #f4f5ff; --code-dim: #a3abfb; --code-selection: #4048dd; --code-match: #7a4b9e;
-    --code-guide: #2f36c4; --code-cursor: #ffe45c;
-    --k-comment: #aeb6ff; --k-keyword: #ffe45c; --k-type: #7fe9ff; --k-string: #9dffb0; --k-number: #ffb3d6;
-    --k-operator: #cdd4ff; --k-name: #7fe9ff; --k-function: #7fe9ff; --k-invalid: #ffa3a3;
-    --k-bracket1: #ffe45c; --k-bracket2: #ffb3d6; --k-bracket3: #7fe9ff; }
+/* One blue ink over white, and the same over night. The red is only for a cursor and the texts of code. */
+@font-face { font-family: "JetBrains Mono"; src: url(fonts/jetbrains-mono.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url(fonts/jetbrains-mono-semibold.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+:root { color-scheme: light; --sans: "JetBrains Mono", ui-monospace, monospace; --mono: "JetBrains Mono";
+    --ground: #ffffff; --ink: #1a1fc4; --soft: #5a5fc4; --line: #dcddf6; --mark: #dcdffc; --hot: #c8321a;
+    --code-back: #f5f6ff; --code-text: #1a1fc4; --code-dim: #5a5fc4; --code-selection: #d3d7fb; --code-match: #fbd9d2;
+    --code-guide: #dcddf6; --code-cursor: #c8321a;
+    --k-comment: #5a5fc4; --k-keyword: #0b0e7a; --k-type: #0b0e7a; --k-string: #b32a14; --k-number: #b32a14;
+    --k-operator: #5a5fc4; --k-name: #1a1fc4; --k-function: #1a1fc4; --k-invalid: #b32a14;
+    --k-bracket1: #5a5fc4; --k-bracket2: #5a5fc4; --k-bracket3: #5a5fc4; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --ground: #0f1230; --ink: #cdd3ff; --soft: #979ee0; --line: #2a2f63; --mark: #2f3680; --hot: #ff9d85;
+    --code-back: #151940; --code-text: #cdd3ff; --code-dim: #979ee0; --code-selection: #333a8c; --code-match: #6b3540;
+    --code-guide: #2a2f63; --code-cursor: #ff9d85; --k-comment: #979ee0; --k-keyword: #ffffff; --k-type: #ffffff; --k-string: #ff9d85; --k-number: #ff9d85;
+    --k-operator: #979ee0; --k-name: #cdd3ff; --k-function: #cdd3ff; --k-invalid: #ff9d85; --k-bracket1: #979ee0; --k-bracket2: #979ee0; --k-bracket3: #979ee0; } }

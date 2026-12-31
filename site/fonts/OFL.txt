@@ -3,9 +3,9 @@ which is below. Their notices:
 
 archivo.woff2         Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
 cantarell.woff2       Copyright 2019 The Cantarell Project Authors (https://gitlab.gnome.org/GNOME/cantarell-fonts)
-roboto-flex.woff2     Copyright 2017 The Roboto Flex Project Authors (https://github.com/TypeNetwork/Roboto-Flex)
 adwaita-mono.woff2    Copyright 2015-2026, Renzhi Li (aka. Belleve Invis, belleve@typeof.net).
-jetbrains-mono.woff2  Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+jetbrains-mono.woff2, jetbrains-mono-semibold.woff2
+                      Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 maple-mono.woff2      Copyright 2022 The Maple Mono Project Authors (https://github.com/subframe7536/maple-font)
 
 -----------------------------------------------------------

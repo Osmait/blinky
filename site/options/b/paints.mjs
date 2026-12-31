@@ -1,14 +1,12 @@
-// The paints of the card. `theme.css` has what each one does to the page.
+// The paints of the page. `theme.css` has what each one does.
 export const PAINTS = [
-    { id: "lilac", name: "Lilac", card: "#bba9ff", ink: "#1f1147" },
-    { id: "butter", name: "Butter", card: "#ffd95a", ink: "#33260a" },
-    { id: "sea", name: "Sea", card: "#0a5f8f", ink: "#ffffff" },
-    { id: "pine", name: "Pine", card: "#0f4a3c", ink: "#e6f8dd" },
-    { id: "brick", name: "Brick", card: "#a83018", ink: "#fff0e6" },
-    { id: "chalk", name: "Chalk", card: "#e8ebee", ink: "#16181d" },
+    { id: "lilac", name: "Lilac", ground: "#efeafd", ink: "#2b1c5a" },
+    { id: "butter", name: "Butter", ground: "#fbf0cb", ink: "#3d2f0a" },
+    { id: "pine", name: "Pine", ground: "#12332b", ink: "#dcefe2" },
+    { id: "night", name: "Night", ground: "#17162a", ink: "#e4e1f5" },
 ];
 
 // Before anything is painted: the paint that was chosen in another page. Who likes the dark starts
 // with a dark one.
 export const early = "(()=>{let p;try{p=localStorage.getItem('blinky-paint')}catch{}" +
-    "p??=matchMedia('(prefers-color-scheme: dark)').matches?'pine':'lilac';document.documentElement.dataset.paint=p})()";
+    "p??=matchMedia('(prefers-color-scheme: dark)').matches?'night':'lilac';document.documentElement.dataset.paint=p})()";

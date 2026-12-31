@@ -21,7 +21,7 @@ const DESIGNS = ["a", "b", "c"];
 const GUIDE = "docs/guide/README.md";
 
 const { values: asked } = parseArgs({ options: { option: { type: "string" },
-    package: { type: "string", default: path.join(ROOT, "build/wasm/web") },
+    package: { type: "string", default: path.join(ROOT, "build/wasm/site-package") },
     out: { type: "string", default: path.join(ROOT, "build/site") },
     address: { type: "string", default: "https://osmait.github.io/blinky/" } } });
 if (asked.option !== undefined && !DESIGNS.includes(asked.option)) throw new Error(`there is no design ${asked.option}`);
@@ -118,9 +118,9 @@ function headOf({ title, description, place, up, styles, design, isHome = false 
 <meta property="og:description" content="${escape(description)}">
 <meta property="og:url" content="${url}">
 <meta property="og:image" content="${ADDRESS}picture.png">
-<meta property="og:image:alt" content="${escape(words.headline)}">
+<meta property="og:image:alt" content="${escape(words.headline.join(" "))}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="${design.color}">
+${design.dark ? `<meta name="theme-color" media="(prefers-color-scheme: dark)" content="${design.dark}">\n` : ""}<meta name="theme-color" content="${design.color}">
 ${isHome ? "" : `<link rel="alternate" type="text/markdown" href="${path.posix.basename(place).replace(/\.html$/, ".md")}">\n`}${
         design.fonts.filter(({ isFirst }) => isFirst).map(({ file }) =>
             `<link rel="preload" href="${up}fonts/${file}" as="font" type="font/woff2" crossorigin>\n`).join("")}${
@@ -148,13 +148,13 @@ function pageHtml(page, design) {
             `<li class="level${level}"><a href="#${id}">${escape(title)}</a></li>`).join("")}</ul></nav>`;
     const home = `${base}index.html`;
     return `${headOf({ title: `${page.title} · Blinky`, description: page.description, place: `${page.place}.html`,
-        up: base, styles: ["theme.css", "docs.css"], design })}<body class="docs">
+        up: base, styles: ["theme.css", "editor/colours.css", "docs.css"], design })}<body class="docs">
 <a class="skip" href="#content">Go to the text</a>
 <header class="top"><a class="brand" href="${home}">Blinky</a>
 <div class="search" data-search="${base}search.json" data-base="${base}" hidden><label for="search">Search</label>
 <input id="search" type="search" autocomplete="off" spellcheck="false" aria-controls="found" placeholder="Search the documentation">
 <div id="found" hidden></div></div>
-<nav aria-label="Site"><a href="${base}docs/index.html">Documentation</a><a href="${home}#agents">For agents</a><a href="https://github.com/Osmait/blinky">GitHub</a></nav></header>
+<nav aria-label="Site"><a href="${base}docs/index.html">Documentation</a><a href="https://github.com/Osmait/blinky">GitHub</a></nav></header>
 <div class="body">
 <nav class="pages" aria-label="Documentation"><details class="all" open><summary>All the pages</summary>
 ${list}
@@ -215,13 +215,13 @@ async function siteMake(out, name) {
 
     const parts = kit({ link: linkFrom("README.md", "index.html"), colour });
     write("index.html", `${headOf({ title: words.title, description: words.description, place: "index.html", up: "",
-        styles: ["theme.css", "editor/editor.css", "home.css"], design, isHome: true })}${home(parts)}</html>\n`);
+        styles: ["theme.css", "editor/colours.css", "editor/editor.css", "home.css"], design, isHome: true })}${home(parts)}</html>\n`);
     for (const file of ["theme.css", "home.css", "home.js", "picture.png"]) {
         const from = path.join(HERE, "options", name, file);
         if (fs.existsSync(from)) copy(from, file);
     }
     for (const file of ["docs.css", "docs.js"]) copy(path.join(HERE, "docs", file), file);
-    for (const file of ["editor.js", "editor.css", "theme.js"]) copy(path.join(HERE, "editor", file), `editor/${file}`);
+    for (const file of ["editor.js", "editor.css", "colours.css", "theme.js"]) copy(path.join(HERE, "editor", file), `editor/${file}`);
     write("editor/files.js", `export const files = ${JSON.stringify(demo)};\n`);
     for (const { file } of design.fonts) copy(path.join(HERE, "fonts", file), `fonts/${file}`);
     copy(path.join(HERE, "fonts/OFL.txt"), "fonts/OFL.txt");

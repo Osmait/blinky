@@ -102,8 +102,7 @@ function spanOf(piece) {
 }
 
 // A text on the screen: its rows, its keyboard and its mouse. `root` is an element with a height.
-// With `margin` it has the numbers of the lines and the arrows of the folds. A canvas measures the letters,
-// or an element, the `ruler`, if the font has more settings than a canvas knows.
+// With `margin` it has the numbers of the lines and the arrows of the folds.
 export class Screen {
     #blinky;
     #options;
@@ -129,7 +128,7 @@ export class Screen {
 
     constructor(root, blinky, options) {
         this.#blinky = blinky;
-        this.#options = { margin: true, rowHeight: 22, wrap: null, ruler: null, onFrame: null,
+        this.#options = { margin: true, rowHeight: 22, wrap: null, keepsTab: true, onFrame: null,
             onLeave: null, onFind: null, spaceTop: 0, spaceBottom: 0, label: "Code editor", ...options };
         const scroll = make("bk-scroll");
         const tall = make("bk-tall", scroll);
@@ -181,10 +180,6 @@ export class Screen {
     // The core asks once for each letter, and this is all that it knows of a font.
     measure = (letter) => {
         this.measured += 1;
-        if (this.#options.ruler) {
-            this.#options.ruler.textContent = letter;
-            return this.#options.ruler.getBoundingClientRect().width;
-        }
         return this.pen.measureText(letter).width;
     };
 
@@ -464,7 +459,7 @@ export class Screen {
     #keyDown(event) {
         if (event.isComposing || event.key === "Unidentified") return;
         const key = keyOf(event);
-        if (this.#leaves && (key === "Tab" || key === "Shift+Tab")) return; // The browser moves on.
+        if ((this.#leaves || !this.#options.keepsTab) && (key === "Tab" || key === "Shift+Tab")) return; // The browser moves on.
         if (event.key === "Shift") return;
         this.#leaves = false;
         const moves = KEYS[key.replace("Shift+", "")];
@@ -595,7 +590,6 @@ export async function editorStart(root, { files, onFrame = null, onFile = null }
             const isFolded = editor.frame().rows.some(({ fold }) => fold === "folded");
             screen.act(() => editor.fold(isFolded ? "unfoldAll" : "foldAll"));
         },
-        comment() { screen.run("lineComment"); },
         undo() { screen.run("undo"); },
         find() { if (find.hidden) findShow(); else findHide(); },
         next() { screen.act(() => screen.editor.findDo("next")); },

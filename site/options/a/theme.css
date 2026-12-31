@@ -1,19 +1,22 @@
-/* One green ink over cold paper, and orange only for what is alive. In the dark it is its negative. */
+/* Black on white, and white on black. Only code has colours. */
 @font-face { font-family: "Archivo"; src: url(fonts/archivo.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Adwaita Mono"; src: url(fonts/adwaita-mono.woff2) format("woff2"); font-display: swap; }
-:root { color-scheme: light; --sans: "Archivo", "Liberation Sans", Arial, sans-serif; --display: var(--sans);
-    --mono: "Adwaita Mono"; --radius: 0px;
-    --band: #00452e; --on-band: #eff4f1; --ground: #eff4f1; --ink: #00452e; --soft: #35604f; --line: #9dbbae;
-    --panel: #fbfdfc; --hot: #b8360b; --link: #00452e;
-    --code-back: #fbfdfc; --code-text: #00452e; --code-dim: #557a6b; --code-selection: #bfe3d2; --code-match: #ffdcae;
-    --code-guide: #cddfd7; --code-cursor: #b8360b;
-    --k-comment: #527565; --k-keyword: #0b5a9c; --k-type: #0b5a9c; --k-string: #864900; --k-number: #b8360b;
-    --k-operator: #3f6d5b; --k-name: #6b3587; --k-function: #6b3587; --k-invalid: #c01818;
-    --k-bracket1: #0b5a9c; --k-bracket2: #8a2f6b; --k-bracket3: #864900; }
-@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --band: #d3ecdf; --on-band: #06281c; --ground: #06281c;
-    --ink: #d3ecdf; --soft: #9cc5b2; --line: #2f6450; --panel: #031d14; --hot: #ff9a66; --link: #d3ecdf;
-    --code-back: #031d14; --code-text: #d3ecdf; --code-dim: #7ba792; --code-selection: #17563f; --code-match: #6d4310;
-    --code-guide: #1b4a38; --code-cursor: #ff9a66;
-    --k-comment: #86ad9b; --k-keyword: #8cc8ff; --k-type: #8cc8ff; --k-string: #f2c078; --k-number: #ff9a66;
-    --k-operator: #9cc5b2; --k-name: #dcb2f2; --k-function: #dcb2f2; --k-invalid: #ff8a8a;
-    --k-bracket1: #8cc8ff; --k-bracket2: #f0a5d5; --k-bracket3: #f2c078; } }
+:root { color-scheme: light; --sans: "Archivo", "Liberation Sans", Arial, sans-serif; --mono: "Adwaita Mono";
+    --ground: #ffffff; --ink: #111214; --soft: #63666b; --line: #e3e4e6;
+    --code-back: #f6f6f7; --code-text: #111214; --code-dim: #696c72; --code-selection: #d5e3f7; --code-match: #fbe3a6;
+    --code-guide: #e3e4e6; --code-cursor: #111214;
+    --k-comment: #696c72; --k-keyword: #1d5fae; --k-type: #1d5fae; --k-string: #8f4a14; --k-number: #8f4a14;
+    --k-operator: #4d5056; --k-name: #1b6b54; --k-function: #1b6b54; --k-invalid: #b3261e;
+    --k-bracket1: #4d5056; --k-bracket2: #4d5056; --k-bracket3: #4d5056; }
+/* The editor is dark in both. */
+.bk { --code-back: #16181b; --code-text: #eceded; --code-dim: #92969d; --code-selection: #2f4a6b; --code-match: #5f4c17;
+    --code-guide: #2d3035; --code-cursor: #ffffff;
+    --k-comment: #92969d; --k-keyword: #8fbcf5; --k-type: #8fbcf5; --k-string: #e6b48a; --k-number: #e6b48a;
+    --k-operator: #b9bcc2; --k-name: #93d3bb; --k-function: #93d3bb; --k-invalid: #ff9d96;
+    --k-bracket1: #b9bcc2; --k-bracket2: #d7b8ee; --k-bracket3: #e6b48a; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --ground: #0e0f10; --ink: #eceded; --soft: #9a9da3; --line: #2a2c30;
+    --code-back: #1a1c1f; --code-text: #eceded; --code-dim: #92969d; --code-selection: #2f4a6b; --code-match: #5f4c17;
+    --code-guide: #2d3035; --code-cursor: #ffffff;
+    --k-comment: #92969d; --k-keyword: #8fbcf5; --k-type: #8fbcf5; --k-string: #e6b48a; --k-number: #e6b48a;
+    --k-operator: #b9bcc2; --k-name: #93d3bb; --k-function: #93d3bb; --k-invalid: #ff9d96;
+    --k-bracket1: #b9bcc2; --k-bracket2: #b9bcc2; --k-bracket3: #b9bcc2; } .bk { --code-back: #1a1c1f; } }

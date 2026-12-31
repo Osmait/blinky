@@ -1,5 +1,5 @@
-/* The editor of the home page, and the colours of any code. A design gives the colours, with the
-   variables below, and the font with `--mono`. */
+/* The editor of the home page. A design gives the colours, with the variables below, and the font with
+   `--mono`. The ones of code are in `colours.css`, which the documentation has too. */
 .bk { --bk-row: 22px; position: relative; display: flex; flex-direction: column; min-width: 0;
     color: var(--code-text); background: var(--code-back); }
 .bk button, .bk input { font: inherit; color: inherit; }
@@ -48,15 +48,18 @@
 @keyframes bk-blink { 0%, 60% { opacity: 1; } 61%, 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .bk-focused .bk-cursor { animation: none; } }
 
-.t-comment { color: var(--k-comment); } .t-string { color: var(--k-string); }
-.t-keyword { color: var(--k-keyword); } .t-number { color: var(--k-number); }
-.t-type { color: var(--k-type); } .t-function { color: var(--k-function); }
-.t-operator, .t-delimiter { color: var(--k-operator); } .t-name { color: var(--k-name); }
-.t-strong { font-weight: 700; } .t-invalid, .l-bracketAlone { color: var(--k-invalid); }
-.l-bracket1, .l-bracket4 { color: var(--k-bracket1); } .l-bracket2, .l-bracket5 { color: var(--k-bracket2); }
-.l-bracket3, .l-bracket6 { color: var(--k-bracket3); }
-.l-bracketMatch { outline: 1px solid var(--code-dim); outline-offset: -1px; }
-.l-match { background: var(--code-match); } .l-matchCurrent { background: var(--code-selection); }
+/* What is around the text is quiet, and the same in every design. */
+.bk-bar button { min-height: 44px; padding: 0 10px; border: 0; background: none; color: var(--code-dim); cursor: pointer; }
+.bk-bar button:hover, .bk-files [aria-pressed="true"] { color: var(--code-text); }
+.bk-bar button:disabled { cursor: default; }
+.bk-doing > div { display: flex; }
+.bk-state, .bk-leave { margin: 0 0 0 auto; padding: 0 10px; color: var(--code-dim); font-variant-numeric: tabular-nums; }
+.bk-find { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 10px; }
+.bk-find input { flex: 1 1 140px; min-width: 0; min-height: 44px; padding: 0; border: 0; border-bottom: 1px solid var(--code-dim); background: none; }
+.bk-find input::placeholder { color: var(--code-dim); opacity: 1; }
+.bk-find button { min-height: 44px; padding: 0 10px; border: 0; background: none; cursor: pointer; }
+.bk noscript p { margin: 0; padding: 0 10px 12px; }
+@media (max-width: 620px) { .bk-state { width: 100%; margin: 0; min-height: 1.6em; } .bk-bar button { padding: 0 8px; } }
 
 /* A telephone has no Tab. The textarea still says it to who has a keyboard and a screen reader. */
 @media (hover: none) and (pointer: coarse) { .bk-leave { display: none; } }

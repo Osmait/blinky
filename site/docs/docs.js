@@ -43,9 +43,11 @@ function search(words) {
 
 function around({ text, low }, words) {
     const at = Math.max(0, ...words.map((word) => low.indexOf(word)).filter((place) => place >= 0).slice(0, 1));
-    const start = Math.max(0, at - 50);
+    // Whole words, from a bit before.
+    const start = at < 50 ? 0 : text.indexOf(" ", at - 50) + 1;
+    const end = start + 150 >= text.length ? text.length : text.lastIndexOf(" ", start + 150);
     const line = document.createElement("span");
-    const piece = `${start > 0 ? "… " : ""}${text.slice(start, start + 150)}`;
+    const piece = `${start > 0 ? "… " : ""}${text.slice(start, end)}${end < text.length ? " …" : ""}`;
     let rest = piece;
     const [word] = words;
     for (let place = rest.toLowerCase().indexOf(word); place >= 0; place = rest.toLowerCase().indexOf(word)) {
