@@ -157,9 +157,9 @@ static uint64_t version_of(const growth_world *world) {
 }
 
 static void rest(growth_world *world) {
-    growth_rest(world);
+    (void)growth_rest(world);
     growth_frame(world);
-    growth_rest(world);
+    (void)growth_rest(world);
 }
 
 /// What it answers is not looked at: what has nothing to do, or has no room, has to say it soon

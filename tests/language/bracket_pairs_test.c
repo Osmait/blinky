@@ -15,6 +15,7 @@
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/followers.h"
+#include "text/positions.h"
 #include "text/reader.h"
 
 #include <stdbool.h>
@@ -22,8 +23,9 @@
 #include <stdint.h>
 #include <string.h>
 
-#define MARKS_MAX 8000U
-#define TEXT_MAX 20000U
+#define MARKS_MAX 12000U
+#define TEXT_MAX 40000U
+#define LINES_MORE 5000U // Of `many_lines`, five times: more than a frame reads.
 
 static bracket_world self;
 
@@ -369,9 +371,16 @@ static void edit_followed(uint32_t at, const char *text) {
     bk_colours_follow(&self.colours);
 }
 
-// A blank before each line of `many_lines`.
+// A blank before each one of the first lines, which are all as long as the first one.
+static void indent_first(uint32_t count) {
+    const bk_reader reader = bk_document_reader(self.document);
+    const uint32_t bytes = bk_line_start(&reader, (bk_line){1}).of[BK_SUM_BYTES];
+    for (uint32_t line = count; line > 0; line -= 1) edit_followed((line - 1U) * bytes, " ");
+}
+
+// The same with all the lines of `many_lines`.
 static void indent_all(void) {
-    for (uint32_t line = 1000; line > 0; line -= 1) edit_followed((line - 1U) * 5U, " ");
+    indent_first(1000);
 }
 
 // Who runs the colours after a command over many lines leaves nothing to read (#308).
@@ -486,6 +495,129 @@ static void frames_between_edits(void) {
     TEST_CHECK(waited > 6U); // Of 24, at least.
 }
 
+static uint32_t lines_waiting_before(uint32_t end) {
+    uint32_t count = 0;
+    for (uint32_t index = 0; index < bk_stretches_count(&self.pairs.pending); index += 1) {
+        const bk_stretch one = bk_stretches_at(&self.pairs.pending, index);
+        if (one.start < end) count += (one.end < end ? one.end : end) - one.start;
+    }
+    return count;
+}
+
+static uint32_t lines_waiting(void) {
+    return lines_waiting_before(self.pairs.lines);
+}
+
+// Without the tokens of this text the lines go on waiting, but they are read once.
+static uint32_t lines_unread(void) {
+    const bool has_begun = self.pairs.version_read == self.document->version;
+    return lines_waiting_before(has_begun ? self.pairs.lines_unread : self.pairs.lines);
+}
+
+// The call of the app reads the lines that it is told, and answers false until none is left.
+static void it_reads_in_steps(uint32_t (*left)(void)) {
+    uint32_t before = left();
+    while (before > 0) {
+        uint32_t lines = 100;
+        const bool is_complete = bk_bracket_pairs_run(&self.pairs, &lines);
+        const uint32_t after = left();
+        TEST_CHECK(after < before && before - after <= 100U);
+        TEST_CHECK(!is_complete || after == 0);
+        before = after;
+    }
+}
+
+// 5,000 lines that are known, whose tokens are not the ones of the colours.
+static void open_more_lines(bk_tokens *tokens) {
+    bracket_world_open(&self, many_lines(), MARKS_MAX);
+    for (uint32_t line = 1000; line < LINES_MORE; line += 1000U) {
+        app_edit(self.document, 0, 0, many_lines());
+    }
+    tokens->version = self.document->version;
+    bk_bracket_pairs_reset(&self.pairs, 0, tokens);
+    TEST_CHECK(bracket_world_run(&self));
+    TEST_CHECK(self.pairs.lines_known == LINES_MORE + 1U);
+}
+
+// The colours go forward, and they take out what they pass (#770).
+static void many_lines_wait_for_their_colours(void) {
+    bracket_world_open(&self, many_lines(), 3000);
+    TEST_CHECK(bracket_world_run(&self));
+    indent_all();
+    TEST_CHECK(lines_waiting() == 1000U);
+    uint32_t known = self.colours.known;
+    while (lines_waiting() > 256U) {
+        uint32_t lines = 100;
+        TEST_CHECK(!bk_bracket_pairs_run(&self.pairs, &lines));
+        TEST_CHECK(lines == 0 && self.colours.known == known + 100U);
+        known = self.colours.known;
+    }
+    it_reads_in_steps(lines_waiting);
+    TEST_CHECK(bracket_world_run(&self));
+    compare_with_new();
+    bracket_world_close(&self);
+}
+
+static void many_lines_wait_without_colours(void) {
+    bk_tokens none = {.source = BK_TOKENS_NONE, .is_complete = true};
+    open_more_lines(&none);
+    indent_first(LINES_MORE);
+    TEST_CHECK(lines_waiting() == LINES_MORE);
+    it_reads_in_steps(lines_waiting);
+    compare_with_new();
+    // What is painted reads thousands of them, whatever its limit is, and not all.
+    indent_first(LINES_MORE);
+    const uint32_t waiting = lines_waiting();
+    uint32_t lines = 0;
+    TEST_CHECK(bk_bracket_pairs_show(&self.pairs, &lines));
+    TEST_CHECK(bracket_world_count(&self) == 2U * LINES_MORE);
+    TEST_CHECK(lines_waiting() == waiting - 4096U);
+    bk_bracket_pairs_shown(&self.pairs);
+    TEST_CHECK(!bk_bracket_pairs_show(&self.pairs, &lines));
+    compare_with_new();
+    bracket_world_close(&self);
+}
+
+static void many_lines_wait_for_the_app(void) {
+    static bk_token given[LINES_MORE + 1U];
+    static uint32_t line_first[LINES_MORE + 2U];
+    for (uint32_t line = 0; line <= LINES_MORE; line += 1) {
+        given[line] = *bk_tokens_plain();
+        line_first[line + 1U] = line + 1U;
+    }
+    bk_tokens tokens = {.source = BK_TOKENS_GIVEN,
+        .tokens = given,
+        .line_first = line_first,
+        .lines_count = LINES_MORE + 1U,
+        .is_complete = true};
+    open_more_lines(&tokens);
+    indent_first(LINES_MORE);
+    it_reads_in_steps(lines_unread);
+    TEST_CHECK(lines_waiting() == LINES_MORE);
+    tokens.version = self.document->version;
+    bk_bracket_pairs_given(&self.pairs, (bk_stretch){.start = 0, .end = 0});
+    it_reads_in_steps(lines_waiting);
+    compare_with_new();
+    bracket_world_close(&self);
+}
+
+// The ones that have no room are not known, and the known ones still wait to be read again.
+static void lines_wait_when_the_tree_is_full(void) {
+    bracket_world_open(&self, many_lines(), 100);
+    TEST_CHECK(!bracket_world_run(&self));
+    TEST_CHECK(self.pairs.is_full && !bk_bracket_pairs_is_waiting(&self.pairs));
+    const uint32_t known = self.pairs.lines_known;
+    TEST_CHECK(known > 40U && known < 1000U);
+    indent_first(40);
+    TEST_CHECK(bk_bracket_pairs_is_waiting(&self.pairs));
+    uint32_t lines = 10;
+    TEST_CHECK(!bk_bracket_pairs_run(&self.pairs, &lines));
+    TEST_CHECK(self.pairs.is_full && lines_waiting() == 30U);
+    TEST_CHECK(!bracket_world_run(&self));
+    TEST_CHECK(!bk_bracket_pairs_is_waiting(&self.pairs));
+    bracket_world_close(&self);
+}
+
 static void a_document_has_so_many_followers(void) {
     bracket_world_open(&self, "()", 100);
     static bk_bracket_pairs more[BK_FOLLOWERS_MAX];
@@ -525,6 +657,10 @@ int main(void) {
         TEST_CASE(the_colours_take_out_the_lines_that_wait),
         TEST_CASE(what_is_painted_reads_some_lines),
         TEST_CASE(frames_between_edits),
+        TEST_CASE(many_lines_wait_for_their_colours),
+        TEST_CASE(many_lines_wait_without_colours),
+        TEST_CASE(many_lines_wait_for_the_app),
+        TEST_CASE(lines_wait_when_the_tree_is_full),
         TEST_CASE(a_document_has_so_many_followers),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

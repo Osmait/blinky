@@ -4,6 +4,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- `blk_document_brackets_run` reads no more lines than it is told, also after a command in thousands of lines, as replacing in all
+  of a file. It read every line that the command changed in one call: 350 ms with 20,000 places in 10 MB of C, and 2.4 ms now with
+  1,000 lines for each call. While it answers 0 there is more, as before. A frame did the same if the brackets have no colours or
+  have the tokens of the app: 58 ms, and 3.2 ms now. It says `is_late` meanwhile.
 - `BLK_DO_MARK_SET` in a document without room for one more place says BLK_FULL_ANCHORS in `limit_full`: a larger `anchors_max` helps.
   It said BLK_FULL_FIXED, that nothing does.
 - **Several people**: accepting a proposal leaves what another person wrote at the cursor while the list was open, and only takes the

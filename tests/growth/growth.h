@@ -107,6 +107,9 @@ struct growth_row {
     // The answer depends on the order of the cursors, so the command has to go as the app gave them
     // and another order is other work. Only the one of the text is tried.
     bool is_in_turns;
+    // It leaves long lines, and more of them in the larger text than one call reads in the small
+    // one. So the longest call grows too, and it is not looked at.
+    bool has_long_lines;
 };
 
 extern const growth_row growth_rows[];
@@ -131,8 +134,9 @@ void growth_world_close(growth_world *self);
 /// Paints a frame until it is right.
 void growth_frame(growth_world *self);
 
-/// What an app does when nobody types, until there is nothing left.
-void growth_rest(growth_world *self);
+/// What an app does when nobody types, until there is nothing left. The work of its longest call,
+/// of the ones that are told how many lines to read.
+uint64_t growth_rest(growth_world *self);
 
 /// Types keys of Vim, with the size in place of each `#`.
 void growth_keys(growth_world *self, const char *form);

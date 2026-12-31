@@ -31,8 +31,8 @@
 #define PAIRS_USUAL_MORE 1000U
 #define PAIRS_STEP_LINES 256U  // That go into the tree at once.
 #define PAIRS_WAIT_LINES 1024U // That edits bring, and a question reads before it answers.
-#define PAIRS_WAIT_MORE 4096U  // The same, if else many more would be read again.
-#define PAIRS_SHOW_LINES 256U  // That wait, and a frame reads whatever its limit is.
+#define PAIRS_WAIT_MORE 4096U  // The same, if else many more would be read again, and for a frame.
+#define PAIRS_SHOW_LINES 256U  // That wait, and a frame colours whatever its limit is.
 #define PAIRS_SAME_LINES 16U   // Of an edit, that are compared before they are read again.
 #define PAIRS_LEAD_BYTES 2048U // Of lines without brackets. Less than what a gap can be.
 
@@ -634,6 +634,43 @@ static void pairs_shorten(bk_bracket_pairs *pairs) {
     }
 }
 
+// Reads up to `*lines` of the lines that wait, and takes them from `*lines`. Whether none is left
+// to read. Without the tokens of this text, one reading says all that there is to know of it, and
+// they go on waiting for them.
+static bool pairs_read_pending(bk_bracket_pairs *pairs, uint32_t *lines) {
+    const bool is_told = pairs_is_told(pairs);
+    BK_ASSERT(pairs->pending.total == pairs->lines);
+    if (is_told || pairs->version_read != pairs->document->version) {
+        pairs->version_read = is_told ? UINT64_MAX : pairs->document->version;
+        pairs->lines_unread = pairs->lines;
+    }
+    // From the last one: if there is no room, the lines after it are not known any more.
+    for (uint32_t index = bk_stretches_count(&pairs->pending); index > 0; index -= 1) {
+        if (index > bk_stretches_count(&pairs->pending)) continue;
+        bk_stretch part = bk_stretches_at(&pairs->pending, index - 1U);
+        if (part.end > pairs->lines_unread) part.end = pairs->lines_unread;
+        if (part.start >= part.end) continue;
+        const bool is_whole = part.end - part.start <= *lines;
+        if (!is_whole) part.start = part.end - *lines;
+        if (part.start == part.end) return false;
+        *lines -= part.end - part.start;
+        pairs->lines_unread = part.start;
+        if (is_told) bk_stretches_cut(&pairs->pending, part.start);
+        if (pairs->pending_is_rough) {
+            pairs_read_rough(pairs, part);
+        } else if (!pairs_are_same(pairs, part)) {
+            pairs_read(pairs, part, NULL, 0);
+        }
+        if (!is_whole) return false;
+    }
+    if (is_told) {
+        pairs->pending_is_rough = false;
+        pairs->brought = 0;
+    }
+    pairs_freshen(pairs);
+    return true;
+}
+
 void bk_bracket_pairs_ready(bk_bracket_pairs *pairs) {
     BK_ASSERT(pairs->document != NULL);
     BK_ASSERT(pairs->pending.total == pairs->lines);
@@ -644,26 +681,21 @@ void bk_bracket_pairs_ready(bk_bracket_pairs *pairs) {
         return;
     }
     pairs_shorten(pairs);
-    // From the last one: if there is no room, the lines after it are not known any more.
-    const bool is_told = pairs_is_told(pairs);
-    // Without the tokens of this text, one reading says all that there is to know of it.
-    if (!is_told && pairs->version_read == pairs->document->version) return;
-    pairs->version_read = is_told ? UINT64_MAX : pairs->document->version;
+    uint32_t lines = UINT32_MAX;
+    (void)pairs_read_pending(pairs, &lines);
+}
+
+// Whether more than so many lines wait.
+static bool pairs_wait_more(const bk_bracket_pairs *pairs, uint32_t lines) {
+    BK_ASSERT(pairs->pending.total == pairs->lines);
+    uint32_t left = lines;
     for (uint32_t index = bk_stretches_count(&pairs->pending); index > 0; index -= 1) {
-        if (index > bk_stretches_count(&pairs->pending)) continue;
-        const bk_stretch lines = is_told ? bk_stretches_take_last(&pairs->pending)
-                                         : bk_stretches_at(&pairs->pending, index - 1U);
-        if (pairs->pending_is_rough) {
-            pairs_read_rough(pairs, lines);
-        } else if (!pairs_are_same(pairs, lines)) {
-            pairs_read(pairs, lines, NULL, 0);
-        }
+        const bk_stretch one = bk_stretches_at(&pairs->pending, index - 1U);
+        BK_ASSERT(one.start < one.end);
+        if (one.end - one.start > left) return true;
+        left -= one.end - one.start;
     }
-    if (is_told) {
-        pairs->pending_is_rough = false;
-        pairs->brought = 0;
-    }
-    pairs_freshen(pairs);
+    return false;
 }
 
 // Whether to read the lines that wait would colour too many of them. One whose state nobody knows
@@ -685,27 +717,51 @@ static bool pairs_wait_for_colours(const bk_bracket_pairs *pairs) {
     return false;
 }
 
+// Some of the lines that wait, when they are too many to read all of them at once. Whether none is
+// left to read. The colours go forward first, and they tell the brackets of each line: to read one
+// before them would colour it twice.
+static bool pairs_step(bk_bracket_pairs *pairs, uint32_t *lines) {
+    BK_ASSERT(pairs->language != BK_INDEX_NONE);
+    BK_ASSERT(pairs->document != NULL);
+    if (pairs->tokens->source == BK_TOKENS_COLOURS && pairs_wait_for_colours(pairs)) {
+        const bool is_complete = bk_colours_run(pairs->tokens->colours, lines);
+        if (!is_complete && pairs_wait_for_colours(pairs)) return false;
+    }
+    return pairs_read_pending(pairs, lines);
+}
+
 bool bk_bracket_pairs_show(bk_bracket_pairs *pairs, uint32_t *lines) {
     BK_ASSERT(pairs->document != NULL);
     BK_ASSERT(!pairs->is_showing);
-    if (pairs->language == BK_INDEX_NONE || pairs->tokens->source != BK_TOKENS_COLOURS)
-        return false;
+    if (pairs->language == BK_INDEX_NONE) return false;
     pairs_shorten(pairs);
-    if (!pairs_wait_for_colours(pairs)) return false;
-    const uint32_t most = *lines > PAIRS_SHOW_LINES ? *lines : PAIRS_SHOW_LINES;
-    uint32_t left = most;
-    // If every line is right and some still wait, they are read as in any question.
-    const bool is_complete = bk_colours_run(pairs->tokens->colours, &left);
-    BK_ASSERT(left <= most);
-    *lines -= most - left < *lines ? most - left : *lines;
-    pairs->is_showing = !is_complete && pairs_wait_for_colours(pairs);
+    if (pairs->tokens->source == BK_TOKENS_COLOURS && pairs_wait_for_colours(pairs)) {
+        const uint32_t most = *lines > PAIRS_SHOW_LINES ? *lines : PAIRS_SHOW_LINES;
+        uint32_t left = most;
+        const bool is_complete = bk_colours_run(pairs->tokens->colours, &left);
+        BK_ASSERT(left <= most);
+        *lines -= most - left < *lines ? most - left : *lines;
+        pairs->is_showing = !is_complete && pairs_wait_for_colours(pairs);
+        if (pairs->is_showing) return true;
+    }
+    // The others take so little that thousands go in a frame, and nothing from `*lines`. If they
+    // are fewer, they are read as in any question.
+    uint32_t plain = PAIRS_WAIT_MORE;
+    if (!pairs_wait_more(pairs, plain)) return false;
+    pairs->is_showing = !pairs_read_pending(pairs, &plain);
     return pairs->is_showing;
 }
 
 void bk_bracket_pairs_shown(bk_bracket_pairs *pairs) {
     BK_ASSERT(pairs->document != NULL);
-    BK_ASSERT(!pairs->is_showing || pairs->tokens->source == BK_TOKENS_COLOURS);
+    BK_ASSERT(!pairs->is_showing || pairs->language != BK_INDEX_NONE);
     pairs->is_showing = false;
+}
+
+bool bk_bracket_pairs_is_waiting(const bk_bracket_pairs *pairs) {
+    BK_ASSERT(pairs->document != NULL);
+    BK_ASSERT(pairs->pending.total == pairs->lines);
+    return bk_stretches_count(&pairs->pending) > 0 && pairs_is_told(pairs);
 }
 
 bool bk_bracket_pairs_is_complete(const bk_bracket_pairs *pairs) {
@@ -717,7 +773,14 @@ bool bk_bracket_pairs_is_complete(const bk_bracket_pairs *pairs) {
 bool bk_bracket_pairs_run(bk_bracket_pairs *pairs, uint32_t *lines) {
     BK_ASSERT(pairs->document != NULL);
     BK_ASSERT(lines != NULL);
-    bk_bracket_pairs_ready(pairs);
+    if (pairs->language == BK_INDEX_NONE) {
+        bk_bracket_pairs_ready(pairs);
+    } else {
+        pairs_shorten(pairs);
+        const bool is_read = pairs_wait_more(pairs, *lines) ? pairs_step(pairs, lines)
+                                                            : pairs_read_pending(pairs, lines);
+        if (!is_read) return false;
+    }
     // It tries again when an eighth of the nodes is free.
     const bk_bracket_tree *tree = &pairs->tree;
     const uint32_t left = tree->nodes_max - tree->nodes_top + tree->nodes_free;

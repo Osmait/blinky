@@ -804,6 +804,35 @@ static void model_check(model *self, source *from) {
     }
 }
 
+// How many lines are not read yet: the ones after the known ones, and the ones that wait.
+static uint32_t model_left(const model *self) {
+    const bk_bracket_pairs *pairs = &self->pairs;
+    const uint64_t version = self->document->version;
+    const bool is_told = self->tokens.source != BK_TOKENS_GIVEN || self->tokens.version == version;
+    const bool is_partly = !is_told && pairs->version_read == version;
+    const uint32_t end = is_partly ? pairs->lines_unread : pairs->lines;
+    uint32_t left = is_told ? pairs->lines - pairs->lines_known : 0;
+    for (uint32_t index = 0; index < bk_stretches_count(&pairs->pending); index += 1) {
+        const bk_stretch one = bk_stretches_at(&pairs->pending, index);
+        if (one.start < end) left += (one.end < end ? one.end : end) - one.start;
+    }
+    return left;
+}
+
+// No call reads more lines than it was told, whatever waits. If the colours went on, they took out
+// the lines that did not change too.
+static void model_run_some(model *self, uint32_t told) {
+    const uint32_t before = model_left(self);
+    const uint32_t coloured = self->colours.known;
+    uint32_t lines = told;
+    const bool is_complete = bk_bracket_pairs_run(&self->pairs, &lines);
+    const uint32_t after = model_left(self);
+    TEST_CHECK(lines <= told);
+    if (is_complete) TEST_CHECK(after == 0);
+    if (self->language == BK_INDEX_NONE || self->colours.known != coloured) return;
+    TEST_CHECK(before <= after || before - after <= told);
+}
+
 void bracket_model_run(const uint8_t *bytes, uint32_t count) {
     static model self;
     source from = {.bytes = bytes, .count = count};
@@ -818,16 +847,19 @@ void bracket_model_run(const uint8_t *bytes, uint32_t count) {
             TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
         }
         if (action == 6U) {
+            model_run_some(&self, source_take(&from, 40));
             uint32_t lines = source_take(&from, 40);
-            (void)bk_bracket_pairs_run(&self.pairs, &lines);
-            lines = source_take(&from, 40);
             (void)bk_colours_run(&self.colours, &lines);
         }
         if (action == 7U) {
             bk_bracket_pairs_ready(&self.pairs);
             bk_bracket_pairs_tab_size(&self.pairs, 1U + source_take(&from, 8));
         }
+        // The next question reads all that waits, so what the app calls comes before it: with old
+        // tokens, and with the ones of now.
+        if (action == 4U) model_run_some(&self, source_take(&from, 40));
         if (action != 7U) model_told(&self, &from);
+        if (action == 4U) model_run_some(&self, source_take(&from, 40));
         model_check_typing(&self, source_place(&from, UINT32_MAX), source_take(&from, 256));
         if (action >= 8U) model_check(&self, &from);
     }

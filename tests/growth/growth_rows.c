@@ -1419,7 +1419,7 @@ const growth_row growth_rows[] = {
         .letters = ":set tw=80<CR>#iab cd <Esc>"),
     RUN("Vim: gw of all", CODE, START, AS_MUCH, AS_MUCH, vim, .letters = ":set tw=30<CR>gwG"),
     RUN("Vim: gw of one paragraph", CODE, START, AS_MUCH, AS_MUCH, vim,
-        .letters = ":%s/^\\s*$/x/<CR>gg:set tw=200<CR>gwG"),
+        .letters = ":%s/^\\s*$/x/<CR>gg:set tw=200<CR>gwG", .has_long_lines = true),
     RUN("Vim: gw of a comment", CODE, START, AS_MUCH, AS_MUCH, vim,
         .letters = ":%s/^/\\/\\/ x/<CR>gg:set tw=30 cms=\\/\\/%s<CR>gwG"),
     RUN("Vim: gw of a long line", LONG, MIDDLE, AS_MUCH, AS_MUCH, vim,
@@ -1507,6 +1507,9 @@ const growth_row growth_wrong[] = {
         .is_still = true),
     DO("delete all as if it were one letter", CODE, ALL, HARDLY, AS_MUCH, DELETE_LEFT),
     DO("leave for later what grows", CODE, START, HARDLY, HARDLY, TYPE, TYPED = "/* "),
+    // As if one call read all the lines, and not the ones that it was told.
+    RUN("leave so much in each line that one call does more", CODE, START, AS_MUCH, AS_MUCH, vim,
+        .letters = ":%s/^\\s*$/x/<CR>gg:set tw=200<CR>gwG"),
     // These cost what they say, but nobody would see that they do nothing, or that they do.
     DO("look for all the matches of blanks", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES),
     DO("type and say that nothing changes", CODE, START, HARDLY, AS_MUCH, TYPE, TYPED = "a",

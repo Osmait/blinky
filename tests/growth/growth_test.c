@@ -22,6 +22,8 @@
 // What is left for later may start at some size, so it may cost this more for each line, about as
 // much as reading and folding it again.
 #define WORK_LATER 1000U
+// What one call that was told to read 1,000 lines may take, however few the small text left.
+#define WORK_CALL 8000000U
 // What it takes to sort all the cursors three times: to go over them, to join them and to show
 // them.
 #define WORK_SORT 45000000U
@@ -39,6 +41,7 @@ typedef struct cost {
     uint64_t action;
     uint64_t undo;
     uint64_t rest;
+    uint64_t longest; // Of the calls that were told how many lines to read, before any frame.
     bool is_changed;
 } cost;
 
@@ -90,9 +93,9 @@ static cost cost_of(const growth_row *row, uint32_t size) {
     growth_world_open(&world, row, size);
     if (row->prepare != NULL) {
         row->prepare(&world, row);
-        growth_rest(&world);
+        (void)growth_rest(&world);
         growth_frame(&world);
-        growth_rest(&world);
+        (void)growth_rest(&world);
     }
     cost found;
     const seen before = seen_of(&world);
@@ -103,7 +106,7 @@ static cost cost_of(const growth_row *row, uint32_t size) {
     const seen after = seen_of(&world);
     found.is_changed = has_changed(&before, &after);
     growth_work_start();
-    growth_rest(&world);
+    (void)growth_rest(&world);
     found.rest = growth_work();
     growth_work_start();
     // Nothing to do is right for what does not edit.
@@ -111,7 +114,11 @@ static cost cost_of(const growth_row *row, uint32_t size) {
     TEST_CHECK(undone == BLK_OK || undone == BLK_NOTHING_TO_DO);
     growth_frame(&world);
     found.undo = growth_work();
-    growth_rest(&world);
+    (void)growth_rest(&world);
+    // An app may do some of it before the next frame, which would leave less.
+    const blk_result again = blk_document_redo(world.document, NULL);
+    TEST_CHECK(again == BLK_OK || again == BLK_NOTHING_TO_DO);
+    found.longest = growth_rest(&world);
     growth_world_close(&world);
     return found;
 }
@@ -128,22 +135,34 @@ static bool is_within_later(growth_limit limit, uint64_t small, uint64_t large) 
     return is_within(limit, small, large > more ? large - more : 0);
 }
 
+// Whether no call does more than it was told. A line has no limit, so a text of only one says
+// nothing of it.
+static bool is_within_call(const growth_row *row, uint64_t small, uint64_t large) {
+    const bool has_lines = row->text <= GROWTH_NEST || row->text == GROWTH_TAGS ||
+                           row->text == GROWTH_QUOTES || row->text == GROWTH_BLOCKS;
+    if (!has_lines || row->has_long_lines || large <= WORK_CALL) return true;
+    return is_within(GROWTH_HARDLY, small, large);
+}
+
 static double ratio_of(uint64_t small, uint64_t large) {
     return (double)large / (double)(small > 0 ? small : 1U);
 }
 
 static void cost_say(const char *name, bool is_right, const cost *small, const cost *large) {
-    (void)printf("%s\n    %s %10llu x%-6.1f undo %10llu x%-6.1f rest %10llu x%-6.1f\n", name,
-        is_right ? "  " : "NO", (unsigned long long)large->action,
+    (void)printf("%s\n    %s %10llu x%-6.1f undo %10llu x%-6.1f rest %10llu x%-6.1f "
+                 "its longest call %10llu x%-6.1f\n",
+        name, is_right ? "  " : "NO", (unsigned long long)large->action,
         ratio_of(small->action, large->action), (unsigned long long)large->undo,
         ratio_of(small->undo, large->undo), (unsigned long long)large->rest,
-        ratio_of(small->rest, large->rest));
+        ratio_of(small->rest, large->rest), (unsigned long long)large->longest,
+        ratio_of(small->longest, large->longest));
 }
 
 static bool cost_check(const growth_row *row, const cost *small, const cost *large) {
     return is_within(row->limit, small->action, large->action) &&
            is_within(row->limit, small->undo, large->undo) &&
-           is_within_later(row->limit_rest, small->rest, large->rest);
+           is_within_later(row->limit_rest, small->rest, large->rest) &&
+           is_within_call(row, small->longest, large->longest);
 }
 
 /// The same cursors as they go in the text, and in another order: it may cost sorting them, and no

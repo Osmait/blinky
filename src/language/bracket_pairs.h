@@ -33,14 +33,15 @@ typedef struct bk_bracket_pairs {
     bk_document *document;   // NULL until it is opened.
     const bk_tokens *tokens; // Where the tokens of its lines come from.
     uint64_t version_told;   // Of the given tokens, when the app said which ones changed.
-    uint64_t version_read;   // Of the text whose lines that wait were read without its tokens.
+    uint64_t version_read;   // Of the text whose lines that wait are read without its tokens.
     uint32_t tab_size;
     uint32_t lines;        // Of the text.
     uint32_t lines_known;  // The first ones, whose brackets are in the tree or waiting.
+    uint32_t lines_unread; // Of the ones that wait, the first ones: these were not read yet.
     bool is_full;          // The next line has no room.
     bool pending_is_rough; // Some lines wait only because they are between two that changed.
-    uint32_t brought;      // Lines of the edits since the last question, up to some limit.
     bool is_showing;       // Questions answer without the lines that wait.
+    uint32_t brought;      // Lines of the edits since the last question, up to some limit.
     uint32_t lead_tail;    // The least indentation of the known lines after the last item.
     // The line of the right colours that was read again last, and with which ones.
     uint32_t fresh_line;
@@ -99,7 +100,9 @@ void bk_bracket_pairs_tab_size(bk_bracket_pairs *pairs, uint32_t tab_size);
 /// known any more, as after an edit.
 void bk_bracket_pairs_given(bk_bracket_pairs *pairs, bk_stretch lines);
 
-/// Reads up to `*lines` lines more, and takes them from `*lines`. Whether all of them are known.
+/// Reads up to `*lines` lines more, first the ones that wait since some edit, and takes them from
+/// `*lines`. Whether all of them are known. If more wait than that, the line colours go forward by
+/// so many instead: they tell the brackets of each line, and nobody colours it twice.
 /// The line colours tell what changed after an edit while they run: until then, the lines below it
 /// have the brackets of their old colours, as in Monaco.
 /// If there is no room for the next one, it stays there until the text loses some brackets.
@@ -113,13 +116,17 @@ void bk_bracket_pairs_ready(bk_bracket_pairs *pairs);
 
 /// For what is painted, in place of `bk_bracket_pairs_ready`, and until `bk_bracket_pairs_shown`.
 /// If hundreds of lines wait for their colours, only these go forward, up to `*lines` lines, which
-/// it takes from there, and some hundred at least. They tell the brackets of each one. If too many
-/// are left, it answers true, and the questions until then see them with the brackets that moved
-/// with the text. Called again and again, some time it answers false.
+/// it takes from there, and some hundred at least. They tell the brackets of each one. Of the lines
+/// without colours it reads some thousands. If too many are left, it answers true, and the
+/// questions until then see them with the brackets that moved with the text. Called again and
+/// again, some time it answers false.
 bool bk_bracket_pairs_show(bk_bracket_pairs *pairs, uint32_t *lines);
 void bk_bracket_pairs_shown(bk_bracket_pairs *pairs);
 
 bool bk_bracket_pairs_is_complete(const bk_bracket_pairs *pairs);
+
+/// Whether some known lines wait to be read again, and not for the tokens of the app.
+bool bk_bracket_pairs_is_waiting(const bk_bracket_pairs *pairs);
 
 /// Before an edit that only takes out some brackets, in order: whether the others go on being
 /// brackets and nothing else starts to be one, without reading their lines again. It is false too

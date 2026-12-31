@@ -234,7 +234,9 @@ uint32_t blk_document_brackets_run(blk_document_brackets *brackets, uint32_t lin
     uint32_t left = lines;
     const bool is_complete = bk_bracket_pairs_run(&self->pairs, &left);
     BK_ASSERT(left <= lines);
-    return is_complete || self->pairs.is_full ? 1U : 0U;
+    // Without room for the next lines there is nothing more to do, once the known ones are right.
+    const bool has_ended = self->pairs.is_full && !bk_bracket_pairs_is_waiting(&self->pairs);
+    return is_complete || has_ended ? 1U : 0U;
 }
 
 blk_result blk_document_brackets_info_get(

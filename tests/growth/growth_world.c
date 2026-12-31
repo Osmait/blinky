@@ -221,7 +221,7 @@ void growth_world_open(growth_world *self, const growth_row *row, uint32_t size)
     free(text.text);
     free(text.lines);
     growth_frame(self);
-    growth_rest(self);
+    (void)growth_rest(self);
     growth_frame(self);
 }
 
@@ -256,10 +256,23 @@ void growth_frame(growth_world *self) {
     }
 }
 
-static bool rest_step(growth_world *self) {
+// Counts a call that began with `before`, and answers where the next one begins.
+static uint64_t longest_look(uint64_t *longest, uint64_t before) {
+    const uint64_t now = growth_work();
+    TEST_CHECK(now >= before);
+    if (now - before > *longest) *longest = now - before;
+    return now;
+}
+
+static bool rest_step(growth_world *self, uint64_t *longest) {
+    uint64_t before = growth_work();
     bool is_over = blk_document_colours_run(self->colours, LATER_LINES) == 1;
+    before = longest_look(longest, before);
     is_over = blk_document_brackets_run(self->brackets, LATER_LINES) == 1 && is_over;
-    if (blk_document_indents_run(self->indents, LATER_LINES) != 1) return false;
+    before = longest_look(longest, before);
+    const bool has_indents = blk_document_indents_run(self->indents, LATER_LINES) == 1;
+    (void)longest_look(longest, before);
+    if (!has_indents) return false;
     uint32_t state = BLK_FOLDS_MORE;
     TEST_CHECK(blk_folds_step(self->folds, &state) == BLK_OK);
     if (self->finding != NULL)
@@ -268,10 +281,12 @@ static bool rest_step(growth_world *self) {
     return is_over && state == BLK_FOLDS_DONE;
 }
 
-void growth_rest(growth_world *self) {
-    for (uint32_t turn = 0; !rest_step(self); turn += 1) {
+uint64_t growth_rest(growth_world *self) {
+    uint64_t longest = 0;
+    for (uint32_t turn = 0; !rest_step(self, &longest); turn += 1) {
         TEST_CHECK(turn < 100000U);
     }
+    return longest;
 }
 
 void growth_keys(growth_world *self, const char *form) {

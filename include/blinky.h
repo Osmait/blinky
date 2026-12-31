@@ -1412,6 +1412,9 @@ void blk_document_brackets_destroy(blk_document_brackets *brackets);
 // line without them is read much faster, and then its colours correct it. An edit that brings more
 // than 1,024 lines leaves the ones from there on to be read by this, unless they are 4,096 at most
 // and there is more text than that below them.
+// After a command in thousands of lines these are the first ones that it reads. If more than
+// `lines` wait, and hundreds of them for their colours, it colours so many instead, which gives
+// their brackets too. A question, or a command that needs the brackets, reads all of them at once.
 uint32_t blk_document_brackets_run(blk_document_brackets *brackets, uint32_t lines);
 
 typedef struct blk_document_brackets_info {
