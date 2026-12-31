@@ -91,6 +91,10 @@ static const struct {
     {"a cursor before a hint of several rows was above the screen",
         "x7a1139dd42cb8478 type:73d edit:6 item:bf31d629afc25a35 type:e3"},
     {"undo after an arrow in a snippet took what was typed before it", "x0 vim_click_insert:9"},
+    {"cursors that meet at a word do not move the screen, and the simulator wanted it",
+        "x578af63af4594255 command:2ebe00027df06d40 sequence:1f3 compose_letter:8 "
+        "command:8387335294c93ca9 type_apart:b edits:844cd9ad5f9c8de8 sequence:8 "
+        "select:edabfe80028b4d40 command:1a03d5fd173af7c6"},
 };
 
 static void simulator_found(void) {
