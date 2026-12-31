@@ -152,8 +152,142 @@ It always goes to **another** file, because the old one is still read:
 
 1. Keep `edits` of `blk_large_info_get`, and write the mark if `has_mark` says that there is one.
 2. Call `blk_large_copy` from byte zero until it copies nothing, and write what it gives.
-3. Give the new file the name of the old one, and make the function that reads use it.
-4. Call `blk_large_saved` with the `edits` of the first step. All the room of the edits is free again, and undo goes on.
+3. **Look at `edits` again.** Copying 10 GB takes minutes, and an app that draws meanwhile may let a person type. With another
+   number, the new file has parts of two moments: go back to the first step, and let nobody edit this time, or it might never end.
+4. Give the new file the name of the old one, and make the function that reads use it.
+5. Call `blk_large_saved` with the `edits` of the first step. All the room of the edits is free again, and undo goes on.
+
+From the third step to the last one nobody edits, and the app does not draw.
+
+```c
+// A file of the disk. The ones of this page are in memory, and a real app has both of them open.
+typedef struct stored {
+    uint8_t *bytes;
+    uint64_t count;
+} stored;
+
+typedef struct journal {
+    app app;
+    stored file;       // The one that has the name, which the function reads.
+    stored beside;     // The one that is written.
+    const char *typed; // What a person types while it is copied.
+    bool keys_wait;    // Nobody edits until it is saved.
+} journal;
+
+static blk_result journal_read(
+    void *context, uint64_t byte, uint8_t *buffer, uint64_t bytes, uint64_t *read_bytes) {
+    const journal *self = context;
+    const uint64_t left = byte < self->file.count ? self->file.count - byte : 0;
+    *read_bytes = bytes < left ? bytes : left;
+    if (*read_bytes > 0) memcpy(buffer, &self->file.bytes[byte], (size_t)*read_bytes);
+    return BLK_OK;
+}
+
+static uint64_t journal_edits(const journal *self) {
+    blk_large_info info = {.size = sizeof(info)};
+    check(blk_large_info_get(self->app.large, &info), "look");
+    return info.edits;
+}
+
+// Between two parts the app draws, and does what the keys say.
+static void journal_frame(journal *self) {
+    if (self->typed == NULL || self->keys_wait) return;
+    app_go(&self->app, 100);
+    app_type(&self->app, self->typed);
+    self->typed = NULL;
+}
+
+static void journal_copy(journal *self) {
+    uint64_t copied = 1;
+    self->beside.count = 0;
+    while (copied > 0) {
+        uint8_t *part = &self->beside.bytes[self->beside.count];
+        check(blk_large_copy(self->app.large, self->beside.count, part, 1048576, &copied), "copy");
+        self->beside.count += copied;
+        if (self->beside.count > 3000000) journal_frame(self);
+    }
+}
+
+static void journal_save(journal *self) {
+    uint64_t edits = journal_edits(self);
+    journal_copy(self);
+    if (journal_edits(self) != edits) {
+        (void)printf("somebody typed: all again\n");
+        self->keys_wait = true;
+        edits = journal_edits(self);
+        journal_copy(self);
+    }
+    const stored old = self->file;
+    self->file = self->beside; // It has the name now, and the function reads it.
+    self->beside = old;
+    check(blk_large_saved(self->app.large, edits), "go on with the new file");
+    self->keys_wait = false;
+    (void)printf("%llu bytes saved\n", (unsigned long long)self->file.count);
+}
+```
+
+**With `BLK_LARGE_CHANGED`, `blk_large_saved` did nothing**: Blinky still looks for the pages that nobody edited at the places of the
+old file, and it has to be the one that the function reads. With the new one there, what is seen and what is saved next is wrong.
+So an app that did not look before gives the function the old file again, which it can still read while it has it open, and saves
+again. `BLK_LARGE_IS_REPLACED` is no way out of this: the pages that were edited stay, and the new file has their text already.
+
+<!-- c
+// The file has to have what a person sees, also after it is saved with somebody typing in the
+// middle, and after it is saved again.
+static void journal_check(const journal *self, const uint8_t *expected, uint64_t bytes) {
+    if (self->file.count == bytes && memcmp(self->file.bytes, expected, (size_t)bytes) == 0) return;
+    (void)printf("the file is wrong: %llu bytes\n", (unsigned long long)self->file.count);
+}
+
+static void expected_write(uint8_t *expected, uint64_t *bytes, uint64_t at, const char *text) {
+    const size_t more = strlen(text);
+    memmove(&expected[at + more], &expected[at], (size_t)(*bytes - at));
+    memcpy(&expected[at], text, more);
+    *bytes += more;
+}
+
+#define JOURNAL_BYTES 8000000U
+#define JOURNAL_ROOM (JOURNAL_BYTES + 1048576U)
+
+static void journal_open(void) {
+    journal self = {.typed = NULL};
+    uint8_t *expected = malloc(JOURNAL_ROOM);
+    self.file.bytes = malloc(JOURNAL_ROOM);
+    self.beside.bytes = malloc(JOURNAL_ROOM);
+    if (expected == NULL || self.file.bytes == NULL || self.beside.bytes == NULL) {
+        check(BLK_OUT_OF_MEMORY, "make the files");
+        return;
+    }
+    uint64_t bytes = JOURNAL_BYTES;
+    for (uint64_t at = 0; at < bytes; at += 1) expected[at] = made_byte(at);
+    memcpy(self.file.bytes, expected, JOURNAL_BYTES);
+    self.file.count = bytes;
+    const blk_large_options options = {.size = sizeof(options),
+        .allocator = app_allocator,
+        .read = journal_read,
+        .read_context = &self,
+        .file_bytes = bytes};
+    check(blk_large_create(&options, &self.app.large), "open the file");
+    self.app.document = blk_large_document(self.app.large);
+    const blk_editor_options editor = {
+        .size = sizeof(editor), .allocator = app_allocator, .document = self.app.document};
+    check(blk_editor_create(&editor, &self.app.editor), "make an editor");
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        app_go(&self.app, 5000000);
+        app_type(&self.app, "in the middle ");
+        expected_write(expected, &bytes, 5000000, "in the middle ");
+        self.typed = "typed ";
+        expected_write(expected, &bytes, 100, self.typed);
+        journal_save(&self);
+        journal_check(&self, expected, bytes);
+    }
+    blk_editor_destroy(self.app.editor);
+    check(blk_large_destroy(self.app.large), "close");
+    free(self.file.bytes);
+    free(self.beside.bytes);
+    free(expected);
+}
+-->
 
 ## Finding
 
@@ -211,6 +345,7 @@ int main(void) {
 
     blk_editor_destroy(self.editor);
     check(blk_large_destroy(self.large), "close");
+    journal_open(); // A person types while it is saved, twice.
     return 0;
 }
 ```
@@ -221,6 +356,10 @@ new line 0080000000...
 line 0080000000.......
 0080000123: byte 4000006155
 all is counted: 0
+somebody typed: all again
+8000020 bytes saved
+somebody typed: all again
+8000040 bytes saved
 ```
 
 ## When the file changes
@@ -231,7 +370,7 @@ Before it draws, the app looks at the size and the time of the file, and tells `
   the same place may be longer too. An app that keeps its first and its last bytes sees that they are others.
 - **It is another one**, or it is shorter: with `BLK_LARGE_IS_REPLACED` everything is forgotten but the pages that were
   edited. The document is empty until the app calls `blk_large_show`. The answer `BLK_LARGE_CHANGED` of any function means
-  this too.
+  this too, but the one of `blk_large_saved`: that one is of an edit of the app, as [Saving](#saving) says.
 
 ## What is only of the window
 

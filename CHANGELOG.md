@@ -45,6 +45,14 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Several people**: a proposal that has no room after its other edits went in, or a BLK_FINDING_REPLACE_ALL that stops in the
   middle, when the last thing that another person did changed nothing in this text, as deleting what was deleted here too. It
   **stopped the program**. Now it is as if nobody had asked for it, and the cursors are where they were.
+- **Three pages of the guide left out a step, and an app that follows them loses text.** The library is the same: look at your app.
+  - **`large.md`, saving**: if a person may type while the file is copied, look at `edits` again **before** the function reads the new
+    file, and copy all again if it is another number. The new file had parts of two moments, and after `BLK_LARGE_CHANGED` from
+    `blk_large_saved` nothing could be saved any more.
+  - **`together.md`, a session in a file**: write the size of each message before it. A message does not say where it ends, so a file
+    with several of them, from some hundreds of edits on, was `BLK_INVALID` when it was opened. The same through TCP.
+  - **`memory.md`, `command_run`**: use `blk_editor_command_next` to run a command again. A long text that is typed with
+    `BLK_HOW_KEYBOARD` goes in letter by letter, and the ones that had gone in were typed twice.
 - **Vim**: after a command that shows another file, the rest of a mapping, of a macro or of a line goes on in that file, as in Vim. With
   `:nnoremap gn :edit notes.txt<CR>Go`, the `Go` **wrote in the file that the person had left**, which nobody saw. For this the app says the
   window that it shows in `window_number`, which is new at the end of `blk_vim_reply`: **set it in the answer to every command and

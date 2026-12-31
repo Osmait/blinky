@@ -4,8 +4,10 @@
 //
 // It has no network: it gives bytes, and it takes bytes. The app sends the ones of
 // `blk_together_send` to everybody, and gives the ones that come to `blk_together_receive`. Nobody
-// has to put them in order, so a server only has to pass them on. `docs/guide/together.md` shows it
-// all. It is a library of its own, and everything here may still change: it needs `BLK_UNSTABLE`.
+// has to put them in order, so a server only has to pass them on. But each one is given whole and
+// alone, as it does not say where it ends: in a file, or through TCP, the app writes the size of
+// each one before it. `docs/guide/together.md` shows it all. It is a library of its own, and
+// everything here may still change: it needs `BLK_UNSTABLE`.
 //
 // The document stays the one of the app: it edits, undoes and has editors as always. The calls are
 // of the thread of the document.
@@ -193,9 +195,11 @@ blk_result blk_together_seen(
 
 // Writes the edits that another copy does not have, by the message with what it has seen, as much
 // as fits. With an empty one it is all of them, for somebody who comes, or to keep the session in a
-// file: to open it, the app gives them to `blk_together_receive`. How the text is saved goes last,
-// and always if somebody said it, as `seen` does not have it. `*from` starts at zero, and it is
-// called until BLK_NOTHING_TO_DO. BLK_INVALID if `seen` is wrong.
+// file, each message after its size: to open it, the app gives them to `blk_together_receive` one
+// by one, with a step when there is no room. One that is larger than `inbox_bytes_max` is never
+// taken. How the text is saved goes last, and always if somebody said it, as `seen` does not have
+// it. `*from` starts at zero, and it is called until BLK_NOTHING_TO_DO. BLK_INVALID if `seen` is
+// wrong.
 blk_result blk_together_missing(blk_together *together, blk_piece seen, uint64_t *from,
     uint8_t *message, uint64_t message_max, uint64_t *message_bytes);
 

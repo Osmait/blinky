@@ -227,8 +227,13 @@ blk_result blk_large_copy(
 
 // The app wrote all that `blk_large_copy` gives to **another** file, after the mark if there is
 // one, and from now on its function reads that one. `edits` is the one of `blk_large_info` before
-// the first copy. If something was edited since then it is BLK_LARGE_CHANGED and nothing happens:
-// what was written has parts of two moments, and the app writes it again.
+// the first copy. The app looks at it again **before** the function reads the new file: if it is
+// another number, somebody edited meanwhile, what was written has parts of two moments, and the app
+// writes it again, without letting anybody edit.
+//
+// Here that is BLK_LARGE_CHANGED and nothing happens, so the function has to read the old file
+// until all is written again. If it reads the new one, what is seen and what is saved next is
+// wrong, and BLK_LARGE_IS_REPLACED does not help: it is for a file that somebody else wrote.
 //
 // Nothing is edited any more, so all of its room is free. Undo goes on, but for whole pages that
 // were deleted: their text was only in the old file.

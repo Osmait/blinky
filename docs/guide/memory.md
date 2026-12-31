@@ -2,7 +2,8 @@
 
 Each object asks for its memory once, when it is made, and never again. So a key never waits for an allocator, and an app
 knows what a document costs before anybody writes in it. What an object cannot do is grow by itself: when a limit is full the answer
-is `BLK_LIMIT_REACHED`, and **nothing changed**.
+is `BLK_LIMIT_REACHED`, and **nothing changed**. There is one exception, a text that is typed: its letters go in one by one, so some
+of them may be there already ([below](#when-the-text-does-not-fit)).
 
 Most limits have a usual value, which is zero, and an app never thinks of them. These follow the size of the file, and an
 app has to choose them:
@@ -81,18 +82,28 @@ memory helps, and `limit_full` says which limit it was. `room_make` of [app.h](a
 what is missing, and says whether there was room.
 
 ```c
+static uint32_t times_grown = 0;
+
 static blk_result command_run(
-    blk_document *document, blk_editor *editor, const blk_editor_command *command) {
-    blk_editor_answer answer = {.size = sizeof(answer)};
-    blk_result result = blk_editor_do(editor, command, &answer);
-    if (result != BLK_OK && room_make(document, answer.missing_bytes)) {
-        (void)printf("it had to grow\n");
-        result = blk_editor_do(editor, command, &answer);
+    blk_document *document, blk_editor *editor, blk_editor_command command) {
+    for (;;) {
+        blk_editor_answer answer = {.size = sizeof(answer)};
+        const blk_result result = blk_editor_do(editor, &command, &answer);
+        // It changes the command to what is left of it.
+        const uint32_t next = blk_editor_command_next(&command, result, &answer);
+        if (next == BLK_NEXT_ROOM && room_make(document, answer.missing_bytes)) {
+            times_grown += 1;
+            continue;
+        }
+        if (answer.is_almost_full != 0) (void)blk_document_reserve(document, 1048576);
+        return result;
     }
-    if (answer.is_almost_full != 0) (void)blk_document_reserve(document, 1048576);
-    return result;
 }
 ```
+
+- **Never run the same command again by yourself.** Of a text with `BLK_HOW_KEYBOARD`, the first `text_done` bytes are in the
+  document when there is no room for the next letter, and they would be typed twice. `blk_editor_command_next` leaves only the
+  rest. An app with colours, or with widths of letters, does two more things there: [Code](code.md) has the whole loop.
 
 - **`is_almost_full`** comes before that, at 75%. Reserving then, between two keys, is better than in the middle of one.
 - A command that a person types forgets the oldest undo before it asks for more, and `undo_forgotten` says how much. An app
@@ -113,6 +124,35 @@ static blk_result command_run(
   `blk_document_indents_info` is 1, the lines that are left are plain, and reserving makes room for them.
 
 <!-- c
+// A long text that is typed goes in once, however many times the document has to grow for it.
+static void letters_fit(uint64_t text_bytes_max, uint32_t letters) {
+    char *text = malloc(letters);
+    if (text == NULL) exit(EXIT_FAILURE);
+    memset(text, 'a', letters);
+    const blk_document_options options = {
+        .size = sizeof(options), .allocator = app_allocator, .text_bytes_max = text_bytes_max};
+    blk_document *document = NULL;
+    check(blk_document_create(&options, &document), "open");
+    const blk_editor_options editor_options = {
+        .size = sizeof(editor_options), .allocator = app_allocator, .document = document};
+    blk_editor *editor = NULL;
+    check(blk_editor_create(&editor_options, &editor), "make an editor");
+    const blk_editor_command type = {.size = sizeof(type),
+        .kind = BLK_DO_TYPE,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = (const uint8_t *)text,
+        .text_bytes = letters};
+    check(command_run(document, editor, type), "type");
+    const uint64_t bytes = blk_text_end(blk_document_text(document)).byte;
+    if (bytes != letters || times_grown == 0) {
+        (void)printf("%u letters, and the text has %llu after it grew %u times\n", letters,
+            (unsigned long long)bytes, times_grown);
+    }
+    blk_editor_destroy(editor);
+    check(blk_document_destroy(document), "close");
+    free(text);
+}
+
 // What the page says that one command may change.
 #define PLACES_MOST 1900000U
 
@@ -204,13 +244,16 @@ int main(void) {
     check(blk_editor_create(&editor_options, &editor), "make an editor");
 
     const blk_editor_command all = {.size = sizeof(all), .kind = BLK_DO_SELECT_ALL};
-    check(command_run(document, editor, &all), "select");
+    check(command_run(document, editor, all), "select");
     const blk_editor_command indent = {.size = sizeof(indent), .kind = BLK_DO_INDENT};
-    check(command_run(document, editor, &indent), "indent");
-    (void)printf("%llu bytes\n", (unsigned long long)blk_text_end(blk_document_text(document)).byte);
+    check(command_run(document, editor, indent), "indent");
+    (void)printf("%llu bytes, and it had to grow: %u\n",
+        (unsigned long long)blk_text_end(blk_document_text(document)).byte, times_grown);
 
     blk_editor_destroy(editor);
     check(blk_document_destroy(document), "close");
+    times_grown = 0;
+    letters_fit(12288, 60000);
     commands_fit(16500, 3, 0, BLK_DO_LINE_BREAK);
     commands_fit(101000, 4, BLK_DO_DELETE_DUPLICATES, BLK_DO_DELETE_DUPLICATES);
     commands_fit(1500, 900, BLK_DO_CASE, BLK_DO_CASE);
@@ -225,8 +268,7 @@ int main(void) {
 
 ```output
 25001 edits, 100004 of undo
-it had to grow
-140000 bytes
+140000 bytes, and it had to grow: 1
 ```
 
 ## Other limits
