@@ -254,7 +254,8 @@ static blk_result answer_edits(const blk_lsp_answer *from, blk_edit *edits, uint
 static void answer_good(
     sim *self, const sim_server_asked *asked, sim_editor *editor, const blk_lsp_answer *from) {
     uint32_t count = 0;
-    if (asked->method == BLK_LSP_TEXT_DOCUMENT_COMPLETION && editor->completion != NULL) {
+    if (asked->method == BLK_LSP_TEXT_DOCUMENT_COMPLETION) {
+        if (editor->completion == NULL) return; // It ended before the answer, which has no edits.
         blk_proposal proposals[ITEMS_MAX];
         blk_completion_list list = {.proposals = proposals};
         TEST_CHECK(blk_lsp_proposals_get(
@@ -275,6 +276,9 @@ static void answer_good(
         const blk_echo echo = {.range = {.start = items[0].start, .end = items[0].end}};
         sim_did(self, "blk_echoes_give", blk_echoes_give(self->echoes[1], &echo, 1), 0);
     } else if (editor->formatting != NULL) {
+        TEST_CHECK(asked->method == BLK_LSP_TEXT_DOCUMENT_FORMATTING ||
+                   asked->method == BLK_LSP_TEXT_DOCUMENT_ON_TYPE_FORMATTING ||
+                   asked->method == BLK_LSP_TEXT_DOCUMENT_RANGE_FORMATTING);
         blk_edit edits[EDITS_MAX];
         const blk_result done = answer_edits(from, edits, &count);
         if (done == BLK_OK) answer_format(self, editor, asked->core_request, edits, count);

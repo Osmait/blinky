@@ -15,6 +15,7 @@
 #define EVENTS_MAX 1000U
 #define MATCHES_MAX 32U
 #define DIGITS_MAX 4U
+#define WIDTH_TURNS_MAX 4096U
 #define EDITS_READING 3U // Before the app says it.
 #define ANCHORS_FEW 64U  // Of a document that may have no room for one more.
 
@@ -635,12 +636,25 @@ void sim_do_vim_click_insert(sim *self) {
     TEST_CHECK(sim_hash(editor->of->model.text, editor->of->model.text_bytes) == before);
 }
 
-/// Where the screen starts, or UINT64_MAX if nobody knows it without the width of some letter.
-static uint64_t vim_screen(const sim_editor *editor) {
+/// What the screen starts with. How many pixels are above it is a guess that gets better.
+typedef struct vim_top {
+    uint64_t place;
+    uint64_t above; // Pixels of its row that are not seen.
+} vim_top;
+
+static vim_top vim_top_get(sim *self, sim_editor *editor) {
+    blk_view_hit hit = {.size = sizeof(hit)};
+    blk_view_box box = {.size = sizeof(box)};
     blk_view_info info = {.size = sizeof(info)};
-    const blk_result done = blk_view_info_get(editor->view, &info);
-    TEST_CHECK(done == BLK_OK || done == BLK_NEEDS_WIDTHS);
-    return done == BLK_OK ? info.scroll_top : UINT64_MAX;
+    blk_result done = BLK_NEEDS_WIDTHS;
+    for (uint32_t turn = 0; turn < WIDTH_TURNS_MAX && done == BLK_NEEDS_WIDTHS; turn += 1) {
+        done = blk_view_hit_get(editor->view, 0, 0, &hit);
+        if (done == BLK_OK) done = blk_view_box_get(editor->view, hit.place, hit.aside, &box);
+        if (done == BLK_OK) done = blk_view_info_get(editor->view, &info); // The box may measure.
+        if (done == BLK_NEEDS_WIDTHS) sim_widths_give(self, editor);
+    }
+    TEST_CHECK(done == BLK_OK);
+    return (vim_top){.place = hit.place, .above = info.scroll_top - box.top};
 }
 
 /// Somebody scrolls away from the cursor to read, the app writes, and then it says it: what is read
@@ -669,10 +683,11 @@ void sim_do_vim_reader(sim *self) {
         (void)sim_edit(self, editor->of, &edit, 1, 0);
     }
     if (self->has_ended) return;
-    const uint64_t before = vim_screen(editor);
+    const vim_top before = vim_top_get(self, editor);
     const blk_result done = blk_vim_window_follow(self->vim, editor->window, 0);
-    const bool has_anchors = editor->of->anchors_max > ANCHORS_FEW;
-    TEST_CHECK(before == UINT64_MAX || !has_anchors || vim_screen(editor) == before);
+    const vim_top after = vim_top_get(self, editor);
+    const bool is_same = after.place == before.place && after.above == before.above;
+    TEST_CHECK(is_same || editor->of->anchors_max <= ANCHORS_FEW);
     sim_vim_did(self, editor, "blk_vim_window_follow", done, VIM_ALLOWED);
 }
 

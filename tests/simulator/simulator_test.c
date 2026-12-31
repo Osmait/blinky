@@ -141,6 +141,14 @@ static const struct {
         "x12530b24 vim_line:6e3fcba4 open:23e40a window:712017e01d03c10e vim_keys:ca "
         "vim_half:50f613672b7e80a2",
         HAS_NO_PLACE("the simulator was wrong: it did not know whose keys they were")},
+    {"the proposals for a completion that ended were read as the edits of a formatter (#818)",
+        "x0 type_apart:bf4775 edit:0 helpers:8bf12ae",
+        HAS_NO_PLACE("the error was of the simulator")},
+    {"the rows above the screen of Vim were counted again, and nobody scrolled (#818)",
+        "x628118b775ac0f75 promise:8c7f25d3c3 promise:f3070d edit:2ef92b7f8be33377 "
+        "edit:f69f95c681f4f21 edit:7938e7a3162a19d vim_keys:4a261458b1841ab view:62e824f68 "
+        "vim_reader:ed5f9a63411f57c4",
+        HAS_NO_PLACE("the error was of the simulator")},
 };
 
 static void simulator_found(void) {
