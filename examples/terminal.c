@@ -3134,21 +3134,38 @@ static uint64_t key(app *self, const uint8_t *in, uint64_t count, bool is_last) 
     return key_letters(self, in, count, is_last);
 }
 
+// After an edit the folds are found again while nobody types, as `rest` does. A key that is already
+// here does not find the ones of before the edit: for Vim what is folded is one line, and a cursor
+// goes over it. Only a letter that is written goes to the same place whatever is folded.
+static void folds_before_key(app *self, uint8_t first) {
+    const bool is_letter = first >= 0x20U && first != 0x7FU;
+    if (is_letter && (self->vim == NULL || vim_is_inserting(self))) return;
+    if (!folds_are_stale(self)) return;
+    blk_fold fold;
+    uint32_t at = 0;
+    while (blk_folds_get(self->folds, at, &fold) == BLK_OK && fold.is_collapsed == 0) at += 1;
+    if (blk_folds_get(self->folds, at, &fold) != BLK_OK) return; // Nothing is folded.
+    while (folds_step(self)) continue;
+    (void)blk_folds_reveal(self->folds);
+}
+
 static void keys(app *self, bool is_last) {
     uint64_t at = 0;
     while (at < self->input_count && !self->is_quitting) {
         self->help.words.count = 0;
+        folds_before_key(self, self->input[at]);
         const uint64_t size = key(self, &self->input[at], self->input_count - at, is_last);
         if (size == 0) break;
         at += size;
+        // It may leave a cursor in something that is folded, as a search or undo does. The next key
+        // finds it open, also if it came with this one: for Vim what is folded is one line.
+        (void)blk_folds_reveal(self->folds);
         selections_read(self);
         proposals_follow(self);
         if (!self->is_terminal) server_settle(self);
     }
     memmove(self->input, &self->input[at], (size_t)(self->input_count - at));
     self->input_count -= at;
-    // A command may leave a cursor in something that is folded, as undo does.
-    (void)blk_folds_reveal(self->folds);
 }
 
 // The terminal -----------------------------------------------------------------------------------

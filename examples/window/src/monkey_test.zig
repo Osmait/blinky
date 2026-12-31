@@ -63,6 +63,7 @@ const Monkey = struct {
         const stage = &monkey.own.stage;
         try monkey.stay_inside();
         const random = monkey.random;
+        if (random.uintLessThan(u32, 10) == 0) try monkey.fold();
         switch (random.uintLessThan(u32, 100)) {
             0...39 => try monkey.press(action.shortcuts[random.uintLessThan(usize, action.shortcuts.len)].stroke),
             40...64 => if (monkey.has_vim) try monkey.type_phrase() else try stage.write(words[random.uintLessThan(usize, words.len)]),
@@ -78,6 +79,8 @@ const Monkey = struct {
             98 => try monkey.interrupt(),
             else => try monkey.vanish(),
         }
+        // Somebody would write, or delete, where nothing is seen.
+        if (stage.files.current().model.open_to_cursors()) return error.CursorInAFold;
     }
 
     /// Another program writes the file that has changes here, and then somebody saves some times. It is
@@ -146,6 +149,18 @@ const Monkey = struct {
             std.debug.print("{s} is not there, and the window says: {s}\n", .{ one.name, page.value.data.message });
             return failure;
         };
+    }
+
+    /// All is folded, and a key that takes the cursor to another place.
+    fn fold(monkey: *Monkey) !void {
+        const moves = [_]@TypeOf(gpuzi.testing.stroke("down")){
+            gpuzi.testing.stroke("ctrl+right"), gpuzi.testing.stroke("ctrl+left"), gpuzi.testing.stroke("ctrl+end"),
+            gpuzi.testing.stroke("ctrl+home"),  gpuzi.testing.stroke("down"),      gpuzi.testing.stroke("ctrl+z"),
+        };
+        if (monkey.has_box()) return;
+        note("fold all", .{});
+        _ = monkey.own.stage.files.current().model.fold(c.BLK_FOLDS_DO_FOLD_ALL);
+        try monkey.press(moves[monkey.random.uintLessThan(usize, moves.len)]);
     }
 
     fn has_box(monkey: *Monkey) bool {

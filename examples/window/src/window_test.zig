@@ -1061,6 +1061,34 @@ test "a fold hides its lines, and opens again" {
     try std.testing.expectEqual(rows, stage.model.rows_count());
 }
 
+const folded_text = "a\n\tb\n\tc\n\tc2\nd\n\te";
+
+test "what is folded opens where a cursor goes" {
+    var stage: Stage = undefined;
+    try stage.open("a.md", folded_text);
+    defer stage.close();
+    const rows = stage.model.rows_count();
+    try std.testing.expect(stage.model.fold(c.BLK_FOLDS_DO_FOLD_ALL));
+    try std.testing.expectEqual(rows - 4, stage.model.rows_count());
+    try stage.press("ctrl+f");
+    // The word where the cursor was.
+    try stage.press("backspace");
+    try stage.write("c2");
+    try stage.press("enter");
+    // The first fold is open, and the other one is not.
+    try std.testing.expectEqual(rows - 1, stage.model.rows_count());
+    try std.testing.expectEqual(3, stage.model.cursor_row());
+    try stage.press("escape");
+    try std.testing.expect(stage.model.fold(c.BLK_FOLDS_DO_FOLD_ALL));
+    // Undo goes to where the text changes.
+    try stage.press("ctrl+home");
+    try std.testing.expectEqual(rows - 4, stage.model.rows_count());
+    try std.testing.expect(stage.model.edit(&.{.{ .start = 3, .end = 4, .text = null, .text_bytes = 0 }}));
+    try stage.press("ctrl+z");
+    try expect_text(stage.model, folded_text);
+    try std.testing.expect(!stage.model.open_to_cursors());
+}
+
 test "a fold whose lines were deleted has no arrow" {
     var model: Model = .{};
     defer model.close();
@@ -1828,6 +1856,42 @@ test "Vim goes with the clipboard, the folds, the files and the find of the wind
     try type_keys(stage, "w");
     try std.testing.expect(!stage.model.find.is_open);
     try std.testing.expectEqual(count, stage.files.list.items.len);
+}
+
+test "a command of Vim after a search takes one line, and not the fold where the search went" {
+    const with_one = "a\n\tb\n\tc2\nd\n\te";
+    for (0..2) |turn| {
+        var own: Project = undefined;
+        try open_with_vim(&own, &.{.{ "a.md", folded_text }});
+        defer own.close();
+        const stage = &own.stage;
+        const rows = stage.model.rows_count();
+        try type_keys(stage, "zM");
+        try std.testing.expectEqual(rows - 4, stage.model.rows_count());
+        // One by one, and letters that come in one event.
+        if (turn == 0) try type_keys(stage, "/c") else try stage.write("/c");
+        try stage.press("enter");
+        if (turn == 0) try type_keys(stage, "dd") else try stage.write("dd");
+        try expect_text(stage.model, with_one);
+    }
+}
+
+test "the keys of Vim that come in one text do the same as one by one" {
+    const samples = [_][2][]const u8{
+        .{ "zMjdd", "a\n\tb\n\tc\n\tc2" },
+        .{ "zMzRjdd", "a\n\tc\n\tc2\nd\n\te" },
+        .{ "zMjzRdd", "a\n\tb\n\tc\n\tc2\n\te" },
+        // The first fold grows with the line that goes in, and opens before the cursor goes up.
+        .{ "zMj>>kx", "a\n\tb\n\tc\nc2\n\td\n\t\te" },
+        .{ "zMyyjP", "a\n\tb\n\tc\n\tc2\n" ++ folded_text },
+    };
+    for (samples) |sample| for (0..2) |turn| {
+        var own: Project = undefined;
+        try open_with_vim(&own, &.{.{ "a.md", folded_text }});
+        defer own.close();
+        if (turn == 0) try type_keys(&own.stage, sample[0]) else try own.stage.write(sample[0]);
+        try expect_text(own.stage.model, sample[1]);
+    };
 }
 
 test "some lines are not written over the whole file" {

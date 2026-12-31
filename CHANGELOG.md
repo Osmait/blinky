@@ -632,6 +632,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   lost the first one. The same `id` and method again takes the place of the one before.
 - **Window example**: `:w`, `:wa`, `:wq`, `:x` and `:up` never write over what another program wrote, however many times: only a
   `!` does. And saving all the files says that somebody else wrote one of them, and what a second time does.
+- **The examples** `examples/terminal.c` and `examples/window` open the fold where a key goes before they take the next one, also when several
+  come together, as over a slow network. With `--vim`, a search that went into a closed fold and then `dd` **deleted the whole fold**. The one in
+  a window did it also with keys that came slowly, and without Vim nobody saw the cursor after a find or an undo that went into a fold. A key
+  that comes with an edit finds the folds as the edit left them. `docs/guide/vim.md` says what another app has to do.
 - **The terminal examples** keep what was typed before they started, or before they went on after CTRL-Z, as Vim does. They threw it
   away, so of `inew` over a slow network `new` could be commands.
 - **Terminal example**: with the keys of Vim, a paste in Normal mode leaves the cursor on the last letter that was pasted, as

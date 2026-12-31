@@ -35,3 +35,9 @@ foreach(part RANGE 3)
   set_tests_properties(example_terminal_screen_${part} PROPERTIES TIMEOUT 120
     ENVIRONMENT "BLINKY_TEST_CASES=${part}/4;${sanitizer_environment}")
 endforeach()
+# The same with keys made at random, in a folder of its own.
+blinky_program(terminal_random_test tests/examples/terminal_random.c tests/examples/terminal.c tests/test.c)
+add_test(NAME example_terminal_random COMMAND terminal_random_test
+  $<TARGET_FILE:blinky_terminal> "${saved_files}-random")
+set_tests_properties(example_terminal_random PROPERTIES TIMEOUT 120
+  ENVIRONMENT "${sanitizer_environment}")

@@ -640,11 +640,31 @@ pub const Model = struct {
         return result == c.BLK_OK and state == c.BLK_FOLDS_MORE;
     }
 
+    /// After an edit they are found again between frames. A key that does not wait for one would find the
+    /// ones of before it: for Vim what is folded is one line, and a cursor goes over it.
+    pub fn settle_folds(model: *Model) void {
+        var known = sized(c.blk_folds_info);
+        const folds = model.folds orelse return;
+        if (c.blk_folds_info_get(folds, &known) != c.BLK_OK or known.is_stale == 0) return;
+        var found: c.blk_fold = undefined;
+        for (0..known.count) |at| {
+            if (c.blk_folds_get(folds, @intCast(at), &found) == c.BLK_OK and found.is_collapsed == 1) break;
+        } else return; // Nothing is folded.
+        while (model.step_folds()) {}
+        _ = model.open_to_cursors();
+    }
+
     pub fn fold(model: *Model, kind: u32) bool {
         while (model.step_folds()) {}
         var command = sized(c.blk_folds_command);
         command.kind = kind;
         return c.blk_folds_do(model.folds orelse return false, &command) == c.BLK_OK;
+    }
+
+    /// A search, an undo or a jump may leave a cursor in something that is folded, and then it opens. True
+    /// if something did.
+    pub fn open_to_cursors(model: *Model) bool {
+        return c.blk_folds_reveal(model.folds orelse return false) == c.BLK_OK;
     }
 
     /// A click on the arrow of a line.

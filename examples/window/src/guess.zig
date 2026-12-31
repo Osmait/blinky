@@ -147,11 +147,7 @@ pub const Guess = struct {
     pub fn take(guess: *Guess, model: *Model) bool {
         const next_edit = guess.next_edit orelse return false;
         switch (c.blk_next_edit_key(next_edit)) {
-            c.BLK_KEY_JUMP => {
-                if (c.blk_next_edit_jump(next_edit) != c.BLK_OK) return false;
-                if (model.folds) |folds| _ = c.blk_folds_reveal(folds);
-                return true;
-            },
+            c.BLK_KEY_JUMP => return c.blk_next_edit_jump(next_edit) == c.BLK_OK,
             c.BLK_KEY_ACCEPT => {
                 if (!accept(next_edit, model)) return false;
                 guess.hear();

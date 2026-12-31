@@ -102,6 +102,8 @@ pub const Code = struct {
     }
 
     pub fn do(code: *Code, context: *Context, kind: u32, how: Model.How) void {
+        // A letter goes to the same place whatever is folded.
+        if (kind != c.BLK_DO_TYPE) code.data.model.settle_folds();
         _ = code.data.model.run(kind, how);
         code.data.model.find.follow(code.data.model.is_edited);
         code.changed(context);
@@ -110,6 +112,7 @@ pub const Code = struct {
     /// Something changed the text, the cursors or the folds.
     pub fn changed(code: *Code, context: *Context) void {
         if (code.data.vim) |vim| vim.follow(code.data.model, false);
+        _ = code.data.model.open_to_cursors();
         code.follow(context);
         code.reveal(context);
         code.redraw(context);
@@ -166,6 +169,8 @@ pub const Code = struct {
     pub fn press_vim(code: *Code, context: *Context, vim: *Vim, key: u32) Vim.Done {
         const model = code.data.model;
         const content = model.document_info().content;
+        const is_letter = key >= 0x20 and key < c.BLK_VIM_KEY_ESCAPE;
+        if (!is_letter or !vim.is_inserting(model)) model.settle_folds();
         const first = code.row_first(context);
         model.show_from(first);
         const done = vim.key(model, key, now_ms(context));
@@ -176,6 +181,7 @@ pub const Code = struct {
     fn give_vim(code: *Code, context: *Context, vim: *Vim, text: []const u8) void {
         const model = code.data.model;
         const content = model.document_info().content;
+        model.settle_folds();
         const first = code.row_first(context);
         model.show_from(first);
         vim.write(model, text, now_ms(context));
@@ -189,6 +195,8 @@ pub const Code = struct {
             if (now.flags & c.BLK_VIM_STATE_ALMOST_FULL != 0) model.grow_ahead();
         };
         model.find.follow(is_edited);
+        // The next key finds it open: for Vim what is folded is one line.
+        _ = model.open_to_cursors();
         const shown = model.row_shown();
         code.follow(context);
         if (vim.wait_ms(now_ms(context))) |wait| {
@@ -236,11 +244,20 @@ pub const Code = struct {
         };
     }
 
+    /// The first key of a text. The others go after what that one asked of the window, as folding, so they do
+    /// the same as if they came one by one.
     fn write_in_vim(code: *Code, context: *Context, vim: *Vim, text: []const u8) void {
-        var letters = (std.unicode.Utf8View.init(text) catch return).iterator();
+        if (text.len == 0 or !std.unicode.utf8ValidateSlice(text)) return;
+        const size = std.unicode.utf8ByteSequenceLength(text[0]) catch unreachable;
+        var end: usize = size;
         // A command, as `r`, takes one of several code points whole, as an emoji with its tone of skin.
-        if (!vim.is_writing(code.data.model)) return code.give_vim(context, vim, text);
-        while (letters.nextCodepoint()) |letter| _ = code.press_vim(context, vim, letter);
+        if (!vim.is_writing(code.data.model)) {
+            while (end < text.len and text[end] >= 0x80) end += 1;
+        }
+        if (end > size) {
+            code.give_vim(context, vim, text[0..end]);
+        } else _ = code.press_vim(context, vim, std.unicode.utf8Decode(text[0..size]) catch unreachable);
+        if (end < text.len) context.tell(context.on_with(.write, gpuzi.Typed.of(text[end..])));
     }
 
     /// The cursor is seen. After a long jump it is in the middle, with what is around it.
@@ -609,7 +626,9 @@ pub const Code = struct {
         // So are the folds after an edit, and the rest of a search.
         if (model.step_folds()) context.next_frame();
         if (model.step_brackets()) context.next_frame();
+        const was_finding = model.find.is_busy;
         if (model.find.step()) context.next_frame();
+        if (was_finding and !model.find.is_busy and model.open_to_cursors()) context.next_frame();
         if (model.is_revealed) context.next_frame();
         model.is_revealed = false;
         // gpuzi runs out of steps while compiling if all of them are in its list.

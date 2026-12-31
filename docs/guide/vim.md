@@ -267,6 +267,11 @@ After the last place no snippet is open. An app that gives those keys to the edi
 If it says that the key is unused, it is of the app. `blk_vim_keys` takes several of them as Vim writes them, which is
 handy for a test.
 
+An app with folds calls `blk_folds_reveal` after **each** key, also when several came together. What is folded is one line for Vim, so
+after `/x` and Enter, `dd` deletes one line if the fold where the search went is open, and the whole fold if it is not. And if a key edited the
+text and something is folded, `blk_folds_step` goes on to its end before the next key, or that one finds the folds of before the edit. The keys
+of a mapping or of a register open nothing between them, as in Vim.
+
 A letter may have several code points, as an emoji with its tone of skin or `e` with a loose accent. `r`, `f` and `t` take it
 whole if it comes in one text. So outside of Insert mode, give what the keyboard or the input method writes together with
 `blk_vim_text`, where each letter is a key.
