@@ -54,6 +54,8 @@ void bk_vim_changes_add(bk_vim_window *window, uint32_t place, uint32_t tag) {
     bk_vim_buffer *buffer = window->buffer;
     BK_ASSERT(buffer->changes_count <= BK_VIM_CHANGES_MAX);
     if (place == BK_VIM_NOWHERE) return;
+    // A command that waits for room is thrown away and done again, and then it says it (#806).
+    if (vim->room.is_open && vim->room.is_lacking) return;
     if (tag != 0 && tag != buffer->changes_tag) {
         buffer->changes_tag = tag;
         buffer->change_is_new = true;

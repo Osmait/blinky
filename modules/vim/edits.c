@@ -847,6 +847,9 @@ bool bk_vim_undo_is_around(const bk_vim_window *window, uint32_t tag) {
 }
 
 void bk_vim_mark_set(const bk_vim_window *window, bk_vim_mark *mark, uint32_t place) {
+    // The unit has no room and starts again, and nothing takes back the marks of its end (#806).
+    const bk_vim_room *room = &window->vim->room;
+    if (room->is_open && room->is_lacking) return;
     bk_vim_mark_clear(window, mark);
     BK_ASSERT(!mark->is_set);
     const uint32_t size = bk_vim_size(window);

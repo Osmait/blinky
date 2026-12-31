@@ -573,14 +573,24 @@ typedef struct place_case {
 } place_case;
 
 /// A command that waits is done again from its start, and where the jumps and the changes were is
-/// as if it had not waited: a jump to a line that was cut has its column still (#805). Each size
-/// of the document asks somewhere else.
+/// as if it had not waited: a jump to a line that was cut has its column still (#805), and the end
+/// of an insert in a block says its change once (#806). Each size of the document asks somewhere
+/// else.
 static void a_place_is_the_same_after_a_wait(void) {
     static const place_case cases[] = {
         {"abcdefghij\nb\no\nc", {"5|G3k0Dj", ":%s/o/xx/<CR>", "2ki0123456789xyz<Esc>j<C-o><C-o>rZ"},
             "0123Z56789xyz\nb\nxx\nc"},
         {"abcdefghij\nb\no\nc", {"5|G``G``0DG", ":%s/o/xx/<CR>", "ggi0123456789xyz<Esc>j<C-o>rZ"},
             "0123456789xyz\nb\nZx\nc"},
+        {"abcd\n\tx\nabcd", {"jA5<Esc>", "k0l<C-v>jjIz<Esc>", "2g;rZ"},
+            "azbcd\n zZ      x5\nazbcd"},
+        {"abcd\n\tx\nabcd", {"x", "0l<C-v>jjIz<Esc>", "2g;rZ"}, "bZcd\n z       x\nazbcd"},
+        {"abcd\n\tx\nabcd", {"jA5<Esc>", "k0l<C-v>jjIz<Esc>", "g;rZ"}, "azbcd\nZz       x5\nazbcd"},
+        {"abcd\nwxyz\nabcd", {"jA5<Esc>", "k0l<C-v>jjIz<Esc>", "2g;rZ"}, "azbcd\nwzxyZ5\nazbcd"},
+        {"abcd\nwxyz\nabcd", {"jA5<Esc>", "k0l<C-v>jjIz<Esc>", "g;rZ"}, "azbcd\nZzxyz5\nazbcd"},
+        {"abcd\nwxyz\nabcd", {"jA5<Esc>", "k0l<C-v>jj$A9<Esc>", "2g;rZ"}, "abcd9\nwxyzZ9\nabcd9"},
+        {"abcd\nwxyz\nabcd", {"jA5<Esc>", "k0l<C-v>jjcq<Esc>", "2g;rZ"}, "aqcd\nwqyzZ\naqcd"},
+        {"abcd\nwxyz\nabcd", {"A5<Esc>", "0l<C-v>jjIz<Esc>", "2g;rZ"}, "aZbcd5\nwzxyz\nazbcd"},
     };
     uint32_t rooms = 0;
     uint32_t wrong = 0;

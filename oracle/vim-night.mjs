@@ -314,6 +314,13 @@ const kinds = [
 		const undo = one([() => `${one(['', '', 'Gvh<Esc>', 'ggVj<Esc>'])}${one(['u', 'u', 'u<C-r>u', ':undo<CR>'])}`, () => `${one(['dd', 'Gvhx', 'yyp'])}${one(['uu', '2u', 'uu<C-r>u', 'uu2<C-r>uu'])}`])();
 		return `${area}${change}${undo}gv${one(['d', 'rZ', '~', 'y', 'jd', '<Esc>`>x', '<Esc>:\'<lt>,\'>s/a/Z/<CR>'])}<Esc>`;
 	}],
+	// Where `g;` goes after an older change and another one. The rows of a block say two places (#806).
+	[2, () => {
+		const older = one(['jA5<Esc>', 'jA5<Esc>', 'x', 'jx', 'A5<Esc>', 'jjrq', 'Gx', 'jyyp', 'jO<Esc>']);
+		const block = () => `${one(['0l', '0'])}<C-v>${one(['j', 'jj', 'jj', 'jl'])}${one(['Iz<Esc>', 'I <Esc>', '$Az<Esc>', 'Az<Esc>', 'cz<Esc>', 'sz<Esc>', 'I<Esc>'])}`;
+		const newer = one([block, block, () => one(['Iz<Esc>', 'Az<Esc>', 'oz<Esc>', '2oz<Esc>', 'Oz<Esc>', 'yyp', 'x', ':2,3s/$/z/<CR>', ':%s/^/z/<CR>'])])();
+		return `${older}${one(['gg', 'gg', 'k', ''])}${newer}${one(['g;', '2g;', '2g;', '3g;', 'g;g;g,', '`.', "'."])}rZ`;
+	}],
 	// A jump whose line got shorter than its column, and grew again (#805).
 	[2, () => `${one(['5|', '3l', '$', '9|'])}${one(['G', '2G', '/$<CR>', 'G``G``'])}gg0${one(['D', 'D', 'dw', '2x'])}${one(['', 'j:s/o/xx/<CR>k', 'G:%s/a/bb/<CR>gg', 'jyypgg'])}${
 		one(['i', 'A'])}${one(['0123456789xyz', 'ab', 'é0123'])}<Esc>${one(['j', 'G', ''])}${one(['``', '<C-o>', '<C-o><C-o>', '<C-o><C-o><C-i>'])}rZ`],
@@ -352,7 +359,8 @@ const cases = Array.from({ length: Number(count) }, () => {
 	// place is `changes-undo`, and the mark `A` is `mark-undo`.
 	const firstUndo = keys.findIndex(one => /^\d*U?(u|<C-r>)|\.u$|^\d*g[-+]|^:(earlier|later)/.test(one));
 	const types = keys.findIndex(one => /<Esc>|normal/.test(one));
-	const placed = (one, index) => !/^\d*g[;,]$|[`']A/.test(one) ? one : firstUndo >= 0 && firstUndo < index ? '' : /A/.test(one) ? one : types >= 0 && types < index ? `${one}0` : one;
+	const placed = (one, index) => !/^\d*g[;,]$|(g[;,]|[`']\.)rZ$|[`']A/.test(one) ? one : firstUndo >= 0 && firstUndo < index ? '' : /[`']A/.test(one) ? one :
+		types >= 0 && types < index ? one.replace(/(rZ)?$/, '0$1') : one;
 	const dotted = (one, index) => has < 0 || index <= has ? one : one.replace(/^\d+\.$/, '.');
 	const moments = keys.some(one => /g[-+]|:(earlier|later)/.test(one)); // Also in the middle of a line or a mapping.
 	const undoes = moments || keys.some(one => /^\d*U?(u|<C-r>)|\.u$|(u|:undo<CR>)gv/.test(one));

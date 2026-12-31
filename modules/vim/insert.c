@@ -5,6 +5,7 @@
 #include "base/memory.h"
 #include "base/seen.h"
 
+#include "vim/changes.h"
 #include "vim/comments.h"
 #include "vim/edits.h"
 #include "vim/events.h"
@@ -360,6 +361,12 @@ static void insert_mark_change(bk_vim_window *window) {
                           key == BK_VIM_CTRL('j');
     BK_ASSERT(window->change_depth > 0);
     if (window->insert.block_count > 1 && window->cursor > window->insert.start_first) {
+        // In Vim the letters make the place of `g;`, in the first row, and the rows below take it
+        // to the second one. So it is not the one of an older change in that row, which stays
+        // (#806).
+        const uint32_t before = at.column > 0 ? bk_vim_letter_before(window, at) : 0U;
+        const uint32_t typed = window->cursor - at.column + before;
+        bk_vim_changes_add(window, typed, window->change_tag);
         window->change_mark = bk_vim_line_next(window, at.row);
         return;
     }
