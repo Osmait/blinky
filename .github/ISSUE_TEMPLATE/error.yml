@@ -1,0 +1,44 @@
+name: An error
+description: Something stops the program, gives a wrong answer, or is slow
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        A hole of security is not for here: see SECURITY.md.
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it
+      description: The smallest text and the fewest steps, or a small program
+      placeholder: |
+        The text, with `|` at the cursor:
+        The calls, the commands or the keys:
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happens
+      description: >-
+        If the program stops, also the condition, the file and the line that it says
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+      description: What Monaco does with the same, or Neovim if it is about the keys of Vim
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `blk_version` says, or the commit
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System and compiler
+      placeholder: Ubuntu 24.04, gcc 13, x86-64

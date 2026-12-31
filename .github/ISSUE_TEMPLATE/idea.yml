@@ -1,0 +1,20 @@
+name: An idea
+description: Something that Blinky does not do
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do in your app
+      description: The need, before the solution
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How you do it today
+      description: And why it is not enough
+  - type: textarea
+    id: monaco
+    attributes:
+      label: Does Monaco do it?
+      description: The name of its option or of its command, if it has one
