@@ -63,6 +63,8 @@ static void find_ask(blk_finding *finding, const char *pattern, const char *repl
 - Replacing all is one step of undo, and it is all or nothing. If the document lacks room, `result` of the state is
   `BLK_LIMIT_REACHED` and `missing_bytes` says how much to reserve before asking again. When it is nothing, the cursors are
   where they were too.
+- Replacing all reads a snapshot of its own. With the 16 that a document may have in the hands of the app,
+  `blk_finding_do` itself answers `BLK_LIMIT_REACHED`, and it works again when one is released.
 - `edits_max` of the box is not above the one of its editor. They have the same usual value.
 
 ```c

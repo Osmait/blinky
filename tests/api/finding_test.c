@@ -18,6 +18,7 @@
 #define LOOK_LINE 3U
 #define LOOK_SCOPE 4U
 #define SEED_MAX 64U
+#define SNAPSHOTS_MAX 16U // Of a document, as the header says.
 
 typedef struct box {
     view_world world;
@@ -685,6 +686,34 @@ static void only_a_snapshot_of_the_app_is_to_blame(void) {
     small_close(&self);
 }
 
+static uint64_t box_version(const box *self) {
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(self->world.document, &info) == BLK_OK);
+    return info.version;
+}
+
+// It reads one while it works, and says at once that there is no place for it.
+static void without_a_snapshot_nothing_is_replaced(void) {
+    blk_snapshot *all[SNAPSHOTS_MAX];
+    box self;
+    box_open(&self, "one two one");
+    box_ask(&self, "one", "six", 0);
+    for (uint32_t index = 0; index < SNAPSHOTS_MAX; index += 1) {
+        TEST_CHECK(blk_snapshot_take(self.world.document, &all[index]) == BLK_OK);
+    }
+    const uint64_t version = box_version(&self);
+    TEST_CHECK(blk_finding_do(self.finding, BLK_FINDING_REPLACE_ALL, 0) == BLK_LIMIT_REACHED);
+    TEST_CHECK(box_version(&self) == version);
+    box_run(&self, BLK_FINDING_NEXT, 0); // No other command needs one.
+    box_run(&self, BLK_FINDING_REPLACE, 0);
+    TEST_CHECK(box_version(&self) > version);
+    blk_snapshot_release(all[0]);
+    box_run(&self, BLK_FINDING_REPLACE_ALL, 0);
+    TEST_CHECK(box_state(&self).result == BLK_OK);
+    for (uint32_t index = 1; index < SNAPSHOTS_MAX; index += 1) blk_snapshot_release(all[index]);
+    box_close(&self);
+}
+
 static void separators_set(box *self, const char *separators) {
     const blk_editor_settings settings = {.size = sizeof(settings),
         .word_separators = (const uint8_t *)separators,
@@ -843,6 +872,7 @@ int main(void) {
         TEST_CASE(all_is_replaced_or_nothing),
         TEST_CASE(an_open_box_starts_again),
         TEST_CASE(only_a_snapshot_of_the_app_is_to_blame),
+        TEST_CASE(without_a_snapshot_nothing_is_replaced),
         TEST_CASE(the_separators_are_the_ones_of_now),
         TEST_CASE(the_separators_change_in_the_middle),
         TEST_CASE(more_work_is_fewer_calls),

@@ -2466,6 +2466,7 @@ blk_result blk_editor_seed(
 // Starts a command, and `index` is only of BLK_FINDING_GO. BLK_BUSY if there is something else to
 // finish, and BLK_NOTHING_TO_DO if the editor is read only. It uses the matches of the last search:
 // after an edit the app searches first, or replacing all may do nothing because there were none.
+// Replacing all takes a snapshot until it ends: BLK_LIMIT_REACHED if the document has 16 already.
 blk_result blk_finding_do(blk_finding *finding, uint32_t command, uint32_t index);
 
 // The app calls it after a command of the editor that was not of the box: the next search while
