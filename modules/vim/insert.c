@@ -838,12 +838,19 @@ void bk_vim_insert_click(bk_vim_window *window, uint32_t place) {
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     BK_ASSERT(place <= bk_vim_size(window));
     BK_ASSERT(window->change_depth > 0);
+    // The key after CTRL-R or CTRL-V that waits for an answer is done again, and still as that.
+    const bk_vim_blocked *blocked = &window->vim->blocked;
+    const bool waits = blocked->number != 0 && blocked->window == window->id;
+    const bk_vim_paste paste = waits ? insert->paste : BK_VIM_PASTE_NONE;
+    const bool is_literal = waits && insert->is_literal;
     if (insert->indent_row == at.row && insert_has_none(window, at)) {
         insert->left_row = at.row;
         insert->left_tag = window->change_tag;
         insert->left_version = bk_vim_version(window);
     }
     insert_go(window, place, BK_VIM_NOWHERE);
+    insert->paste = paste;
+    insert->is_literal = is_literal;
     // The cursor is there again, so the blanks are of who clicks.
     if (insert->left_row == bk_vim_place_of(window, place).row) insert->left_row = BK_VIM_NOWHERE;
 }
@@ -976,6 +983,17 @@ static bool insert_prefixed(bk_vim_window *window, uint32_t key) {
     return key == 'U';
 }
 
+/// A click came while the key after CTRL-R or CTRL-V waited for an answer. As if it had come before
+/// CTRL-R, what is typed from here on is another insert.
+static void insert_go_on(bk_vim_window *window) {
+    const bool had_changed = window->insert.has_changed;
+    BK_ASSERT(window->insert.has_moved);
+    bk_vim_change_again(window); // Nobody typed the key again, which does it.
+    insert_start_again(window);
+    insert_starts_at(window, window->cursor, had_changed);
+    BK_ASSERT(!window->insert.has_moved);
+}
+
 bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     bk_vim_insert *insert = &window->insert;
     BK_ASSERT(window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE);
@@ -987,6 +1005,10 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     if (is_typed) insert->is_pasting = false; // A paste that failed has no end.
     bk_vim_message_pass(window);
     if (!insert_drop_left(window, 0)) return false;
+    if (insert->has_moved && (insert->is_literal || insert->paste != BK_VIM_PASTE_NONE)) {
+        BK_SEEN(VIM_CLICK_WHILE_WAITING);
+        insert_go_on(window);
+    }
     if (insert->is_literal) window->keeps_selections = false; // It is written once.
     if (insert->is_literal) return bk_vim_insert_literal(window, key);
     if (insert->paste != BK_VIM_PASTE_NONE) return bk_vim_insert_register(window, key);

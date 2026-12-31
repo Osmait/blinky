@@ -57,7 +57,8 @@
     EACH(VIM_RANGE_FINDS) /* a range with a pattern */ \
     EACH(VIM_OCTAL) /* a number that starts with a zero */ \
     EACH(VIM_COMMENT_JUMP) /* `]*` in a comment of several lines */ \
-    EACH(VIM_REGISTER_WHOLE) /* a register that is put whole while typing */
+    EACH(VIM_REGISTER_WHOLE) /* a register that is put whole while typing */ \
+    EACH(VIM_CLICK_WHILE_WAITING) /* a click while an insert waits for a register */
 // clang-format on
 
 typedef enum bk_situation {

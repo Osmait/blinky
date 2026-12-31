@@ -292,9 +292,9 @@ blk_result blk_vim_answer(
     const bool fits = own.text.text_bytes <= vim->registers.room;
     if (fits && !bk_vim_call_text(own.text, vim->registers.room, &text)) return BLK_INVALID;
     if (!bk_vim_call_text(own.message, vim->scratch.size, &message)) return BLK_INVALID;
-    const bk_vim_blocked blocked = vim->blocked;
+    const uint32_t number = vim->blocked.number;
     const uint32_t level = own.is_failed != 0 ? BK_VIM_FAILS : BK_VIM_SAYS;
-    if (request_number == 0 || request_number != blocked.number) {
+    if (request_number == 0 || request_number != number) {
         // Nothing waited for it: only its message says something.
         if (request_number == 0 || request_number >= vim->request_next) return BLK_INVALID;
         const bk_vim_asked *asked = &vim->asked[request_number % BK_VIM_ASKED];
@@ -303,17 +303,18 @@ blk_result blk_vim_answer(
         if (there != NULL) bk_vim_say(there, level, message);
         return BLK_OK;
     }
-    bk_vim_window *window = &vim->windows[blocked.window - 1U];
+    bk_vim_window *window = &vim->windows[vim->blocked.window - 1U];
+    bk_vim_run_start(window, time_ms); // A click before the answer finds what still waits for it.
+    window->missing_bytes = 0;
+    if (own.is_failed != 0) bk_vim_run_forget_asked(window);
+    const bk_vim_blocked blocked = vim->blocked;
     vim->blocked = (bk_vim_blocked){0};
-    bk_vim_run_start(window, time_ms);
     if (message.size > 0) bk_vim_say(window, level, message);
     if (blocked.request == BLK_VIM_REQUEST_ROOM) {
         bk_vim_room_answered(vim, own.is_failed != 0);
     } else if (own.is_failed != 0 && blocked.is_unit) {
         bk_vim_room_refuse_clipboard(vim);
     } else if (own.is_failed != 0) {
-        BK_ASSERT(blocked.keys_again <= vim->typeahead.count);
-        vim->typeahead.count -= blocked.keys_again;
         bk_vim_run_abort(window);
     } else if (blocked.request == BLK_VIM_REQUEST_CLIPBOARD_READ) {
         bk_vim_register_text kept = {.text = bk_vim_text_breaks(&vim->scratch, text, false),
@@ -327,7 +328,8 @@ blk_result blk_vim_answer(
         if (!fits || !bk_vim_register_write(&vim->registers, blocked.reg, &kept)) {
             vim->scratch.is_full = true;
         }
-        vim->clipboard_is_fresh = true;
+        // Or the command that asked for it is not there any more.
+        vim->clipboard_is_fresh = blocked.is_unit || blocked.keys_again > 0;
     }
     vim->keys_window = window->id;
     bk_vim_run(vim, false);

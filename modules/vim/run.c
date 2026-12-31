@@ -394,9 +394,23 @@ void bk_vim_run_forget_all(struct blk_vim *vim) {
     BK_ASSERT(vim->typeahead.count == 0);
 }
 
+void bk_vim_run_forget_asked(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    bk_vim_blocked *blocked = &vim->blocked;
+    BK_ASSERT(blocked->window == 0 || blocked->window <= vim->windows_max);
+    if (blocked->number == 0 || blocked->window != window->id) return;
+    if (blocked->keys_again == 0) return;
+    BK_ASSERT(blocked->keys_again <= vim->typeahead.count);
+    vim->typeahead.count -= blocked->keys_again;
+    blocked->keys_again = 0;
+    window->insert.paste = BK_VIM_PASTE_NONE;
+    window->line.paste = BK_VIM_PASTE_NONE;
+}
+
 void bk_vim_run_forget_repeat(bk_vim_window *window, bool ends) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    if (!ends || window->insert.is_repeating) bk_vim_run_forget_asked(window);
     if (!window->insert.is_repeating) return;
     // Nothing is done inside of a repetition that has a frame, so it is the last one.
     BK_ASSERT(vim->frames_count > 0);

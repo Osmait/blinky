@@ -268,7 +268,8 @@ static uint32_t clipboard_asked(vim_world *world) {
     while (blk_vim_event_next(world->vim, &event) == BLK_OK) {
         if (event.kind != BLK_VIM_EVENT_REQUEST) continue;
         if (event.request == BLK_VIM_REQUEST_CLIPBOARD_WRITE) continue; // Of an `x`.
-        TEST_CHECK(event.request == BLK_VIM_REQUEST_CLIPBOARD_READ && event.reg == '+');
+        TEST_CHECK(event.request == BLK_VIM_REQUEST_CLIPBOARD_READ);
+        TEST_CHECK(event.reg == '+' || event.reg == '*');
         TEST_CHECK(number == 0 && (event.flags & BLK_VIM_EVENT_WAITS) != 0);
         number = event.request_number;
     }
@@ -391,6 +392,141 @@ static void a_line_of_the_app_waits_too(void) {
     }
 }
 
+/// The app answers with a text, or that it has none.
+static void clipboard_give(vim_world *world, uint32_t number, const char *text) {
+    blk_vim_reply reply = {.size = sizeof(reply), .is_failed = text == NULL ? 1U : 0U};
+    if (text != NULL) reply.text = vim_piece(text);
+    TEST_CHECK(number != 0);
+    TEST_CHECK(blk_vim_answer(world->vim, number, &reply, world->time) == BLK_OK);
+}
+
+static void click(vim_world *world, uint64_t place, bool is_told) {
+    if (is_told) {
+        vim_world_click(world, place);
+    } else {
+        vim_world_select(world, place, place);
+    }
+}
+
+/// Both have the same, and say so after each key.
+static void worlds_same(vim_world *one, vim_world *other, const char *start, const char *keys) {
+    char text[TEXT_BYTES];
+    char text_other[TEXT_BYTES];
+    const blk_vim_state state = vim_world_state(one);
+    const blk_vim_state state_other = vim_world_state(other);
+    (void)vim_world_text(one, text, sizeof(text));
+    (void)vim_world_text(other, text_other, sizeof(text_other));
+    if (strcmp(text, text_other) == 0 && state.cursor == state_other.cursor &&
+        state.mode == state_other.mode && state.flags == state_other.flags) {
+        return;
+    }
+    (void)fprintf(stderr, "%s, and after %s: [%s] at %u, and not [%s] at %u\n", start, keys, text,
+        (uint32_t)state.cursor, text_other, (uint32_t)state_other.cursor);
+    TEST_CHECK(false);
+}
+
+/// A person clicks before the app has its clipboard. The register goes there, and all is as if the
+/// click had come before CTRL-R: the text, undo, `.` and where CTRL-W stops.
+static void a_click_while_it_waits_is_one_of_before(void) {
+    static const char *const starts[] = {
+        "i", "iab", "Aab", "Rx", "oz", "3ix", "<C-v>jI", "a<Left>x"};
+    static const char *const names[] = {
+        "<C-r>+", "<C-r><C-r>+", "<C-r><C-o>+", "<C-r><C-p>+", "<C-r>*"};
+    static const uint64_t places[] = {0, 3, 6};
+    static const char *const after[] = {"c d<C-w>", "Z<Esc>", "u", "u", "<C-r>", "."};
+    const uint32_t starts_count = sizeof(starts) / sizeof(starts[0]);
+    const uint32_t names_count = sizeof(names) / sizeof(names[0]);
+    for (uint32_t index = 0; index < starts_count * names_count; index += 1) {
+        const char *start = starts[index / names_count];
+        const char *name = names[index % names_count];
+        const uint64_t place = places[(index + (index / names_count)) % 3U];
+        vim_world late;
+        vim_world early;
+        vim_world_open(&late, vim_piece("one\ntwo"), 1, (vim_world_size){0});
+        vim_world_open(&early, vim_piece("one\ntwo"), 1, (vim_world_size){0});
+        (void)vim_world_keys(&late, start);
+        (void)vim_world_keys(&late, name);
+        click(&late, place, index % 2U == 0);
+        clipboard_give(&late, clipboard_asked(&late), "x y");
+        (void)vim_world_keys(&early, start);
+        click(&early, place, true);
+        (void)vim_world_keys(&early, name);
+        clipboard_give(&early, clipboard_asked(&early), "x y");
+        worlds_same(&late, &early, start, name);
+        for (uint32_t step = 0; step < sizeof(after) / sizeof(after[0]); step += 1) {
+            (void)vim_world_keys(&late, after[step]);
+            (void)vim_world_keys(&early, after[step]);
+            const uint32_t number = clipboard_asked(&late); // `.` puts it again.
+            const uint32_t number_early = clipboard_asked(&early);
+            TEST_CHECK((number != 0) == (number_early != 0));
+            if (number != 0) clipboard_give(&late, number, "x y");
+            if (number != 0) clipboard_give(&early, number_early, "x y");
+            worlds_same(&late, &early, start, after[step]);
+        }
+        vim_world_close(&late);
+        vim_world_close(&early);
+    }
+}
+
+/// Its Escape was typed already, so a click ends an insert that is written again for its count.
+static void a_click_ends_an_insert_with_a_count(void) {
+    static const char *const keys[] = {"3i<C-r><C-o>+ab<Esc>", "I<C-o>3i<C-r><C-o>+ab<Esc><Esc>",
+        "3o<C-r><C-p>+<Esc>", "3A<C-r><C-o>+<Esc>", "3R<C-r><C-o>+<Esc>"};
+    for (uint32_t index = 0; index < 4U * sizeof(keys) / sizeof(keys[0]); index += 1) {
+        char text[TEXT_BYTES];
+        char after[TEXT_BYTES];
+        vim_world world;
+        vim_world_open(&world, vim_piece("one two"), 0, (vim_world_size){0});
+        (void)vim_world_keys(&world, keys[index / 4U]);
+        clipboard_give(&world, clipboard_asked(&world), "xy");
+        const uint32_t number = clipboard_asked(&world);
+        (void)vim_world_text(&world, text, sizeof(text));
+        click(&world, 5, index % 2U == 0);
+        clipboard_give(&world, number, index % 4U < 2U ? "xy" : NULL);
+        (void)vim_world_text(&world, after, sizeof(after));
+        TEST_CHECK(strcmp(text, after) == 0);
+        const blk_vim_state state = vim_world_state(&world);
+        TEST_CHECK(state.mode == BLK_VIM_NORMAL && (state.flags & BLK_VIM_STATE_WAITING) == 0);
+        // The answer was for nobody, so the next command asks again.
+        (void)vim_world_keys(&world, "\"+p");
+        TEST_CHECK(clipboard_asked(&world) != 0);
+        vim_world_close(&world);
+    }
+}
+
+/// CTRL-R waits for no name after the app says that it has no clipboard, nor after the insert ended
+/// for an area that the app selected.
+static void nothing_waits_for_the_name_of_a_register(void) {
+    static const vim_row rows[] = {{"one", "i<C-r>+", "abone", 2},
+        {"one", "R<C-r><C-o>+", "abe", 2}, {"one", "ix<C-r><C-p>+", "xabone", 3},
+        {"one", ":s/o/<C-r>+", "abne", 0}};
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece(rows[index].text), 0, (vim_world_size){0});
+        (void)vim_world_keys(&world, rows[index].keys);
+        clipboard_give(&world, clipboard_asked(&world), NULL);
+        (void)vim_world_keys(&world, "ab");
+        if (vim_world_state(&world).mode == BLK_VIM_COMMAND_LINE) {
+            (void)vim_world_keys(&world, "<CR>");
+        }
+        vim_world_check(&world, rows[index].after, rows[index].cursor);
+        vim_world_close(&world);
+    }
+    vim_world world;
+    vim_world_open(&world, vim_piece("one\ntwo"), 0, (vim_world_size){0});
+    (void)vim_world_keys(&world, "i<C-r>+");
+    const uint32_t number = clipboard_asked(&world);
+    vim_world_select(&world, 0, 2);
+    TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 0) == BLK_OK);
+    clipboard_give(&world, number, "xy");
+    const blk_vim_state state = vim_world_state(&world);
+    TEST_CHECK(state.mode == BLK_VIM_VISUAL && state.anchor == 0 && state.cursor == 1);
+    (void)vim_world_keys(&world, "\"+p");
+    clipboard_give(&world, clipboard_asked(&world), "z");
+    vim_world_check(&world, "ze\ntwo", 0);
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_register_goes_in_lines_of_its_own),
         TEST_CASE(the_line_may_be_the_one_before_the_first),
@@ -401,6 +537,8 @@ int main(void) {
         TEST_CASE(it_goes_with_other_commands), TEST_CASE(iput_has_the_indentation_of_the_line),
         TEST_CASE(what_comes_after_waits_for_the_clipboard),
         TEST_CASE(a_clipboard_that_is_refused_ends_the_command),
-        TEST_CASE(a_line_of_the_app_waits_too)};
+        TEST_CASE(a_line_of_the_app_waits_too), TEST_CASE(a_click_while_it_waits_is_one_of_before),
+        TEST_CASE(a_click_ends_an_insert_with_a_count),
+        TEST_CASE(nothing_waits_for_the_name_of_a_register)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

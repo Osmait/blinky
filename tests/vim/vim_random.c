@@ -77,7 +77,8 @@ static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W"
     "g;", "g,", "9g;", ":changes<CR>", "gf", "gF", "<C-w>f", "<C-w>gF", "2gf", "gx", "mA", "mB",
     "`A", "'B", "d'A", "v`Bd", ":marks<CR>", ":delmarks A<CR>", "viwd", "viw~", "vjd", "V2k>",
     "v2w\"ad", "v/a<CR>d", "<C-v>jcx<Left>y<Esc>", "ia<Left>b<Esc>", "Ax<Down>y<Esc>", "vl<BS>x",
-    "v<C-f>U", "2.", "w.", "j0."};
+    "v<C-f>U", "2.", "w.", "j0.", "i<C-r>+", "<C-r><C-o>+", "3i<C-r><C-o>+ab<Esc>",
+    "2o<C-r><C-p>*<Esc>", "<C-r>+c<C-o>"};
 
 static const char *const random_texts[] = {"", "one", "f() {\n  if x\n}\n",
     "one two\n  three (a b)\n\nfour", "a(b{c}d) \"one\"\n\tif x\n\t\ty 9\n12 -7",
@@ -94,6 +95,41 @@ static const char *const random_maps[] = {"nmap gcc <Plug>(comment-line)",
 /// What a line that does not fit is made of.
 static const char *const random_parts[] = {"one (a {b}) \"c\" ", "\tx\\' y", "\xC3\xA9 e\xCC\x81",
     "\xF0\x9F\x98\x80. 12", "a", "    ", "\xCC\x81", "<p>o</p>"};
+
+static uint64_t random_size(const vim_world *world) {
+    return blk_text_end(blk_document_text(world->document)).byte;
+}
+
+/// Where a letter starts.
+static uint64_t random_place(const vim_world *world, uint64_t choice) {
+    uint64_t at = choice % (random_size(world) + 1U);
+    blk_place place;
+    while (blk_text_place(blk_document_text(world->document), at, &place) != BLK_OK) at -= 1;
+    return at;
+}
+
+/// A click, or an area of the mouse.
+static void random_select(vim_world *world, bool is_area) {
+    const uint64_t anchor = random_place(world, world->time * 7U);
+    const blk_selection at = {
+        .anchor = anchor, .cursor = is_area ? random_place(world, world->time * 31U) : anchor};
+    TEST_CHECK(blk_editor_select(world->editor, &at, 1, NULL) == BLK_OK);
+    // The next key sees it by itself, if the app does not say it.
+    world->has_click = world->time % 3U == 0;
+    if (world->has_click) return;
+    TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 1) == BLK_OK);
+}
+
+/// The clipboard of the app takes its time, and the person goes on: a click, or an area. Or there
+/// is none.
+static void random_clipboard(vim_world *world, blk_vim_reply *reply) {
+    // Another one for each answer to the same key, which may ask several times.
+    const uint64_t choice = ((world->time / 10U) + random_size(world)) % 7U;
+    if (choice < 3U) random_select(world, choice == 2U);
+    reply->text = vim_piece("from\nafar");
+    if (choice == 0) reply->text = vim_piece("afar");
+    if (choice == 5U) reply->is_failed = 1;
+}
 
 /// All that waits has its answer, until nothing does.
 static void random_answers(vim_world *world) {
@@ -113,7 +149,7 @@ static void random_answers(vim_world *world) {
                 world->rooms_given += 1;
             }
         } else if (event.request == BLK_VIM_REQUEST_CLIPBOARD_READ) {
-            reply.text = vim_piece("from\nafar");
+            random_clipboard(world, &reply);
         } else {
             reply.is_failed = 1;
         }
@@ -121,10 +157,6 @@ static void random_answers(vim_world *world) {
             world->vim, event.request_number, &reply, world->time);
         TEST_CHECK(done != BLK_INVALID && done != BLK_BUSY);
     }
-}
-
-static uint64_t random_size(const vim_world *world) {
-    return blk_text_end(blk_document_text(world->document)).byte;
 }
 
 /// Whether a letter starts there, with all of its marks: one after a blank is of the blank.
@@ -294,26 +326,6 @@ static blk_result random_type(vim_world *world, const char *keys) {
     const blk_result done = random_type_open(world, keys);
     random_closed_check(world, &before, version, world->window == window);
     return done;
-}
-
-/// Where a letter starts.
-static uint64_t random_place(const vim_world *world, uint64_t choice) {
-    uint64_t at = choice % (random_size(world) + 1U);
-    blk_place place;
-    while (blk_text_place(blk_document_text(world->document), at, &place) != BLK_OK) at -= 1;
-    return at;
-}
-
-/// A click, or an area of the mouse.
-static void random_select(vim_world *world, bool is_area) {
-    const uint64_t anchor = random_place(world, world->time * 7U);
-    const blk_selection at = {
-        .anchor = anchor, .cursor = is_area ? random_place(world, world->time * 31U) : anchor};
-    TEST_CHECK(blk_editor_select(world->editor, &at, 1, NULL) == BLK_OK);
-    // The next key sees it by itself, if the app does not say it.
-    world->has_click = world->time % 3U == 0;
-    if (world->has_click) return;
-    TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 1) == BLK_OK);
 }
 
 /// Changes the text without saying it. An edit that does not fit gets its room.

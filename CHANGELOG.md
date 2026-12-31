@@ -20,6 +20,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   all the others. Now a command that would change the text changes nothing, no register either, and fails with `E21: Cannot make
   changes, 'modifiable' is off`, so it ends a macro, a mapping or a `:g`. No insert starts. With a snippet open, the keys wrote
   nothing and nobody said why. An app that wrote with the keys of Vim in such an editor has to take the setting away before.
+- **Vim**: a click in Insert mode while the app looks for its clipboard. The answer **stopped the program** if the insert had a
+  count, as `3i<C-r><C-o>+`, and without one it wrote the letter `+`. The register goes where the click was now, and a count ends
+  there. After an app that says it has no clipboard, the first letter that was typed was lost.
 - **Guide**: a new page, [Places, views and files](docs/guide/places.md): going to a line that may be in a closed fold, opening a
   file as it was left, a text that nobody writes, selecting a rectangle, and one file in two parts of the window.
 - **Vim**: with a snippet open, a key that is not for its places, as `<C-k>a:`, and another one after it in the same call wrote the

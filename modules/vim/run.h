@@ -45,6 +45,10 @@ void bk_vim_run_forget_all(struct blk_vim *vim);
 /// Which mappings are good in the state of a window. Zero is none.
 uint32_t bk_vim_run_map_mode(const bk_vim_window *window);
 
+/// The keys that asked for a clipboard are not done again when the app answers. If it was CTRL-R,
+/// it does not wait for a name any more.
+void bk_vim_run_forget_asked(bk_vim_window *window);
+
 /// What was typed in an insert is not written again for its count: the app ended it, or moved its
 /// cursor, while it waited for room in the middle of that. With `ends`, the insert is still open
 /// and ends there, as its Escape was typed already.
