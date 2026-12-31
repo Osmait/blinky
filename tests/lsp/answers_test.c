@@ -150,6 +150,71 @@ static void edits(void) {
     end();
 }
 
+// How a server says "up to the end", also with what a program writes for the largest number that it
+// has (#816).
+static void edits_up_to_the_end(void) {
+    static const char *const ends[] = {"4", "4294967295", "4294967296", "9007199254740991",
+        "18446744073709551616", "100000000000000000000000", "1.7976931348623157e+308", "1E10"};
+    begin();
+    for (uint32_t index = 0; index < sizeof(ends) / sizeof(ends[0]); index += 1) {
+        char json[512];
+        blk_edit found[2];
+        uint32_t count = 0;
+        // All of the text goes away, and another one comes.
+        (void)snprintf(json, sizeof(json),
+            "[{'range':{'start':{'line':0,'character':0},'end':{'line':%s,'character':0}},"
+            "'newText':''},{" RANGE(0, 0, 0) ",'newText':'x'}]",
+            ends[index]);
+        uint32_t value = say(json);
+        TEST_CHECK(blk_lsp_edits_get(from(value), found, 2, &count) == BLK_OK && count == 2);
+        TEST_CHECK(found[0].start == 0 && found[0].end == 0 && found[0].text_bytes == 1);
+        TEST_CHECK(found[1].start == 0 && found[1].end == strlen(TEXT));
+        (void)snprintf(json, sizeof(json),
+            "[{'range':{'start':{'line':0,'character':1},'end':{'line':0,'character':%s}},"
+            "'newText':''}]",
+            ends[index]);
+        value = say(json);
+        TEST_CHECK(blk_lsp_edits_get(from(value), found, 2, &count) == BLK_OK && count == 1);
+        TEST_CHECK(found[0].start == 1 && found[0].end == 2);
+    }
+    end();
+}
+
+// Half of what a server wants to do is worse than nothing (#816).
+static void edits_with_one_that_makes_no_sense(void) {
+    static const char *const odd[] = {
+        "{'range':{'start':{'line':0,'character':0},'end':{'line':-1,'character':0}},'newText':''}",
+        "{'range':{'start':{'line':0,'character':-1},'end':{'line':0,'character':0}},'newText':''}",
+        "{'range':{'start':{'line':0,'character':0},'end':{'line':1.5,'character':0}},"
+        "'newText':''}",
+        "{'range':{'start':{'line':0,'character':0},'end':{'line':-1e99,'character':0}},"
+        "'newText':''}",
+        "{'range':{'start':{'line':0,'character':0},'end':{'line':'1','character':0}},"
+        "'newText':''}",
+        "{'range':null,'newText':'x'}", "{'newText':'x'}", "{" RANGE(0, 0, 1) "}",
+        "{" RANGE(0, 0, 1) ",'snippet':{'kind':'snippet','value':'$1'}}",
+        "{" RANGE(0, 0, 1) ",'newText':null}", "null", "7"};
+    begin();
+    for (uint32_t index = 0; index < 3U * (sizeof(odd) / sizeof(odd[0])); index += 1) {
+        static const char right[] = "{" RANGE(1, 0, 1) ",'newText':'y'}";
+        const char *wrong = odd[index / 3U];
+        const uint32_t kind = index % 3U; // Before, after, or alone.
+        char json[512];
+        (void)snprintf(json, sizeof(json), "[%s%s%s]", kind == 0 ? right : wrong,
+            kind == 2 ? "" : ",", kind == 0 ? wrong : (kind == 1 ? right : ""));
+        blk_edit found[2];
+        uint32_t count = 0;
+        const uint32_t value = say(json);
+        const uint32_t all = kind == 2 ? 1 : 2;
+        // An app that asks first how many there are knows that there is something.
+        TEST_CHECK(blk_lsp_edits_get(from(value), NULL, 0, &count) == BLK_LIMIT_REACHED);
+        TEST_CHECK(count == all);
+        TEST_CHECK(blk_lsp_edits_get(from(value), found, 2, &count) == BLK_INVALID);
+        TEST_CHECK(count == all);
+    }
+    end();
+}
+
 static void files(void) {
     begin();
     blk_lsp_file_edit found[4];
@@ -438,6 +503,8 @@ int main(void) {
         TEST_CASE(items),
         TEST_CASE(ranges_around),
         TEST_CASE(edits),
+        TEST_CASE(edits_up_to_the_end),
+        TEST_CASE(edits_with_one_that_makes_no_sense),
         TEST_CASE(files),
         TEST_CASE(references),
         TEST_CASE(symbols),

@@ -66,3 +66,6 @@ void bk_json_lines(const bk_json *self, uint32_t node);
 
 /// A whole number that fits, also with a point and only zeros after it. False for anything else.
 bool bk_json_integer(const bk_json *self, uint32_t node, int64_t *value);
+
+/// A number of ten thousand million or more, however it is written: `1e+21` too.
+bool bk_json_is_huge(const bk_json *self, uint32_t node);

@@ -59,13 +59,24 @@ bool bk_lsp_number_of(const bk_json *json, uint32_t node, uint32_t *number) {
     return true;
 }
 
+// A line or a column. One that is larger than any text is past the end, whatever its number is.
+static bool place_number_of(const bk_json *json, uint32_t node, uint32_t *number) {
+    int64_t value = 0;
+    BK_ASSERT(json != NULL);
+    BK_ASSERT(number != NULL);
+    const bool is_huge = bk_json_is_huge(json, node);
+    if (!is_huge && (!bk_json_integer(json, node, &value) || value < 0)) return false;
+    *number = is_huge || value > UINT32_MAX ? UINT32_MAX : (uint32_t)value;
+    return true;
+}
+
 static bool position_of(const bk_json *json, uint32_t node, blk_position *position) {
     uint32_t line = 0;
     uint32_t column = 0;
     BK_ASSERT(json != NULL);
     BK_ASSERT(position != NULL);
-    if (!bk_lsp_number_of(json, bk_json_member(json, node, "line"), &line)) return false;
-    if (!bk_lsp_number_of(json, bk_json_member(json, node, "character"), &column)) return false;
+    if (!place_number_of(json, bk_json_member(json, node, "line"), &line)) return false;
+    if (!place_number_of(json, bk_json_member(json, node, "character"), &column)) return false;
     *position = (blk_position){.line = line, .column = column};
     return true;
 }
@@ -204,13 +215,16 @@ blk_result blk_lsp_edits_get(
     if (from->reserved != 0) return BLK_UNSUPPORTED;
     bk_lsp_list list = bk_lsp_list_of(lsp, value);
     uint32_t item = 0;
+    bool is_wrong = false;
     *count = 0;
     while (bk_lsp_list_next(&list, &item)) {
         const uint32_t with = bk_json_member(list.json, item, "newText");
         blk_range range = {.start = 0};
-        if (!bk_json_is(list.json, with, BK_JSON_STRING)) continue;
-        if (!bk_lsp_range_of(lsp, bk_json_member(list.json, item, "range"), text, &range)) continue;
-        if (!bk_lsp_count(count, edits_max)) continue;
+        // All of them are counted, so an app that asks how many there are knows that there is some.
+        const bool fits = bk_lsp_count(count, edits_max);
+        is_wrong = is_wrong || !bk_json_is(list.json, with, BK_JSON_STRING) ||
+                   !bk_lsp_range_of(lsp, bk_json_member(list.json, item, "range"), text, &range);
+        if (!fits || is_wrong) continue;
         const blk_piece letters = bk_lsp_text_of(list.json, with);
         edits[*count - 1U] = (blk_edit){.start = range.start,
             .end = range.end,
@@ -218,6 +232,7 @@ blk_result blk_lsp_edits_get(
             .text_bytes = letters.text_bytes};
     }
     if (*count > edits_max) return BLK_LIMIT_REACHED;
+    if (is_wrong) return BLK_INVALID;
     bk_sort(&(bk_sort_by){.is_after = edit_is_after, .swap = edit_swap, .context = edits}, *count);
     for (uint32_t index = 1; index < *count; index += 1) {
         if (edits[index].start < edits[index - 1U].end) return BLK_INVALID;

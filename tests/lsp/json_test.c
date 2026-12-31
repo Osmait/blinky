@@ -140,6 +140,26 @@ static void the_largest_numbers(void) {
     }
 }
 
+// The ones that no text gets to, in all the ways that a server has to write them.
+static void numbers_that_are_huge(void) {
+    static const char *const huge[] = {"10000000000", "9007199254740991", "18446744073709551616",
+        "1e21", "1E+10", "1.7976931348623157e+308", "12345678901.5", "100000000000e-1",
+        "10000000000e0", "1e99999999999999999999999"};
+    static const char *const others[] = {"0", "9999999999", "4294967296", "-1", "-10000000000",
+        "-1e21", "1e9", "1.5", "0e99", "0.5e30", "10000000000e-1", "1e-99999999999999999999999",
+        "\"10000000000\"", "null", "[10000000000]"};
+    for (uint32_t index = 0; index < sizeof(huge) / sizeof(huge[0]); index += 1) {
+        bk_json value = json_from(huge[index]);
+        TEST_CHECK(bk_json_read(&value) == BK_JSON_OK && bk_json_is_huge(&value, 0));
+    }
+    for (uint32_t index = 0; index < sizeof(others) / sizeof(others[0]); index += 1) {
+        bk_json value = json_from(others[index]);
+        TEST_CHECK(bk_json_read(&value) == BK_JSON_OK && !bk_json_is_huge(&value, 0));
+    }
+    const bk_json nothing = json_from("1");
+    TEST_CHECK(!bk_json_is_huge(&nothing, BK_JSON_NONE));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_is_json_and_what_is_not),
@@ -147,6 +167,7 @@ int main(void) {
         TEST_CASE(very_deep),
         TEST_CASE(values_are_found),
         TEST_CASE(the_largest_numbers),
+        TEST_CASE(numbers_that_are_huge),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

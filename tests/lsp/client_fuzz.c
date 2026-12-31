@@ -52,6 +52,13 @@ static void read_places(const blk_lsp_answer *from) {
         range_check(from->text, ranges[at].start, ranges[at].end);
     }
     if (blk_lsp_edits_get(from, edits, ITEMS, &count) == BLK_OK) {
+        // All that the server wants to do, or nothing.
+        blk_lsp_value list = {.size = sizeof(list)};
+        const bool is_there = blk_lsp_value_get(from->lsp, from->value, &list) == BLK_OK;
+        const uint32_t kind = is_there ? list.kind : BLK_LSP_KIND_NULL;
+        TEST_CHECK(count == (kind == BLK_LSP_KIND_LIST        ? list.count
+                                : kind == BLK_LSP_KIND_OBJECT ? 1U
+                                                              : 0U));
         for (uint32_t at = 0; at < count; at += 1) {
             range_check(from->text, edits[at].start, edits[at].end);
             TEST_CHECK(at == 0 || edits[at - 1U].end <= edits[at].start);

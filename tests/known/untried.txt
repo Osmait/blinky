@@ -47,7 +47,6 @@ blk_lsp_has
 blk_lsp_selector_score_cell
 
 [reads a value of a message that was read already]
-blk_lsp_value_get
 blk_lsp_value_integer
 
 [`pattern_fuzz` drives the engine below it]

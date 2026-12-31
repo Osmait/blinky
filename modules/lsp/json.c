@@ -379,6 +379,30 @@ uint32_t bk_json_first(const bk_json *self, uint32_t array) {
     return array + 1U;
 }
 
+bool bk_json_is_huge(const bk_json *self, uint32_t node) {
+    BK_ASSERT(self != NULL);
+    if (!bk_json_is(self, node, BK_JSON_NUMBER)) return false;
+    const uint8_t *text = &self->text[self->nodes[node].start];
+    const uint32_t count = self->nodes[node].count;
+    if (text[0] < '1' || text[0] > '9') return false;
+    uint32_t at = 0;
+    while (at < count && text[at] >= '0' && text[at] <= '9') at += 1;
+    int64_t digits = at; // Before the point, which the exponent moves.
+    while (at < count && text[at] != 'e' && text[at] != 'E') at += 1;
+    at += 1;
+    const bool is_negative = at < count && text[at] == '-';
+    if (at < count && (text[at] == '-' || text[at] == '+')) at += 1;
+    int64_t exponent = 0;
+    for (; at < count; at += 1) {
+        BK_ASSERT(text[at] >= '0');
+        BK_ASSERT(text[at] <= '9');
+        // With more than that it is over any number of digits that fit in a message.
+        if (exponent <= UINT32_MAX) exponent = (exponent * 10) + (text[at] - '0');
+    }
+    digits += is_negative ? -exponent : exponent;
+    return digits > 10;
+}
+
 bool bk_json_integer(const bk_json *self, uint32_t node, int64_t *value) {
     BK_ASSERT(value != NULL);
     if (!bk_json_is(self, node, BK_JSON_NUMBER)) return false;

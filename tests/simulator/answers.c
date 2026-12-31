@@ -233,6 +233,24 @@ static void answer_tokens(
     sim_given_set(self, of, &answer);
 }
 
+/// All the edits that the server wrote, or none if it says that nobody can do one of them.
+static blk_result answer_edits(const blk_lsp_answer *from, blk_edit *edits, uint32_t *count) {
+    blk_lsp_value list = {.size = sizeof(list)};
+    TEST_CHECK(blk_lsp_value_get(from->lsp, from->value, &list) == BLK_OK);
+    bool has_odd = false;
+    uint32_t value = list.first;
+    for (uint32_t index = 0; index < list.count; index += 1) {
+        blk_lsp_value item = {.size = sizeof(item)};
+        TEST_CHECK(blk_lsp_value_get(from->lsp, value, &item) == BLK_OK);
+        has_odd = has_odd || blk_lsp_value_of(from->lsp, value, "isOdd") != BLK_LSP_NONE;
+        value = item.next;
+    }
+    const blk_result done = blk_lsp_edits_get(from, edits, EDITS_MAX, count);
+    TEST_CHECK(done == (has_odd ? BLK_INVALID : BLK_OK));
+    TEST_CHECK(*count == list.count);
+    return done;
+}
+
 static void answer_good(
     sim *self, const sim_server_asked *asked, sim_editor *editor, const blk_lsp_answer *from) {
     uint32_t count = 0;
@@ -258,8 +276,7 @@ static void answer_good(
         sim_did(self, "blk_echoes_give", blk_echoes_give(self->echoes[1], &echo, 1), 0);
     } else if (editor->formatting != NULL) {
         blk_edit edits[EDITS_MAX];
-        const blk_result done = blk_lsp_edits_get(from, edits, EDITS_MAX, &count);
-        TEST_CHECK(done == BLK_OK || done == BLK_INVALID);
+        const blk_result done = answer_edits(from, edits, &count);
         if (done == BLK_OK) answer_format(self, editor, asked->core_request, edits, count);
     }
 }
@@ -273,8 +290,7 @@ static bool answer_file(sim *self, const blk_lsp_file_edit *file) {
             .lsp = answer_lsp(self), .text = blk_document_text(of->document), .value = file->edits};
         blk_edit edits[EDITS_MAX];
         uint32_t count = 0;
-        const blk_result done = blk_lsp_edits_get(&from, edits, EDITS_MAX, &count);
-        TEST_CHECK(done == BLK_OK || done == BLK_INVALID);
+        const blk_result done = answer_edits(&from, edits, &count);
         return done == BLK_OK && sim_edit(self, of, edits, count, 0) == BLK_OK;
     }
     return false;

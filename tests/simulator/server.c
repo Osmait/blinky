@@ -94,8 +94,17 @@ static void server_text_read(const sim *self, sim_server *own) {
 static void server_read(sim *self);
 static void server_start_again(sim *self);
 
-/// A few edits in some lines, which may be out of the text.
+/// A few edits in some lines, which may be out of the text. The last one may go up to the end as a
+/// server in JavaScript says it, or be one that nobody can do (`isOdd`): then a client does none.
 static void server_edits_write(sim *self, char *body, size_t body_max) {
+    static const char *const odd[] = {
+        "{'isOdd':1,'range':null,'newText':'x'}",
+        "{'isOdd':1,'range':{'start':{'line':0,'character':0},'end':{'line':-1,'character':0}},"
+        "'newText':'x'}",
+        "{'isOdd':1,'range':{'start':{'line':0,'character':0},'end':{'line':0,'character':0}},"
+        "'snippet':{'kind':'snippet','value':'$1'}}",
+    };
+    const uint32_t odd_count = sizeof(odd) / sizeof(odd[0]);
     static const char *const texts[] = {"", "x", "foo\\n", "  ", "a\\r\\nb"};
     const uint32_t count = sim_choose(self, 4);
     uint32_t line = 0;
@@ -109,6 +118,17 @@ static void server_edits_write(sim *self, char *body, size_t body_max) {
             "'newText':'%s'}",
             index > 0 ? "," : "", line, start, line, start + sim_choose(self, 5),
             texts[sim_choose(self, 5)]);
+        test_text_add(body, body_max, edit);
+    }
+    const uint32_t kind = sim_choose(self, 24);
+    if (kind <= odd_count && count > 0) test_text_add(body, body_max, ",");
+    if (kind < odd_count) test_text_add(body, body_max, odd[kind]);
+    if (kind == odd_count) {
+        char edit[256];
+        (void)snprintf(edit, sizeof(edit),
+            "{'range':{'start':{'line':%u,'character':0},"
+            "'end':{'line':9007199254740991,'character':0}},'newText':'x'}",
+            line + 1U);
         test_text_add(body, body_max, edit);
     }
     test_text_add(body, body_max, "]");
