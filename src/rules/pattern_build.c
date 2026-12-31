@@ -2,6 +2,7 @@
 
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/bytes.h"
 #include "base/memory.h"
 #include "rules/pattern.h"
 #include "rules/pattern_parse.h"

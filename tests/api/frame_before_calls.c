@@ -53,7 +53,7 @@ static void guides_get(before_app *self, const before_choice *choice, before_ans
 
 static void hit_get(before_app *self, const before_choice *choice, before_answer *answer) {
     const int32_t x = (int32_t)(choice->of[0] % 64U) - 8;
-    const int32_t y = (int32_t)(choice->of[1]) - 20;
+    const int32_t y = (int32_t)choice->of[1] - 20;
     blk_view_hit hit = {.size = sizeof(hit)};
     before_did(answer, blk_view_hit_get(self->world.view, x, y, &hit));
     before_say(answer, hit.place);

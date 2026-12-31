@@ -318,6 +318,7 @@ static void far_in_a_long_line(void) {
         memcpy(text, view_world_lines(30), 30U * LINE_BYTES);
         text[(30U * LINE_BYTES) - 1U] = '\n';
         for (uint32_t at = 0; at + 1U < LONG_BYTES; at += 2) {
+            // The text has its size. NOLINTNEXTLINE(bugprone-not-null-terminated-result)
             memcpy(&text[(30U * LINE_BYTES) + at], "é", 2);
         }
         blk_view_settings settings = view_world_settings();

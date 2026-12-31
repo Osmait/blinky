@@ -258,7 +258,7 @@ static void session_suffix_start(
     BK_ASSERT(place->column <= place->line_units);
     const bk_reader reader = bk_document_reader(self->editor->document);
     const bk_line_bytes line = bk_reader_line(&reader, place->line);
-    const bk_byte at = {(uint32_t)(line.start + self->editor->cursors.cursors[0].place.column)};
+    const bk_byte at = {line.start + self->editor->cursors.cursors[0].place.column};
     BK_ASSERT(at.at <= line.end);
     const uint32_t kept = has_older ? session_suffix_kept(self, at) : SUFFIX_ALL;
     bk_completion_suffix_end(self);

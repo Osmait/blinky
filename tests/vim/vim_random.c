@@ -16,6 +16,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1039,8 +1040,8 @@ static void random_late_keys(uint32_t choice, const uint8_t *phrase, vim_phrase 
         vim_phrase_make(phrase, keys);
     } else {
         const bool is_late = choice < RANDOM_KEYS || choice % 2U == 0;
-        (void)strcpy(
-            keys->steps[0], is_late ? late[choice % count] : random_keys[choice - RANDOM_KEYS]);
+        (void)snprintf(keys->steps[0], sizeof(keys->steps[0]), "%s",
+            is_late ? late[choice % count] : random_keys[choice - RANDOM_KEYS]);
     }
 }
 

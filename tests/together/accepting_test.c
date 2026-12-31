@@ -44,8 +44,10 @@ static bool beside_run(const beside *row, uint32_t moment, bool is_full) {
     static char text[64];
     const size_t at = strcspn(row->text, "|");
     TEST_CHECK(strlen(row->text) < sizeof(text));
+    // The second one brings the end. NOLINTBEGIN(bugprone-not-null-terminated-result)
     memcpy(text, row->text, at);
     memcpy(&text[at], &row->text[at + 1U], strlen(row->text) - at);
+    // NOLINTEND(bugprone-not-null-terminated-result)
     steps self;
     steps_open(&self, text);
     const blk_selection cursor = {.anchor = at, .cursor = at};

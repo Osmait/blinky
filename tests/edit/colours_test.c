@@ -680,6 +680,7 @@ static void lines_without_room_get_their_colours_later(void) {
     const uint32_t deep_bytes = (uint32_t)strlen(deep);
     char *text = malloc(deep_bytes + strlen(rest) + 1U);
     TEST_CHECK(text != NULL);
+    // The other one brings the end. NOLINTNEXTLINE(bugprone-not-null-terminated-result)
     memcpy(text, deep, deep_bytes);
     memcpy(&text[deep_bytes], rest, strlen(rest) + 1U);
     world_make(&self, blk_grammar_json(), text, DEEP_LINES + 8U, (small_limits){.kept_max = 0});
