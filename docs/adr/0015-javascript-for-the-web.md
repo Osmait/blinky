@@ -3,6 +3,7 @@
 - Status: accepted on December 24, 2026
 - Plan: phase 8, T21, and E5 in ADR 0007
 - Code: `web/`, `examples/web/`, `tests/web/`, `cmake/web.cmake`
+- Later: on December 31, 2026 `site/` joined the folders of point 2. It is the web site, with the tool that makes it
 
 ## Context
 

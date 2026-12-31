@@ -414,10 +414,10 @@ void tidy_dependency_check(tidy_report *report, const char *path, const char *in
     if (strstr(inventory, row) == NULL) tidy_report_add(report, "dependency_unlisted", path, 0);
 }
 
-// Only JavaScript has places of its own: reading Monaco needs it, and so does the package for the
-// web, with its example and its tests (ADR 0015).
+// Only JavaScript has places of its own: reading Monaco needs it, and so do the package for the
+// web, with its example and its tests, and the web site (ADR 0015).
 static bool script_is_allowed(const char *path) {
-    static const char *const folders[] = {"web/", "examples/web/", "tests/web/"};
+    static const char *const folders[] = {"web/", "examples/web/", "tests/web/", "site/"};
     BK_ASSERT(path != NULL);
     if (scan_starts_with(path, "oracle/")) return true;
     const bool is_web = scan_ends_with(path, ".js") || scan_ends_with(path, ".mjs") ||

@@ -67,8 +67,8 @@ fail.
 - Nothing is allocated after an object is created. `docs/MEMORY.md` says how.
 - A layer includes only the ones below. `docs/ARCHITECTURE.md` has the list.
 - A new dependency needs the approval of the owner first.
-- No scripts: tools are in C and the build is in CMake. JavaScript is only in `oracle/`, `web/`, `examples/web/` and
-  `tests/web/`. `docs/adr/0015-javascript-for-the-web.md` says why.
+- No scripts: tools are in C and the build is in CMake. JavaScript is only in `oracle/`, `web/`, `examples/web/`,
+  `tests/web/` and `site/`. `docs/adr/0015-javascript-for-the-web.md` says why.
 - Everything in the repository is written in English.
 - Commit or publish only when asked.
 
@@ -108,5 +108,6 @@ catches.
 | `tools/promise/` | Compares the stable part of `blinky.h` with the one of each release that `data/api/` keeps |
 | `tools/unicode/` | Writes `src/base/unicode_tables.h` from `data/unicode/`, with the target `unicode_tables` |
 | `web/` | The package for the web: a layer in C over `blinky.h`, and its JavaScript |
+| `site/` | The web site, which a tool there makes from `docs/` |
 | `docs/guide/` | For who uses Blinky. The code of each page is compiled and run by a test |
 | `cmake/` | Warnings, checks, and the list of everything that CI runs |
