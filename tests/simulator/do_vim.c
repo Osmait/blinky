@@ -324,9 +324,7 @@ void sim_do_vim_phrase(sim *self) {
     sim_editor *editor = vim_any(self);
     if (editor == NULL) return;
     uint8_t choices[VIM_PHRASE_CHOICES];
-    // A step has eight bytes, and the phrase takes more, before what happens in the middle of it.
     for (uint32_t index = 0; index < VIM_PHRASE_CHOICES; index += 1) {
-        if (index == VIM_PHRASE_CHOICES / 2U) sim_choices_refill(self);
         choices[index] = (uint8_t)sim_choose(self, 256);
     }
     const uint32_t number = editor->number;
