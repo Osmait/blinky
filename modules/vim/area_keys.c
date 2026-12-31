@@ -2,6 +2,7 @@
 #include "vim/area_keys.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 
 #include "vim/key.h"
 #include "vim/letters.h"
@@ -159,13 +160,15 @@ static void area_keep(bk_vim_window *window) {
 /// The line of a `.` left no area, as with `:normal! v` in two lines, so its operator waits for a
 /// motion. The count of the `.` is the one of the operator, as in Neovim.
 static void area_operator_waits(bk_vim_window *window) {
-    const bk_vim_area_keys *area = &window->vim->area_keys;
+    bk_vim_area_keys *area = &window->vim->area_keys;
     bk_vim_pending *pending = &window->pending;
     BK_ASSERT(window->mode != BK_VIM_COMMAND_LINE);
     if (!area->is_repeated || window->vim->typeahead.count > area->below) return;
-    if (pending->op == BK_VIM_OP_NONE || pending->count_before != 0) return;
-    pending->count_before = area->count;
+    if (pending->op == BK_VIM_OP_NONE) return;
     BK_ASSERT(pending->count == 0);
+    BK_SEEN(VIM_AREA_WAITS);
+    pending->count_before = area->count;
+    area->is_repeated = false; // The keys of the `.` are over: what comes is of the motion.
 }
 
 void bk_vim_area_done(bk_vim_window *window, bool is_done) {

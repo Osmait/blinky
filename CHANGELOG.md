@@ -60,6 +60,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: a snippet of the app, as a proposal that is accepted with the mouse, while an insert with a count is written again and
   waits for the clipboard. The answer **stopped the program**. The count ends there, as with a click. And a snippet whose first
   place starts at the cursor ends the count of an insert as any other one does.
+- **Vim**: a `.` whose keys leave no area this time, as `:'[,']normal! v` before a `d`, and a count for the motion that its operator
+  waits for, as `2w`. It **stopped the program**.
 - **Vim**: a snippet of the app while the line of `<C-o>:` is open, if the command takes text away, as `:normal cc`. The program
   **stopped** when the command ended.
 - **Vim**: CTRL-G `j` and `k` after an arrow that took away the indentation of `cc`, `S`, `o` or Enter. They went to the column of
