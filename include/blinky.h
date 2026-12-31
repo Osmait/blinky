@@ -3504,7 +3504,9 @@ typedef struct blk_offer {
 } blk_offer;
 
 // As `blk_next_edit_set`, with what else its source knows. With the `id` of the one that there is,
-// it is the same one again: it goes on as it was, and its source is not told that it ended.
+// it is the same one again: it goes on as it was, and its source is not told that it ended. While
+// some letter on the screen has no width, nobody knows if it is seen, and Tab goes there first: the
+// app gives them and offers it again.
 blk_result blk_next_edit_offer(blk_next_edit *next_edit, const blk_offer *offer);
 
 // In which way it is shown, with the rules of Monaco.

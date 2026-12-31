@@ -104,8 +104,9 @@ blk_frame bk_api_frame_of(const api_view *self, const bk_frame *made);
 api_view *bk_api_view(blk_view *view);
 const api_view *bk_api_view_const(const blk_view *view);
 
-/// Follows the text, and shows what a command or an undo left to see. False if some width is
-/// missing: then nothing moved.
+/// Follows the text, shows what a command or an undo left to see, and measures the rows on the
+/// screen. What asks about a view does it first, and then it answers as after a frame. False if
+/// some width is missing: then nothing moved.
 bool bk_api_view_settle(api_view *self);
 
 /// The selections of the editor, with the side of each cursor. Gives how many.

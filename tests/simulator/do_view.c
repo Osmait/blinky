@@ -79,6 +79,30 @@ void sim_do_scroll(sim *self) {
         SIM_BIT(BLK_NEEDS_WIDTHS));
 }
 
+static void view_resize(sim *self, sim_editor *editor) {
+    const blk_view_settings settings = sim_view_narrow(self, editor);
+    const blk_result done = blk_view_settings_set(editor->view, &settings);
+    if (done == BLK_OK) editor->settings = settings;
+    sim_did(self, "blk_view_settings_set", done, 0);
+}
+
+/// A window that somebody makes wider or narrower, away from the start of the text. What comes next
+/// does not wait for its frame, so most lines have other rows and only a guess says how many.
+void sim_do_resize(sim *self) {
+    sim_editor *editor = view_any(self);
+    if (editor == NULL) return;
+    view_resize(self, editor);
+    if (self->has_ended) return;
+    const uint64_t top = sim_choose(self, view_lines(editor) * 40U);
+    sim_did(self, "blk_view_scroll_set", blk_view_scroll_set(editor->view, top, 0),
+        SIM_BIT(BLK_NEEDS_WIDTHS));
+    if (self->has_ended) return;
+    self->is_unpainted = true;
+    view_resize(self, editor);
+    // Such as the edit that somebody had asked for.
+    if (!self->has_ended && sim_choose(self, 2) == 0) sim_next_edit_come(self, editor);
+}
+
 /// A click, a word or an area of the mouse, by its pixels.
 void sim_do_click(sim *self) {
     static const uint32_t kinds[] = {BLK_DO_MOVE_TO, BLK_DO_WORD_SELECT, BLK_DO_LINE_SELECT,

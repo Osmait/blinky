@@ -21,6 +21,15 @@ typedef struct header_names {
     uint32_t count;
 } header_names;
 
+typedef struct header_call {
+    char name[HEADER_NAME_BYTES];
+    char of[HEADER_NAME_BYTES]; // The type of its first parameter.
+} header_call;
+
+/// The next function of `blinky.h`, from the first one with `*at` in zero. False after the last
+/// one. Nothing else of here may be called until then.
+bool header_call_next(uint32_t *at, header_call *call);
+
 /// Reads a header of the repository, as `blinky.h`, or ends the test. A header of a module may take
 /// the structs of `blinky.h` too.
 void header_names_read(header_names *self, const char *header);

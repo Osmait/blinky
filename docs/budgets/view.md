@@ -241,6 +241,16 @@ height, and corrects it in the cases that it knows.
 Asking what is on the screen measures those rows. Measuring may move what is there, and then it looks again: each turn
 measures at least one line, and there are no more of them than pixels on the screen.
 
+**No question needs a frame before it.** A call that asks a view for something first follows the text, shows what waits to be
+seen, and measures the rows on the screen, as a frame does. So it answers the same with a frame just before it as without
+one, and only the lines above the screen may still be a guess. The scroll remembers how many times the spans had changed and
+how high everything was when those rows were measured, in 16 bytes. While both are the same and nobody moved the screen, there is
+nothing to measure: `blk_view_letters` takes 0.20 µs, as before, and it would take 1.2 to 1.5 with 57 rows if it looked at all
+of them. `api_frame_before_test` asks each call of `blinky.h` in two apps, and only one of them paints.
+
+The number of a row is only good until something else is measured. Who needs two of them asks for both by their places, and
+again while some line changes its rows (`bk_settling`).
+
 Before something is revealed, as many lines as rows fit on the screen are measured to each side of it. If not, a place
 with a guess above it could look so close to the start that the screen stays there, and be far below.
 

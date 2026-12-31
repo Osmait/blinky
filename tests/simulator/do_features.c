@@ -557,12 +557,12 @@ static void next_edit_show(sim *self, sim_editor *editor) {
             SIM_BIT(BLK_BUSY));
 }
 
-static void next_edit_give(sim *self, sim_editor *editor) {
+static void next_edit_give(sim *self, sim_editor *editor, bool is_asked) {
     const blk_range range = sim_range(self, editor->of);
     const blk_suggestion edit = {
         .start = range.start, .end = range.end, .text = sim_words(self), .id = sim_number(self)};
-    const uint32_t flags = sim_choose(self, 16);
-    if (sim_choose(self, 2) == 0) {
+    const uint32_t flags = sim_choose(self, 16) ^ (is_asked ? BLK_OFFER_ASKED : 0U);
+    if (!is_asked && sim_choose(self, 2) == 0) {
         sim_did(self, "blk_next_edit_set", blk_next_edit_set(editor->next_edit, &edit),
             USUAL | SIM_BIT(BLK_INVALID) | SIM_CHANGES);
         return;
@@ -573,11 +573,15 @@ static void next_edit_give(sim *self, sim_editor *editor) {
         USUAL | SIM_BIT(BLK_INVALID) | SIM_CHANGES);
 }
 
+void sim_next_edit_come(sim *self, sim_editor *editor) {
+    if (editor->next_edit != NULL) next_edit_give(self, editor, true);
+}
+
 void sim_do_next_edit(sim *self) {
     sim_editor *editor = feature_any(self, next_edit_has);
     if (editor == NULL) return;
     const uint32_t kind = sim_choose(self, 6);
-    if (kind < 2 || sim_choose(self, 2) == 0) next_edit_give(self, editor);
+    if (kind < 2 || sim_choose(self, 2) == 0) next_edit_give(self, editor, false);
     if (kind < 2 || self->has_ended) return;
     if (kind == 2) {
         next_edit_show(self, editor);

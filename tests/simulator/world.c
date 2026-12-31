@@ -402,6 +402,15 @@ blk_view_settings sim_view_settings(sim *self) {
     return settings;
 }
 
+blk_view_settings sim_view_narrow(sim *self, const sim_editor *editor) {
+    blk_view_settings settings = editor->settings;
+    TEST_CHECK(settings.size == sizeof(settings));
+    settings.width = COLUMN * (2U + sim_choose(self, 30));
+    settings.height = ROW * (1U + sim_choose(self, 24));
+    settings.wrap = BLK_WRAP_ON;
+    return settings;
+}
+
 static void view_parts_open(sim *self, sim_editor *editor) {
     TEST_CHECK(blk_view_decorations_set(editor->view, editor->of->decorations) == BLK_OK);
     TEST_CHECK(blk_view_given_set(editor->view, 0, editor->of->given) == BLK_OK);

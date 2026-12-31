@@ -30,6 +30,7 @@ fail.
 | --- | --- |
 | It stops the program, or gives a wrong answer, after some actions in some order | The model of that part, and the fuzzer that it feeds |
 | Something changed in the middle: another window, the app, a late answer | The simulator, `tests/simulator/`: teach it the action that was missing. It goes over every pair of them |
+| A view answers something else, or stops, because nobody had painted a frame | `tests/api/frame_before_calls.c`: each call that takes a view or an editor, with a frame before it and without one. A new one of the header needs a row there, or a reason in `tests/known/frame_before.txt` |
 | It had no room, or no memory, in the middle | `tests/api/room_each_test.c`: each command with every limit just before it fits |
 | A command loses a cursor, depends on the order in which they were made, or undo leaves something else | `tests/api/every_command_test.c`: rules for every command, also the ones that come later. Add the rule. What breaks one on purpose is in `tests/known/commands.txt`, with its reason |
 | An app destroys, or gives, one object in the place of another one | `tests/api/every_order_test.c`: a row for each kind of the headers, or it fails |

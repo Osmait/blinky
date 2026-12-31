@@ -56,6 +56,7 @@ const sim_action sim_actions[] = {
     {"vim_time", 1, sim_do_vim_time},
     // The screen.
     {"scroll", 2, sim_do_scroll},
+    {"resize", 3, sim_do_resize},
     {"click", 4, sim_do_click},
     {"hide", 2, sim_do_hide},
     {"item", 3, sim_do_item},

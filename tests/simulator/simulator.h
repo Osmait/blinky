@@ -175,7 +175,8 @@ struct sim {
     uint32_t room;       // Whether the app gives room: SIM_ROOM_...
     uint32_t text_bytes_max;
     uint32_t undo_steps_max;
-    uint32_t looks; // Calls since it was read.
+    uint32_t looks;    // Calls since it was read.
+    bool is_unpainted; // Something else comes before the next frame of any view.
     // The texts that this step made, which stay as they are until it ends.
     char texts[SIM_TEXTS_BYTES];
     uint32_t texts_bytes;
@@ -252,6 +253,8 @@ void sim_helper_change(sim *self, sim_editor *editor);
 void sim_view_open(sim *self, sim_editor *editor);
 void sim_view_close(sim *self, sim_editor *editor);
 blk_view_settings sim_view_settings(sim *self);
+/// The ones that it has, in a window with so few columns that most lines wrap.
+blk_view_settings sim_view_narrow(sim *self, const sim_editor *editor);
 blk_editor_settings sim_editor_settings(sim *self);
 /// The tokens of a server or of another parser. What they paint is compared with the frames until
 /// the text changes.
@@ -384,6 +387,7 @@ void sim_do_vim_click(sim *self);
 void sim_do_vim_reader(sim *self);
 void sim_do_vim_time(sim *self);
 void sim_do_scroll(sim *self);
+void sim_do_resize(sim *self);
 void sim_do_click(sim *self);
 void sim_do_hide(sim *self);
 void sim_do_item(sim *self);
@@ -400,6 +404,8 @@ void sim_do_accept(sim *self);
 void sim_do_signatures(sim *self);
 void sim_do_format(sim *self);
 void sim_do_suggest(sim *self);
+/// An edit that the person of an editor asked for, if it shows them.
+void sim_next_edit_come(sim *self, sim_editor *editor);
 void sim_do_next_edit(sim *self);
 void sim_do_ask(sim *self);
 void sim_do_server(sim *self);

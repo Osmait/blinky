@@ -228,6 +228,7 @@ static void spans_put(
     BK_ASSERT(
         spans->nodes.count_free >= bk_tree_nodes_needed(&spans->nodes, spans->root, BK_TREE_NONE));
     if (item == NULL && start->of[SUM_LINES] == end->of[SUM_LINES]) return;
+    spans->changes += 1;
     const bk_tree_change change = {
         .start = *start, .end = *end, .item = item, .tree = BK_TREE_NONE};
     bk_tree_run removed;
@@ -723,6 +724,7 @@ static void spans_epochs_start(bk_spans *spans) {
 void bk_spans_stale(bk_spans *spans) {
     BK_ASSERT(spans->epoch > 0);
     BK_ASSERT(spans->epoch <= EPOCH_MAX);
+    spans->changes += 1;
     if (spans->epoch == EPOCH_MAX) {
         spans_epochs_start(spans);
     } else {

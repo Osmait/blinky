@@ -8,6 +8,12 @@ Versions 0.x may break the API. Each one says how to move to it.
   frame, does not **stop the program** any more. It happened when the lines wrap in another way now and the screen was not at the
   start, for an edit that comes after another one that was accepted, or with `BLK_OFFER_ASKED`. In other cases the Tab went to an
   edit that was already on the screen, or accepted one that was not.
+- What an app asks a view after a change, and before the next frame, is as after that frame. If the width, the settings, the hints
+  or the text above had changed, the rows on the screen were only a guess until somebody painted them: a click went to another
+  line (`blk_view_hit_get`), and `blk_view_box_get`, `blk_view_letters`, `blk_view_runs`, `blk_view_boxes`, `blk_view_reader_page` and
+  `blk_view_ruler` answered about other rows, or `blk_view_scroll_set` left the screen some rows away. They cost the same. With
+  `BLK_VIEW_MEASURES_LETTERS`, they may say BLK_NEEDS_WIDTHS for any letter on the screen, as `blk_view_frame`, and not only for the
+  ones of their row.
 - The lines that had no colours because the text was inside of too many things, more than 4,096 ways, have them again when there
   is room. After deleting what took it, code and texts stayed with the wrong colours, and `lines_known` said that they were right,
   until each line was edited or the language was set. It is what happens with 10 MB of another language in a file that is Ruby.

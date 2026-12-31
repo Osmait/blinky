@@ -95,6 +95,8 @@ static const struct {
         "x578af63af4594255 command:2ebe00027df06d40 sequence:1f3 compose_letter:8 "
         "command:8387335294c93ca9 type_apart:b edits:844cd9ad5f9c8de8 sequence:8 "
         "select:edabfe80028b4d40 command:1a03d5fd173af7c6"},
+    {"an edit that came after another width and before its frame (#788)",
+        "x0 edit:bf581f68c8ceb resize:f44d3c2a13d19cab"},
 };
 
 static void simulator_found(void) {

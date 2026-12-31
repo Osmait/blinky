@@ -97,6 +97,10 @@ blinky_test(api_editor_edit_test tests/api/editor_edit_test.c tests/api/editor_e
   tests/text/app.c)
 blinky_test(api_memory_said_test tests/api/memory_said_test.c tests/text/app.c)
 target_link_libraries(api_memory_said_test PRIVATE blinky_grammars)
+blinky_test(api_frame_before_test tests/api/frame_before_test.c tests/api/frame_before_model.c
+  tests/api/frame_before_calls.c tests/api/any_command.c tests/api/header_names.c
+  tests/api/view_world.c tests/known.c tests/odd.c tests/text/app.c)
+blinky_test_split(api_frame_before_test 8 REPEATS)
 blinky_test(api_limits_test tests/api/limits_test.c tests/api/limits_model.c tests/text/app.c)
 blinky_test(api_room_each_test tests/api/room_each_test.c tests/api/command_world.c
   tests/growth/sweep_commands.c tests/text/app.c)

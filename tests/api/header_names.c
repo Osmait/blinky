@@ -29,8 +29,13 @@ static void text_read(const char *header) {
     TEST_CHECK(file != NULL);
     char line[512];
     size_t size = 0;
+    bool is_macro = false;
     while (fgets(line, sizeof(line), file) != NULL) {
-        if (line[0] == '#') continue;
+        const char *last = strrchr(line, '\\');
+        const bool goes_on = last != NULL && last[1] == '\n';
+        const bool is_left_out = line[0] == '#' || is_macro;
+        is_macro = is_left_out && goes_on;
+        if (is_left_out) continue;
         char *comment = strstr(line, "//");
         if (comment != NULL) (void)memcpy(comment, "\n", 2);
         const size_t bytes = strlen(line);
@@ -144,4 +149,41 @@ void header_names_read(header_names *self, const char *header) {
         start = at + 1;
     }
     TEST_CHECK(self->count > 0);
+}
+
+// What goes up to the next `;`, without going in the structs. NULL after the last one, and if not,
+// where it ends.
+static const char *line_next(const char *start) {
+    const char *end = start;
+    while (*end != '\0' && *end != ';') {
+        // Of the braces only the ones of `extern "C"` have functions inside.
+        if (*end == '{' && memchr(start, '"', (size_t)(end - start)) == NULL)
+            end = strchr(end, '}');
+        TEST_CHECK(end != NULL);
+        end += 1;
+    }
+    return *end == '\0' ? NULL : end;
+}
+
+bool header_call_next(uint32_t *at, header_call *call) {
+    if (*at == 0) text_read("blinky.h");
+    TEST_CHECK(*at < sizeof(text));
+    const char *start = &text[*at];
+    for (const char *end = line_next(start); end != NULL; end = line_next(start)) {
+        const char *open = memchr(start, '(', (size_t)(end - start));
+        char name[HEADER_NAME_BYTES] = "";
+        *call = (header_call){.of = ""};
+        for (const char *next = start; open != NULL && name_next(&next, open, name);) {
+            if (strcmp(name, "typedef") == 0) open = NULL;
+            (void)memcpy(call->name, name, sizeof(name));
+        }
+        start = end + 1;
+        if (open == NULL) continue;
+        for (const char *next = open; call->of[0] == '\0' && name_next(&next, end, name);) {
+            if (strcmp(name, "const") != 0) (void)memcpy(call->of, name, sizeof(name));
+        }
+        *at = (uint32_t)(start - text);
+        return true;
+    }
+    return false;
 }

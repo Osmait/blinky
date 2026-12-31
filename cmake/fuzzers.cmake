@@ -57,6 +57,8 @@ blinky_fuzzer(editor_edit_fuzz tests/api/editor_edit_fuzz.c tests/api/editor_edi
 blinky_fuzzer(limits_fuzz tests/api/limits_fuzz.c tests/api/limits_model.c tests/text/app.c)
 blinky_fuzzer(view_fuzz tests/api/view_fuzz.c tests/api/any_command.c tests/text/app.c)
 target_link_libraries(view_fuzz PRIVATE blinky_grammars)
+blinky_fuzzer(frame_before_fuzz tests/api/frame_before_fuzz.c tests/api/frame_before_model.c
+  tests/api/frame_before_calls.c tests/api/any_command.c tests/api/view_world.c tests/text/app.c)
 blinky_fuzzer(next_edit_order_fuzz tests/api/next_edit_order_fuzz.c
   tests/api/next_edit_order_model.c tests/api/view_world.c tests/text/app.c)
 blinky_fuzzer(folds_api_fuzz tests/api/folds_fuzz.c tests/text/app.c)

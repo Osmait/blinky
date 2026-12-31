@@ -35,6 +35,10 @@ typedef struct bk_scroll {
     uint64_t left;    // As it was asked, which may be past the end.
     uint32_t widest;  // Of the rows that somebody painted.
     bool is_at_start; // Before everything, whatever comes there later.
+    // When the rows on the screen were measured: the changes of the spans, and the height of
+    // everything, which is zero if the screen moved since then.
+    uint64_t seen_changes;
+    uint64_t seen_height;
 } bk_scroll;
 
 /// The rows on the screen.
@@ -115,6 +119,9 @@ void bk_scroll_state_set(bk_scroll *scroll, const bk_scroll_state *state);
 
 /// The rows on the screen, all of them measured.
 bk_scroll_window bk_scroll_window_get(bk_scroll *scroll);
+/// Only measures them, if something changed since they were. For who answers about one place: then
+/// it says the same as after a frame, and what is on the screen is never a guess.
+void bk_scroll_measure(bk_scroll *scroll);
 
 /// Moves the screen until a part of the text is seen.
 void bk_scroll_reveal(bk_scroll *scroll, const bk_scroll_target *target);

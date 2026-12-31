@@ -45,6 +45,7 @@ static void options_check(const bk_scroll_options *options) {
 }
 
 static void top_mark_set(bk_scroll *scroll, uint32_t place) {
+    scroll->seen_height = 0;
     bk_marks_clear(&scroll->marks);
     const bk_mark_options options = {.range = {.start = place, .end = place}};
     const bk_result result = bk_marks_add(&scroll->marks, &options, &scroll->mark);
@@ -80,11 +81,14 @@ void bk_scroll_options_set(bk_scroll *scroll, const bk_scroll_options *options) 
     BK_ASSERT(scroll->projection != NULL);
     options_check(options);
     scroll->options = *options;
+    scroll->seen_height = 0;
 }
 
 void bk_scroll_widest_set(bk_scroll *scroll, uint32_t widest) {
     BK_ASSERT(scroll->projection != NULL);
     BK_ASSERT(widest <= UINT32_MAX / 2U);
+    // The bar of below may come or go, and the end of the text with it.
+    if (widest != scroll->widest) scroll->seen_height = 0;
     scroll->widest = widest;
 }
 
@@ -330,7 +334,18 @@ bk_scroll_window bk_scroll_window_get(bk_scroll *scroll) {
         window_keep_inside(scroll, &window);
     }
     BK_ASSERT(window.first <= window.last);
+    scroll->seen_changes = scroll->projection->spans.changes;
+    scroll->seen_height = bk_vertical_height(scroll->projection);
     return window;
+}
+
+void bk_scroll_measure(bk_scroll *scroll) {
+    const bk_projection *projection = scroll->projection;
+    BK_ASSERT(projection != NULL);
+    const uint64_t height = bk_vertical_height(projection);
+    BK_ASSERT(height > 0);
+    if (scroll->seen_height == height && scroll->seen_changes == projection->spans.changes) return;
+    (void)bk_scroll_window_get(scroll);
 }
 
 // Reveal
@@ -492,6 +507,6 @@ void bk_scroll_reveal_columns(bk_scroll *scroll, const bk_scroll_columns *column
     const int64_t left = nearest_of(&box, BK_SCROLL_NEAREST).top;
     // Nobody painted it yet, so nobody knows that there is something so wide. If rows wrap at the
     // width of the view there is nothing after it.
-    if (!options->is_cut_at_width && scroll->widest < end) scroll->widest = end;
+    if (!options->is_cut_at_width && scroll->widest < end) bk_scroll_widest_set(scroll, end);
     bk_scroll_left_set(scroll, left > 0 ? (uint64_t)left : 0);
 }

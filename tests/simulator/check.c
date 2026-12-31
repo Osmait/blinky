@@ -292,6 +292,8 @@ static void check_all(sim *self, bool is_refused) {
         return;
     }
     self->looks = 0;
+    const bool is_unpainted = self->is_unpainted;
+    self->is_unpainted = false;
     for (uint32_t index = 0; index < SIM_EDITORS_MAX; index += 1) {
         sim_editor *editor = &self->editors[index];
         if (editor->editor == NULL) continue;
@@ -300,7 +302,7 @@ static void check_all(sim *self, bool is_refused) {
         if (editor->completion != NULL) check_proposals(editor);
         check_offers(editor);
         if (editor->folds != NULL) check_folds(editor);
-        if (editor->view != NULL) sim_frame_look(self, editor);
+        if (editor->view != NULL && !is_unpainted) sim_frame_look(self, editor);
     }
     for (uint32_t index = 0; index < SIM_DOCUMENTS_MAX; index += 1) {
         if (self->documents[index].document != NULL) check_document(&self->documents[index]);

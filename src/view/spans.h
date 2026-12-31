@@ -58,6 +58,7 @@ typedef struct bk_spans {
     uint32_t sweep_line;  // Where the next ones will be joined to make room.
     uint32_t sweep_count; // How many times they were.
     uint32_t hidden_by;   // Everybody that hid lines since it was opened.
+    uint64_t changes;     // It goes up when some lines may have other rows, or are a guess now.
 } bk_spans;
 
 /// `spans_max` is at least twice the hidden ranges and the lines with extras that there may be, and

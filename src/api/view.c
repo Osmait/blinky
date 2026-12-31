@@ -787,14 +787,15 @@ bool bk_api_view_settle(api_view *self) {
         self->editor->is_restored = false;
     }
     if (bk_projection_is_rough(&self->projection)) return false;
-    if (self->wanted.what == BK_REVEAL_NOTHING) return true;
     const bk_scroll_state before = bk_scroll_state_get(&self->scroll);
-    if (!wanted_show(self)) {
+    const bool is_shown = self->wanted.what == BK_REVEAL_NOTHING || wanted_show(self);
+    // As a frame does. Or else what is on the screen would be a guess until somebody makes one.
+    if (is_shown) bk_scroll_measure(&self->scroll);
+    if (!is_shown || bk_projection_is_rough(&self->projection)) {
         bk_scroll_state_set(&self->scroll, &before);
         return false;
     }
     self->wanted = (api_wanted){.what = BK_REVEAL_NOTHING};
-    BK_ASSERT(!bk_projection_is_rough(&self->projection));
     return true;
 }
 

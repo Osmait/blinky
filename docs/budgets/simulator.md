@@ -20,6 +20,10 @@ comes late. Here anything may happen between two other things. It is what `VOPR`
 - Two windows of Vim that share the registers, the macro and the last change: one waits for the last key of a command
   while something is typed in the other one.
 
+A window that changes its size may have something else to do before anybody paints it: most of its lines have other rows then,
+and only a guess says how many. What it answers meanwhile is compared with an app that did paint in
+`tests/api/frame_before_model.h`.
+
 What an app does later is an event in a queue. An action adds it, and the seed chooses after how many actions it happens.
 There is no clock, no thread and nothing random but the seed, so the same seed is the same run in every computer.
 

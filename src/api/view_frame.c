@@ -400,6 +400,8 @@ uint32_t blk_view_ruler(blk_view *view, uint32_t height, uint32_t height_min, bl
     const bk_ruler_options options = {
         .height = pixels, .height_min = least < pixels ? least : pixels};
     BK_ASSERT(options.height_min > 0);
+    // The heights are the ones of the scroll bar. If a width is missing they are of before.
+    (void)bk_api_view_settle(self);
     // As a frame, it does not wait for the brackets of all that a command changed.
     uint32_t lines = 0;
     (void)bk_api_view_pairs_show(self, &lines);

@@ -1,0 +1,133 @@
+# The functions of `blinky.h` about a view, an editor or something that lives with them that `tests/api/frame_before_calls.c` does
+# not call, each with its reason. `api_frame_before_test` reads the header: a new one has to be there, where it is asked with a
+# frame before it and without one, or be here. `tests/known.h` says how this is read.
+
+[the model calls it in both apps, around what it compares]
+blk_view_decorations_set
+blk_view_echoes_set
+blk_view_frame
+blk_view_step
+blk_view_widest_add
+blk_view_widths_missing
+blk_view_widths_set
+blk_editor_indents_set
+blk_editor_selections
+blk_editor_settings_get
+blk_echoes_of_word
+blk_echoes_open
+blk_echoes_step
+blk_finding_get
+blk_finding_moved
+blk_finding_open
+blk_finding_step
+blk_folds_info_get
+blk_next_edit_state_get
+
+[it ends something, or says who uses it]
+blk_completion_destroy
+blk_echoes_close
+blk_echoes_destroy
+blk_editor_destroy
+blk_editor_use_end
+blk_editor_use_start
+blk_finding_close
+blk_finding_destroy
+blk_folds_destroy
+blk_next_edit_destroy
+blk_sticky_destroy
+blk_suggestions_destroy
+blk_view_destroy
+blk_view_use_end
+blk_view_use_start
+
+[it gives back what the app gave, or a number that waits]
+blk_completion_settings_get
+blk_editor_document
+blk_editor_find_get
+blk_editor_growing_get
+blk_editor_tokens_need
+blk_folds_settings_get
+blk_next_edit_end_get
+blk_view_brackets_get
+blk_view_editor
+blk_view_settings_get
+
+[another look, colours or rules for what comes later, and no line has other rows]
+blk_editor_brackets_set
+blk_editor_colours_set
+blk_editor_find_set
+blk_editor_focus_set
+blk_editor_growing_set
+blk_editor_language_set
+blk_editor_tokens_set
+blk_view_brackets_set
+blk_view_finding_set
+blk_view_given_set
+
+[it looks at the decorations of a line of the text, and at no row]
+blk_view_lanes
+blk_view_lanes_at
+
+[it looks at the text and at the cursors, and at no row]
+blk_actions_on_code
+blk_editor_block
+blk_editor_copied
+blk_editor_hint_place
+blk_editor_link
+blk_editor_linked
+blk_editor_new_block_indent
+blk_editor_new_line_indent
+blk_editor_pair_closed
+blk_editor_pair_deleted
+blk_editor_pair_typed
+blk_editor_seed
+blk_editor_snippet_option
+blk_editor_snippet_state
+blk_editor_typing_end
+blk_editor_typing_start
+blk_editor_word
+blk_next_edit_rename
+
+[the marks of a text, by their places]
+blk_echoes_clear
+blk_echoes_find
+blk_echoes_give
+blk_echoes_of_selection
+blk_finding_match
+blk_finding_scopes_set
+blk_finding_scopes_take
+
+[folds by the numbers of their lines, and what they hide is as what `blk_view_lines_hide` does]
+blk_folds_at_line
+blk_folds_forget_given
+blk_folds_from
+blk_folds_get
+blk_folds_give
+blk_folds_restore
+blk_folds_save
+
+[a list of proposals has no rows of a view, and accepting one writes and shows as `blk_editor_snippet`]
+blk_completion_accept_one
+blk_completion_answer_give
+blk_completion_ask
+blk_completion_cancel
+blk_completion_follow
+blk_completion_get
+blk_completion_ghost_set
+blk_completion_is_word_end
+blk_completion_late_edits
+blk_completion_letters
+blk_completion_other
+blk_completion_preview
+blk_completion_select
+blk_completion_select_at
+blk_completion_settings_set
+blk_completion_sources_set
+blk_completion_state_get
+blk_completion_tick
+blk_completion_will_type
+blk_suggestions_accept
+blk_suggestions_behind
+blk_suggestions_select
+blk_suggestions_set
+blk_suggestions_state_get

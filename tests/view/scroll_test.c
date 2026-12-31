@@ -326,6 +326,91 @@ static void another_width_keeps_the_text(void) {
     view_close();
 }
 
+static void bytes_change(uint32_t place, bool has_breaks) {
+    // As many come in as go out, so a line may have as many rows as it had.
+    const uint32_t bytes = (uint32_t)strlen(long_text);
+    const uint32_t start = place < bytes - 8U ? place : bytes - 8U;
+    app_edit(document, start, start + 8U, has_breaks ? "\nyy\n\nyyy" : "yyyyyyyy");
+}
+
+// Something that leaves lines on the screen that nobody measured, or that moves it. `zone` is the
+// one before the first row.
+static void screen_change(test_random *random, bk_scroll_options *options, bk_mark zone) {
+    const uint32_t place = test_random_next(random) % (uint32_t)strlen(long_text);
+    const uint32_t some = test_random_next(random) % 300U;
+    const bk_scroll_target target = {
+        .range = {.start = place, .end = place}, .kind = (bk_scroll_kind)(some % 7U)};
+    bk_line_rules rules = projection.rules;
+    switch (test_random_next(random) % 10U) {
+    case 0:
+        bk_scroll_top_set(&scroll, test_random_next(random) % bk_scroll_height(&scroll));
+        break;
+    case 1:
+        bk_scroll_top_set(&scroll, bk_scroll_top(&scroll) + some);
+        break;
+    case 2:
+        bk_scroll_top_set(&scroll, some % 2U == 0 ? 0 : UINT64_MAX);
+        break;
+    case 3:
+        options->height = 10U + some;
+        options->bar_height = some % 2U == 0 ? 70U : 0;
+        options->space_top = some % 5U == 0 ? 25U : 0;
+        bk_scroll_options_set(&scroll, options);
+        break;
+    case 4:
+        bk_scroll_widest_set(&scroll, some);
+        break;
+    case 5:
+        rules.row_width = (uint64_t)(4U + (some % 40U)) * NARROW;
+        bk_projection_rules_set(&projection, &rules);
+        break;
+    case 6:
+        bytes_change(place, some % 2U == 0);
+        break;
+    case 7:
+        TEST_CHECK(bk_vertical_zone_change(&projection, zone, some) == BK_OK);
+        break;
+    case 8:
+        bk_vertical_row_height_set(&projection, 5U + (some % 10U));
+        break;
+    default:
+        bk_scroll_reveal(&scroll, &target);
+        break;
+    }
+}
+
+// Without asking for any row, as that measures it.
+static bool screen_is_known(const bk_scroll_options *options) {
+    const uint64_t top = bk_scroll_top(&scroll);
+    for (uint32_t at = options->space_top; at < options->height; at += 1) {
+        const bk_line line = bk_vertical_line_at(&projection, top + at - options->space_top);
+        const bk_span span = bk_spans_at_line(&projection.spans, line.at);
+        if (!bk_span_is_known(&span)) return false;
+    }
+    return true;
+}
+
+// Whatever came before it, no line of the screen is a guess after this.
+static void the_screen_is_measured(void) {
+    for (uint32_t seed = 0; seed < 100; seed += 1) {
+        test_random random = {.state = seed};
+        (void)long_text_fill(&random, 20000);
+        bk_scroll_options options = {.width = 100, .height = 200};
+        view_open(long_text, 8, &options);
+        bk_mark zone;
+        const bk_zone_options first = {.height = 50, .is_first = true};
+        TEST_CHECK(bk_vertical_zone_add(&projection, &first, &zone) == BK_OK);
+        for (uint32_t step = 0; step < 60; step += 1) {
+            screen_change(&random, &options, zone);
+            bk_scroll_measure(&scroll);
+            TEST_CHECK(screen_is_known(&options));
+            const uint64_t top = bk_scroll_top(&scroll);
+            TEST_CHECK(bk_scroll_window_get(&scroll).top == top);
+        }
+        view_close();
+    }
+}
+
 static uint32_t row_of(uint32_t place) {
     return bk_projection_place_of(&projection, (bk_byte){place}, BK_AFFINITY_RIGHT).row;
 }
@@ -542,6 +627,7 @@ int main(void) {
         TEST_CASE(what_shows_the_end_does_not_follow_it),
         TEST_CASE(what_changes_above_moves_nothing),
         TEST_CASE(another_width_keeps_the_text),
+        TEST_CASE(the_screen_is_measured),
         TEST_CASE(what_is_close_to_the_start_is_seen),
         TEST_CASE(what_is_revealed_is_seen),
         TEST_CASE(what_stays_is_what_is_seen_first),
