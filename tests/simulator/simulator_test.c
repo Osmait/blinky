@@ -136,6 +136,10 @@ static const struct {
         "window:a02762fd8da3b142 type:fda55cda5fe57c76 undo:90 sequence:4f0a9 sequence:5 undo:0 "
         "type_apart:0 vim_phrase:ff92cb8be78d7d84 type_apart:0 command:533599f91348c7d5",
         GETS_TO(BREAKS_APART)},
+    {"a text that changes while it waits for an answer (#824)",
+        "x0 type:0 vim_phrase:0 vim_phrase:88b63d7fd46 paste:a4 promise:0 echoes:0 vim_line:0 "
+        "find_go:0 history:0 undo:0 promise:0 view:0 open:0 server:0 edit:0 vim_insert:0",
+        GETS_TO(LSP_LET_GO)},
     {"the late edits of one that was accepted with an empty list were of no use (#823)",
         "x0 accept:7c85d7609946f20d history:5",
         HAS_NO_PLACE("there is no strange case: a pointer was looked at, and not its count")},

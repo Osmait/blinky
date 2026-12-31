@@ -31,7 +31,7 @@ is most of them.
 
 The rest stays in the app, with the number that it gave to the proposal: the documentation, the detail, the letters that
 accept it, the other edits and the command. Only the proposal that is accepted needs them, and in LSP they may come later
-(`completionItem/resolve`). The app gives them when it accepts.
+(`completionItem/resolve`). The app gives them when it accepts, or after it with `blk_completion_late_edits`.
 
 ## Memory
 

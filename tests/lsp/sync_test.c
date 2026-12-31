@@ -1077,9 +1077,87 @@ static void no_more_versions(void) {
     end(document, number);
 }
 
+typedef enum hold_end {
+    HOLD_ANSWERED,
+    HOLD_FAILED,
+    HOLD_CANCELLED,
+    HOLD_SAVED,
+    HOLD_CLOSED,
+    HOLD_ENDS,
+} hold_end;
+
+static void hold_ends(hold_end how, uint32_t request, uint32_t number) {
+    char body[128];
+    const char *said = how == HOLD_ANSWERED ? "'result':{'label':'a'}"
+                                            : "'error':{'code':-32801,'message':'no'}";
+    if (how == HOLD_ANSWERED || how == HOLD_FAILED) {
+        (void)snprintf(body, sizeof(body), "{'id':%u,%s}", request, said);
+        server_say(&world, body);
+        const blk_lsp_event event = server_event(&world);
+        TEST_CHECK(event.kind == (how == HOLD_ANSWERED ? BLK_LSP_ANSWERED : BLK_LSP_FAILED));
+        TEST_CHECK(event.request == request && event.is_old == 0);
+    } else if (how == HOLD_CANCELLED) {
+        TEST_CHECK(blk_lsp_cancel(world.lsp, request) == BLK_OK);
+        server_expect(&world, "$/cancelRequest");
+    } else if (how == HOLD_SAVED) {
+        TEST_CHECK(blk_lsp_document_saved(world.lsp, number) == BLK_OK);
+    } else {
+        blk_lsp_document_close(world.lsp, number);
+        server_expect(&world, "textDocument/didClose");
+    }
+}
+
+/// What changes waits for an answer that is only good with the text of when it was asked (#824).
+static void changes_wait_for_an_answer(void) {
+    for (hold_end how = HOLD_ANSWERED; how < HOLD_ENDS; how += 1) {
+        server_open(&world, 0, 0);
+        server_start(&world, "{'positionEncoding':'utf-8','hoverProvider':true,"
+                             "'completionProvider':{'resolveProvider':true},"
+                             "'textDocumentSync':{'openClose':true,'change':2,'save':true}}");
+        blk_document *document = document_new("let m = HashMa");
+        uint32_t number = 0;
+        TEST_CHECK(blk_lsp_document_open(
+                       world.lsp, document, piece("file:///a"), piece("rust"), &number) == BLK_OK);
+        theirs_is_open = false;
+        (void)their_read(BLK_ENCODING_UTF8);
+        uint32_t request = 0;
+        TEST_CHECK(blk_lsp_ask(world.lsp, BLK_LSP_COMPLETION_ITEM_RESOLVE,
+                       piece("{\"label\":\"HashMap\"}"), 0, &request) == BLK_OK);
+        server_expect(&world, "completionItem/resolve");
+        TEST_CHECK(blk_lsp_document_hold(world.lsp, number, 0) == BLK_NOTHING_TO_DO);
+        TEST_CHECK(blk_lsp_document_hold(world.lsp, number, request + 1U) == BLK_NOTHING_TO_DO);
+        TEST_CHECK(blk_lsp_document_hold(world.lsp, number + 1U, request) == BLK_INVALID);
+        TEST_CHECK(blk_lsp_document_hold(world.lsp, number, request) == BLK_OK);
+        const blk_lsp_question question = {
+            .size = sizeof(question), .method = BLK_LSP_TEXT_DOCUMENT_HOVER, .document = number};
+        uint32_t asked = 0;
+        for (uint32_t turn = 0; turn < 2; turn += 1) {
+            edit_one(document, 14, 14, "p");
+            TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+            TEST_CHECK(!server_next(&world));
+            // It would be about the text of before.
+            TEST_CHECK(blk_lsp_question_ask(world.lsp, &question, &asked) == BLK_LIMIT_REACHED);
+        }
+        hold_ends(how, request, number);
+        if (how != HOLD_CLOSED) {
+            TEST_CHECK(their_read(BLK_ENCODING_UTF8) == 0 && is_same(document));
+            // From then on it is as before: only what changes goes, and at once.
+            edit_one(document, 0, 0, "\n");
+            TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+            TEST_CHECK(their_read(BLK_ENCODING_UTF8) == 1 && is_same(document));
+            TEST_CHECK(blk_lsp_question_ask(world.lsp, &question, &asked) == BLK_OK);
+            blk_lsp_document_close(world.lsp, number);
+        }
+        TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+        TEST_CHECK(world.memory.alive == 1);
+        blk_lsp_destroy(world.lsp);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(always_the_same),
+        TEST_CASE(changes_wait_for_an_answer),
         TEST_CASE(without_room),
         TEST_CASE(every_room_left),
         TEST_CASE(longer_than_the_room),

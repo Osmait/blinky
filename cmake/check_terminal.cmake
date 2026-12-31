@@ -385,6 +385,13 @@ elseif(PART STREQUAL "helping")
   drive(help_accept.txt "x\n" "${escape}[Bapr${enter};${save}${quit}" "use apricot;\nx\napricot;")
   drive(help_undo.txt "x\n" "${escape}[Bapr${enter}${undo}${save}${quit}" "x\napr")
   drive(help_snippet.txt "x " "${escape}[Faro${tab}1${tab}2${tab};${save}${quit}" "x around(1, 2);")
+  # A server that says what else a proposal changes only when it is asked for that one, and only for the text that it has.
+  set(server --server "${SERVER} imports")
+  drive(help_import.txt "x\n" "${escape}[Bapr${enter};${save}${quit}" "use apricot;\nx\napricot;")
+  drive(help_import_undo.txt "x\n" "${escape}[Bapr${enter}${undo}${save}${quit}" "x\napr")
+  drive(help_import_none.txt "x\n" "${escape}[Bap${enter};${save}${quit}" "x\napple;")
+  drive(help_import_second.txt "x\n" "${escape}[Bap${escape}[B${enter};${save}${quit}" "use apricot;\nx\napricot;")
+  set(server --server "${SERVER}")
   # Where a name is, and what it is until the next key.
   state(help_define.txt "abc def\nghi" "${escape}[B${escape}[24~" "help_define.txt    1:5")
   show(help_words.txt "abc" "${escape}h" "     1 abc\n  It is a fruit\n  or a word")

@@ -62,6 +62,23 @@ static void server_text_open(sim_server *self) {
     TEST_CHECK(false);
 }
 
+static bool server_is_asked(const sim_server *self, uint32_t request) {
+    for (uint32_t index = 0; index < REQUESTS_MAX; index += 1) {
+        if (request != 0 && self->asked[index].request == request) return true;
+    }
+    return false;
+}
+
+/// Nothing changes in a text while it waits for an answer.
+static void server_held_check(const sim *self) {
+    const uint32_t number = server_address(self->server);
+    for (uint32_t index = 0; index < SIM_DOCUMENTS_MAX; index += 1) {
+        const sim_document *of = &self->documents[index];
+        if (of->document == NULL || of->number != number) continue;
+        TEST_CHECK(!server_is_asked(self->server, of->server_held));
+    }
+}
+
 static void server_text_change(sim_server *self, uint32_t encoding) {
     sim_server_text *text = server_text_of(self, server_address(self));
     TEST_CHECK(text != NULL);
@@ -93,6 +110,7 @@ static void server_text_read(const sim *self, sim_server *own) {
 
 static void server_read(sim *self);
 static void server_start_again(sim *self);
+static void server_let_go(sim *self);
 
 /// A few edits in some lines, which may be out of the text. The last one may go up to the end as a
 /// server in JavaScript says it, or be one that nobody can do (`isOdd`): then a client does none.
@@ -266,6 +284,7 @@ static void server_message(sim *self) {
     if (name == BK_JSON_NONE) return; // An answer of the app.
     if (bk_json_is_text(json, name, "textDocument/didOpen")) server_text_open(own);
     if (bk_json_is_text(json, name, "textDocument/didChange")) {
+        server_held_check(self);
         server_text_change(own, blk_lsp_encoding(own->wire.lsp));
     }
     if (bk_json_is_text(json, name, "textDocument/didSave")) server_text_read(self, own);
@@ -312,6 +331,7 @@ static void server_read(sim *self) {
     }
     TEST_CHECK(own->wire.stream_bytes == 0);
     server_take(self);
+    server_let_go(self);
 }
 
 static void server_start_it(sim *self) {
@@ -340,6 +360,7 @@ static void server_start_again(sim *self) {
         if (each->document == NULL || each->server == 0) continue;
         blk_lsp_document_close(self->server->wire.lsp, each->server);
         each->server = 0;
+        each->server_held = 0;
     }
     server_close(&self->server->wire);
     server_start_it(self);
@@ -373,6 +394,7 @@ void sim_server_document_close(sim *self, sim_document *of) {
     if (of->server == 0) return;
     blk_lsp_document_close(self->server->wire.lsp, of->server);
     of->server = 0;
+    of->server_held = 0;
     server_take(self);
 }
 
@@ -385,6 +407,30 @@ static void server_told_check(sim *self, const sim_document *of) {
     TEST_CHECK(memcmp(text->text, of->model.text, text->text_bytes) == 0);
 }
 
+/// The texts that waited for an answer that came, or that nobody wants, are there.
+static void server_let_go(sim *self) {
+    for (uint32_t index = 0; index < SIM_DOCUMENTS_MAX; index += 1) {
+        sim_document *of = &self->documents[index];
+        if (of->document == NULL || of->server_held == 0) continue;
+        if (server_is_asked(self->server, of->server_held)) continue;
+        of->server_held = 0;
+        if (!of->is_untold) server_told_check(self, of);
+    }
+}
+
+/// What changes in a document waits for one of the answers, if any is still to come.
+static void server_hold(sim *self, sim_document *of) {
+    const uint32_t first = sim_choose(self, REQUESTS_MAX);
+    uint32_t request = 0;
+    for (uint32_t index = 0; index < REQUESTS_MAX && request == 0; index += 1) {
+        request = self->server->asked[(first + index) % REQUESTS_MAX].request;
+    }
+    const blk_result done = blk_lsp_document_hold(self->server->wire.lsp, of->server, request);
+    sim_say(self, "  blk_lsp_document_hold until %u -> %s", request, blk_result_name(done));
+    TEST_CHECK(done == (request == 0 ? BLK_NOTHING_TO_DO : BLK_OK));
+    if (done == BLK_OK) of->server_held = request;
+}
+
 void sim_server_tell(sim *self, sim_document *of) {
     if (of->server == 0 || !of->is_untold) return;
     const blk_result done = blk_lsp_document_changed(self->server->wire.lsp, of->server);
@@ -392,7 +438,7 @@ void sim_server_tell(sim *self, sim_document *of) {
     TEST_CHECK(done == BLK_OK || done == BLK_LIMIT_REACHED || done == BLK_UNSUPPORTED);
     server_take(self);
     of->is_untold = done != BLK_OK;
-    if (done == BLK_OK) server_told_check(self, of);
+    if (done == BLK_OK && of->server_held == 0) server_told_check(self, of);
 }
 
 /// It ends by itself, and what waits for it fails.
@@ -431,16 +477,18 @@ static void server_apply(sim *self, const sim_document *of) {
 }
 
 /// The app wrote the file, and then it does not want an answer any more.
-static void server_saved(sim *self, const sim_document *of) {
+static void server_saved(sim *self, sim_document *of) {
     blk_lsp *lsp = self->server->wire.lsp;
     char address[ADDRESS_BYTES];
     (void)snprintf(address, sizeof(address), "file:///a/b-%u", of->number);
     TEST_CHECK(blk_lsp_document_find(lsp, sim_piece(address)) == of->server);
     if (of->server != 0) {
+        of->server_held = 0; // The file does not wait.
         const blk_result done = blk_lsp_document_saved(lsp, of->server);
         sim_say(self, "  blk_lsp_document_saved -> %s", blk_result_name(done));
         TEST_CHECK(done == BLK_OK || done == BLK_LIMIT_REACHED || done == BLK_UNSUPPORTED);
         server_take(self);
+        if (done == BLK_OK && !of->is_untold) server_told_check(self, of);
     }
     sim_server_asked *asked = &self->server->asked[sim_choose(self, SIM_SERVER_REQUESTS)];
     if (asked->request == 0) return;
@@ -450,13 +498,18 @@ static void server_saved(sim *self, const sim_document *of) {
     asked->request = 0;
     self->server->has_cancelled = true;
     server_take(self);
+    server_let_go(self);
 }
 
 void sim_do_server(sim *self) {
     const uint32_t kind = sim_choose(self, 6);
     sim_document *of = sim_any_document(self);
     if (kind == 0) {
-        if (of->server == 0) sim_server_document_open(self, of);
+        if (of->server == 0) {
+            sim_server_document_open(self, of);
+        } else {
+            server_hold(self, of);
+        }
     } else if (kind == 1) {
         sim_server_document_close(self, of);
     } else if (kind == 2) {

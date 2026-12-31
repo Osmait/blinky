@@ -59,6 +59,7 @@
     EACH(SNIPPET_LINES) /* a variable with several lines inside of a snippet */ \
     EACH(LSP_CLOSED_SINCE) /* an answer about a file that was closed and opened again */ \
     EACH(LSP_SAVED_BEHIND) /* an answer about the saved file, and the text has more */ \
+    EACH(LSP_LET_GO) /* a text that changed while it waited for an answer */ \
     EACH(VIM_LINES_LOST) /* a text that changed twice while a `:g` waited */ \
     EACH(VIM_LINES_FOLLOW) /* a text that changed while a `:g` waited */ \
     EACH(VIM_KEY_HELD) /* a text that changed while an operator waited */ \

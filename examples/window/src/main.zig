@@ -112,6 +112,7 @@ test {
     _ = @import("work.zig");
     _ = @import("listing.zig");
     _ = @import("arguments.zig");
+    _ = @import("rest.zig");
     _ = @import("commands.zig");
     _ = @import("vim.zig");
 }

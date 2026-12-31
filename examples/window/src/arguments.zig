@@ -53,6 +53,8 @@ pub const Arguments = struct {
 
     /// Asks for what the core wants, after anything that the editor did.
     pub fn ask(arguments: *Arguments, model: *Model) void {
+        // The server has another text until then.
+        if (model.help.rest.is_late) return;
         const wanted = arguments.state();
         if (wanted.request == 0 or wanted.request == arguments.asked) return;
         arguments.asked = wanted.request;

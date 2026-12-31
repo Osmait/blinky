@@ -520,6 +520,7 @@ bk_result bk_lsp_notebooks_saved(bk_lsp_sync *self, bk_lsp_client *client, uint3
     if (!bk_lsp_offers_wants_saved(&client->offers, &address, type)) return BK_OK;
     cells_run run = notebook_run(notebook);
     for (bk_lsp_document *one = run_next(self, &run); one != NULL; one = run_next(self, &run)) {
+        if (one->request_held > 0) bk_lsp_sync_let_go(self, client, one->request_held);
         // One that the server does not want has nothing that waits.
         const bk_result may = bk_lsp_sync_may_ask(self, client, one);
         if (may != BK_OK && one->is_wanted) return may;

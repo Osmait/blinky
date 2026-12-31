@@ -312,9 +312,11 @@ pub const Code = struct {
     /// The servers said something.
     pub fn hear(code: *Code, listen_to: *Files, context: *Context) void {
         const before = code.data.model.selected()[0];
+        const content = code.data.model.document_info().content;
         listen_to.listen();
-        // It may have gone to a definition.
-        if (std.meta.eql(before, code.data.model.selected()[0])) return code.redraw(context);
+        // It may have gone to a definition, or written an import.
+        const is_same = code.data.model.document_info().content == content;
+        if (is_same and std.meta.eql(before, code.data.model.selected()[0])) return code.redraw(context);
         if (code.data.vim) |vim| vim.follow(code.data.model, true);
         code.changed(context);
     }
@@ -340,6 +342,7 @@ pub const Code = struct {
             };
             if (go) |where| {
                 _ = c.blk_completion_select(model.help.completion, where);
+                model.help.ask_proposals(model);
                 code.redraw(context);
                 return true;
             }

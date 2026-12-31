@@ -71,6 +71,7 @@ typedef struct sim_document {
     uint32_t language;
     uint32_t number;      // Another one for each document that is opened.
     uint32_t server;      // Its number in the client of the server, or zero.
+    uint32_t server_held; // The request that its changes wait for, or zero.
     uint32_t app_tag;     // Of the last step of undo that the app opened, or zero.
     uint32_t app_content; // The text that the app left with it.
     bool may_forget;      // It has little room for undo, so the first text may be lost.

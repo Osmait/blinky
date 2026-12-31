@@ -32,7 +32,9 @@ typedef struct app {
     uint32_t file;     // Its number in the client.
     uint32_t asked;    // What the proposals asked for,
     uint32_t question; // and the number of that question to the server.
-    blk_proposal *proposals; // PROPOSALS_MAX of them, for the answers.
+    uint32_t import;   // The question about the other edits of a proposal.
+    blk_snapshot *asked_text; // The text of when the proposals were asked for.
+    blk_proposal *proposals;  // PROPOSALS_MAX of them, for the answers.
 } app;
 
 // What `items_max` of the core is with zero.
@@ -55,6 +57,8 @@ static void proposals_follow(app *self) {
         .start = cursor.cursor,
         .end = cursor.cursor};
     check(blk_lsp_question_ask(self->lsp, &question, &self->question), "ask the server");
+    if (self->asked_text != NULL) blk_snapshot_release(self->asked_text);
+    check(blk_snapshot_take(self->document, &self->asked_text), "keep the text");
 }
 ```
 
@@ -70,15 +74,19 @@ The client knows what the server has of each text, and in which units it counts 
 document, and gets places of the document.
 
 ```c
+static void import_ask(app *self); // These two are below, with the imports.
+static void import_read(app *self, const blk_lsp_event *event);
+
 static void event_do(app *self, const blk_lsp_event *event) {
     if (event->kind == BLK_LSP_READY) (void)printf("the server is ready\n");
     if (event->kind == BLK_LSP_LOST) (void)printf("the server ended\n");
+    if (event->request != 0 && event->request == self->import) import_read(self, event);
     if (event->request == 0 || event->request != self->question) return;
     if (event->kind != BLK_LSP_ANSWERED) return;
-    // `is_old` says that the text changed meanwhile. Then the places are of a snapshot that the app
-    // took when it asked. Here nobody writes while it waits.
+    // `is_old` says that the text changed meanwhile, and the places are of the one that was asked
+    // about.
     const blk_lsp_answer from = {
-        .lsp = self->lsp, .text = blk_document_text(self->document), .value = event->value};
+        .lsp = self->lsp, .text = blk_snapshot_text(self->asked_text), .value = event->value};
     uint32_t count = 0;
     uint32_t is_incomplete = 0;
     const blk_result result =
@@ -92,6 +100,7 @@ static void event_do(app *self, const blk_lsp_event *event) {
     const blk_completion_answer answer = {
         .size = sizeof(answer), .request = self->asked, .lists = &list, .lists_count = 1};
     (void)blk_completion_answer_give(self->completion, &answer);
+    import_ask(self);
 }
 
 // What came from the server, whole or in parts.
@@ -124,6 +133,82 @@ documents. Do not do it for ever: one that ends some times in few minutes will e
 All the text of a file goes when it opens, so `out_bytes_max` of the client is also the longest file that the server gets,
 with its escapes. With zero it is 4 MiB. For a longer one, `blk_lsp_question_ask` and `blk_lsp_document_changed` answer
 `BLK_UNSUPPORTED`, and an app that wants it makes the client with twice the size of the file.
+
+## Imports that come later
+
+A proposal with `BLK_PROPOSAL_EDITS` has other edits, as the line that imports it. The app reads them with the answer
+(`blk_lsp_edits_get`), and gives them in `edits` when somebody accepts it.
+
+But some servers, as rust-analyzer, leave them out of the list, and say them only when the app asks for that proposal with
+`completionItem/resolve`: **an app that does not ask writes `HashMap` without its `use`**. If `blk_lsp_has` knows
+`BLK_LSP_COMPLETION_ITEM_RESOLVE`, ask for the one that is selected, each time that it is another one, and most of the times
+the answer is there before Enter. The question is the proposal, as the server said it:
+
+```c
+static void import_ask(app *self) {
+    blk_completion_state state = {.size = sizeof(state)};
+    check(blk_completion_state_get(self->completion, &state), "ask for the state");
+    if (state.selected == BLK_COMPLETION_NONE) return;
+    if (blk_lsp_has(self->lsp, BLK_LSP_COMPLETION_ITEM_RESOLVE) == 0) return;
+    blk_completion_item item;
+    check(blk_completion_get(self->completion, state.selected, &item), "look at one");
+    // Its `id` is the value of the answer. That goes away with the next event, so an app where the
+    // arrows choose another one keeps the JSON of all of them.
+    uint8_t json[1024];
+    blk_piece params = {.text = json};
+    uint32_t bytes = 0;
+    check(blk_lsp_value_json(self->lsp, item.id, json, sizeof(json), &bytes), "copy it");
+    params.text_bytes = bytes;
+    const uint32_t method = BLK_LSP_COMPLETION_ITEM_RESOLVE;
+    check(blk_lsp_ask(self->lsp, method, params, 0, &self->import), "ask for the rest of it");
+}
+```
+
+If Enter comes first, the proposal goes in at once with `BLK_ACCEPT_LATE`, and its edits go in when they come, with
+`blk_completion_late_edits`. Three things are easy to get wrong:
+
+1. **The server may only answer for the text of the list.** rust-analyzer says no import once it was told of another one, and
+   accepting is a change. `blk_lsp_document_hold` keeps the text that the server has until that question is answered. The
+   app calls it before it accepts, and goes on calling `blk_lsp_document_changed` as always.
+2. **It has to be short.** Meanwhile nothing else can be asked about that text: more proposals, the arguments of a function
+   and a format are `BLK_LIMIT_REACHED`, so the app asks again when it ends. The client has no clock: after a second, call
+   `blk_lsp_cancel`, and the server gets all of the text. A save does not wait either.
+3. **The places are of the text of the list**, and not of the one of now. Take a snapshot when you ask for the proposals, and keep
+   it until the list closes and its imports are in.
+
+```c
+#define IMPORTS_MAX 16
+
+static void import_read(app *self, const blk_lsp_event *event) {
+    self->import = 0;
+    if (event->kind != BLK_LSP_ANSWERED) return; // It stays without them. Tell the person.
+    const blk_text *text = blk_snapshot_text(self->asked_text);
+    const blk_lsp_answer from = {.lsp = self->lsp,
+        .text = text,
+        .value = blk_lsp_value_of(self->lsp, event->value, "additionalTextEdits")};
+    blk_edit edits[IMPORTS_MAX];
+    blk_unit_edit units[IMPORTS_MAX];
+    uint32_t count = 0;
+    check(blk_lsp_edits_get(&from, edits, IMPORTS_MAX, &count), "read its edits");
+    for (uint32_t at = 0; at < count; at += 1) {
+        blk_position start;
+        blk_position end;
+        check(blk_text_position_of(text, edits[at].start, BLK_ENCODING_UTF16, &start), "find it");
+        check(blk_text_position_of(text, edits[at].end, BLK_ENCODING_UTF16, &end), "find its end");
+        units[at] = (blk_unit_edit){.range = {.line = (uint32_t)start.line,
+                                        .start = (uint32_t)start.column,
+                                        .line_end = (uint32_t)end.line,
+                                        .end = (uint32_t)end.column},
+            .text = {.text = edits[at].text, .text_bytes = edits[at].text_bytes}};
+    }
+    // BLK_NOTHING_TO_DO if somebody took the proposal out meanwhile.
+    const blk_result done = blk_completion_late_edits(self->completion, units, count, NULL);
+    if (done != BLK_NOTHING_TO_DO) check(done, "put the import");
+    check(blk_lsp_document_changed(self->lsp, self->file), "tell the server");
+}
+```
+
+## All of it
 
 After each command that changed the text, with none left out, `blk_lsp_document_changed` tells the server. Here a letter
 is typed, and the rest is what a real app does when it waits for its events:
@@ -161,7 +246,16 @@ static void server_wait(app *self) {
     const char *result = NULL;
     const char *method = strstr(asked, "\"initialize\"");
     if (method != NULL) {
-        result = "{\"capabilities\":{\"textDocumentSync\":2,\"completionProvider\":{}}}";
+        result = "{\"capabilities\":{\"textDocumentSync\":2,"
+                 "\"completionProvider\":{\"resolveProvider\":true}}}";
+    } else if (strstr(asked, "\"completionItem/resolve\"") != NULL) {
+        method = strstr(asked, "\"completionItem/resolve\"");
+        // As rust-analyzer: none if it knows of another text.
+        result = strstr(asked, "\"textDocument/didChange\"") != NULL
+                     ? "{\"label\":\"printf\"}"
+                     : "{\"label\":\"printf\",\"additionalTextEdits\":[{\"newText\":"
+                       "\"#include <stdio.h>\\n\",\"range\":{\"start\":{\"line\":0,"
+                       "\"character\":0},\"end\":{\"line\":0,\"character\":0}}}]}";
     } else {
         method = strstr(asked, "\"textDocument/completion\"");
         result = server_words();
@@ -242,8 +336,15 @@ int main(void) {
         (void)printf("%s %.*s\n", at == state.selected ? ">" : " ", (int)item.label.text_bytes,
             (const char *)item.label.text);
     }
-    const blk_completion_accept accept = {.size = sizeof(accept), .at = state.selected};
+    // Enter, before the server says what it has to import.
+    check(blk_lsp_document_hold(self.lsp, self.file, self.import), "keep the text of the server");
+    const blk_completion_accept accept = {
+        .size = sizeof(accept), .at = state.selected, .flags = BLK_ACCEPT_LATE};
     check(blk_completion_accept_one(self.completion, &accept, NULL), "accept");
+    check(blk_lsp_document_changed(self.lsp, self.file), "tell the server");
+    text_print(blk_document_text(self.document));
+    (void)printf("\nand then\n");
+    server_wait(&self);
     text_print(blk_document_text(self.document));
     (void)printf("\n");
 
@@ -256,6 +357,7 @@ int main(void) {
     blk_completion_destroy(self.completion);
     blk_picks_destroy(self.picks);
     blk_editor_destroy(self.editor);
+    blk_snapshot_release(self.asked_text);
     check(blk_document_destroy(self.document), "close");
     free(self.proposals);
     return 0;
@@ -266,14 +368,15 @@ int main(void) {
 the server is ready
 > printf
 printf();
+and then
+#include <stdio.h>
+printf();
 the server ended
 ```
 
 ## The rest
 
 - `blk_completion_select`, `blk_completion_cancel` and `is_enter` of the state are for the arrows, Escape and Enter.
-- A proposal with `BLK_PROPOSAL_EDITS` has more edits, as an `#include`. Read them with the answer, and give them in `edits`
-  when it is accepted.
 - `blk_lsp_question_ask` asks for everything that has a place: `BLK_LSP_TEXT_DOCUMENT_HOVER`, definitions, formatting.
   `blk_lsp_has` says whether the server knows it. `blk_lsp_items_get` and the ones after it read each answer as what the core
   takes.
@@ -286,4 +389,5 @@ the server ended
   `flags` of `blk_lsp_start`. Some servers send none by themselves to an app that says it: it has to ask with
   `BLK_LSP_TEXT_DOCUMENT_DIAGNOSTIC` after it opens a text, after each change, and when the server asks for
   `BLK_LSP_WORKSPACE_DIAGNOSTIC_REFRESH`. What is asked and what comes alone are two lists, and a person sees both.
-- `examples/terminal.c` does all of this with a real server, and `examples/terminal_server.c` is its process and its pipes.
+- `examples/terminal.c` does all of this with a real server, also when the arrows choose another proposal or the import does
+  not come, and `examples/terminal_server.c` is its process and its pipes.

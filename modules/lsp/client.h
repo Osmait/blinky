@@ -93,6 +93,9 @@ bk_result bk_lsp_client_tell(bk_lsp_client *self, uint32_t method);
 void bk_lsp_client_tell_named(bk_lsp_client *self, blk_piece name);
 bk_result bk_lsp_client_told(bk_lsp_client *self);
 
+/// Whether the server has not answered it yet, and somebody wants that answer.
+bool bk_lsp_client_waits(const bk_lsp_client *self, uint32_t number);
+
 /// Its answer is not wanted any more. BK_NOTHING_TO_DO if it came already.
 bk_result bk_lsp_client_cancel(bk_lsp_client *self, uint32_t number);
 

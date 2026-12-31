@@ -575,6 +575,7 @@ static bool sync_late_tell(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_docu
     BK_ASSERT(one->document != NULL);
     if (!one->is_late) return true;
     if (!sync_has(client, sync_method(client, one))) return true;
+    if (one->request_held > 0) return false;
     if (sync_is_full(self, client, one) || !sync_has_room(client, one)) return false;
     if (!sync_whole_say(self, client, one)) {
         sync_did_not_fit(client, one);
@@ -635,6 +636,7 @@ void bk_lsp_sync_drop(bk_lsp_document *one) {
     sync_release(one);
     blk_document_use_end(one->document);
     one->document = NULL;
+    one->request_held = 0;
     BK_ASSERT(one->number > 0);
 }
 
@@ -761,6 +763,7 @@ static bk_result sync_late(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_docu
     BK_ASSERT(one->document != NULL);
     if (bk_lsp_sync_tell(self, client, one)) return BK_OK;
     BK_ASSERT(one->is_late);
+    if (one->is_told && one->request_held > 0) return BK_OK; // As the app wants.
     return bk_lsp_sync_is_long(client, one) ? BK_UNSUPPORTED : BK_LIMIT_REACHED;
 }
 
@@ -793,7 +796,8 @@ bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t
     }
     bk_pieces pieces = {.list = self->pieces, .list_max = BK_LSP_CHANGES_MAX};
     // It may take less than when the snapshot was made: it registers how it is told.
-    const bool takes_pieces = !one->is_late && sync_takes_pieces(client, one);
+    const bool takes_pieces = !one->is_late && one->request_held == 0 &&
+                              sync_takes_pieces(client, one);
     if (takes_pieces && one->before != NULL && sync_pieces(self, one, &pieces) &&
         sync_pieces_say(self, client, one, &pieces)) {
         bk_lsp_sync_done(client, one);
@@ -804,6 +808,33 @@ bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t
     one->is_late = true;
     sync_release(one);
     return sync_late(self, client, one);
+}
+
+bk_result bk_lsp_sync_hold(
+    const bk_lsp_sync *self, const bk_lsp_client *client, uint32_t number, uint32_t request) {
+    bk_lsp_document *one = bk_lsp_sync_get(self, number);
+    if (one == NULL) return BK_INVALID;
+    if (!bk_lsp_client_waits(client, request)) return BK_NOTHING_TO_DO;
+    one->request_held = request;
+    BK_ASSERT(one->request_held > 0);
+    return BK_OK;
+}
+
+static void sync_let_go(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_document *one) {
+    BK_ASSERT(one->document != NULL);
+    BK_ASSERT(one->request_held > 0);
+    one->request_held = 0;
+    if (one->is_late) BK_SEEN(LSP_LET_GO);
+    (void)bk_lsp_sync_tell(self, client, one); // Without room now, it goes later.
+}
+
+void bk_lsp_sync_let_go(bk_lsp_sync *self, bk_lsp_client *client, uint32_t request) {
+    BK_ASSERT(request > 0);
+    BK_ASSERT(!client->write.is_open);
+    for (uint32_t index = 0; index < self->documents_max; index += 1) {
+        bk_lsp_document *one = &self->documents[index];
+        if (one->number > 0 && one->request_held == request) sync_let_go(self, client, one);
+    }
 }
 
 static bk_result sync_saved_say(
@@ -834,6 +865,7 @@ bk_result bk_lsp_sync_saved(bk_lsp_sync *self, bk_lsp_client *client, uint32_t n
     bk_lsp_document *one = bk_lsp_sync_get(self, number);
     BK_ASSERT(!client->write.is_open);
     if (one == NULL) return BK_INVALID;
+    if (one->request_held > 0) sync_let_go(self, client, one);
     const bk_result said = sync_saved_say(self, client, one);
     if (said == BK_OK) sync_file_written(client, one);
     return said;

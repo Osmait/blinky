@@ -22,6 +22,8 @@ our_cell ours[CELLS_MAX];
 uint32_t ours_count;
 uint32_t late_count;
 static uint32_t names_count;
+static uint32_t held;        // What the changes of a cell wait for, or zero,
+static uint32_t held_number; // and the number of that cell. Zero once it does not wait any more.
 
 static blk_piece piece(const char *text) {
     return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
@@ -75,6 +77,9 @@ static void their_changes(uint32_t document, uint32_t changes) {
     TEST_CHECK(bk_json_integer(json, bk_json_member(json, document, "version"), &version));
     TEST_CHECK(version > one->version);
     one->version = version;
+    for (uint32_t at = 0; at < ours_count && held_number > 0; at += 1) {
+        TEST_CHECK(ours[at].number != held_number || strcmp(ours[at].name, one->name) != 0);
+    }
     uint32_t node = bk_json_first(json, changes);
     for (uint32_t index = 0; index < json->nodes[changes].count; index += 1) {
         if (bk_json_member(json, node, "range") != BK_JSON_NONE) theirs.small += 1;
@@ -153,8 +158,7 @@ static void their_notebook(const char *what) {
     }
 }
 
-// Reads everything that the client said. Of the notebook, the last method.
-const char *their_read(void) {
+static const char *their_messages(void) {
     static const char *const of_notebook[] = {"didOpen", "didChange", "didSave", "didClose"};
     const char *last = "";
     while (server_next(&world)) {
@@ -177,6 +181,30 @@ const char *their_read(void) {
         }
     }
     return last;
+}
+
+// What a cell waits for ends, half of the times with an answer.
+static void held_end(void) {
+    const uint32_t request = held;
+    held = 0;
+    held_number = 0;
+    if (request % 2U == 0) {
+        TEST_CHECK(blk_lsp_cancel(world.lsp, request) == BLK_OK);
+        return;
+    }
+    char body[64];
+    (void)snprintf(body, sizeof(body), "{'id':%u,'result':null}", request);
+    server_say(&world, body);
+    const blk_lsp_event event = server_event(&world);
+    TEST_CHECK(event.kind == BLK_LSP_ANSWERED && event.request == request);
+}
+
+const char *their_read(void) {
+    const char *last = their_messages();
+    if (held == 0) return last;
+    held_end();
+    const char *more = their_messages();
+    return more[0] == '\0' ? last : more;
 }
 
 static bool text_is_same(const our_cell *cell, const their_cell *their) {
@@ -318,6 +346,8 @@ void begin(const char *capabilities) {
     ours_count = 0;
     late_count = 0;
     names_count = 0;
+    held = 0;
+    held_number = 0;
     if (capabilities != NULL) server_start(&world, capabilities);
 }
 
@@ -362,14 +392,27 @@ static void check_said(uint32_t number, blk_result result) {
     TEST_CHECK(result == (may == BK_LIMIT_REACHED ? BLK_LIMIT_REACHED : BLK_OK));
 }
 
+// The changes of a cell wait for something that the server is asked. It has all of the ones before.
+static void hold(const our_cell *cell) {
+    (void)their_read();
+    uint32_t request = 0;
+    const blk_piece nothing = {.text = NULL};
+    const blk_result asked = blk_lsp_ask_named(world.lsp, piece("x/any"), nothing, 0, &request);
+    TEST_CHECK(asked == BLK_OK);
+    TEST_CHECK(blk_lsp_document_hold(world.lsp, cell->number, request) == BLK_OK);
+    held = request;
+    held_number = cell->number;
+}
+
 void any_step(uint32_t book, notebook_source *source) {
     static const char *const languages[] = {"python", "markdown", "python", "sql"};
     static const char *const words[] = {"a", "\n", "\xF0\x9F\x98\x80", "x = 1\ny", "\"", ""};
     static char big[3000];
     if (big[0] == '\0') (void)memset(big, 'b', sizeof(big) - 1U);
-    const uint32_t pick = notebook_below(source, 11);
-    if (pick < 6 && ours_count > 0) {
+    const uint32_t pick = notebook_below(source, 12);
+    if ((pick < 6 || pick == 11) && ours_count > 0) {
         our_cell *cell = &ours[notebook_below(source, ours_count)];
+        if (pick == 11) hold(cell);
         const uint64_t bytes = blk_text_end(blk_document_text(cell->document)).byte;
         // Only at both ends, where no letter is cut.
         const uint64_t start = notebook_below(source, 2) == 0 ? 0 : bytes;
@@ -386,6 +429,7 @@ void any_step(uint32_t book, notebook_source *source) {
         ours_count -= 1;
         (void)memmove(&ours[at], &ours[at + 1U], (ours_count - at) * sizeof(ours[0]));
     } else if (pick == 7) {
+        held_number = 0; // It goes before the file is said to be saved.
         step_said(blk_lsp_notebook_saved(world.lsp, book));
     } else if (pick == 10 && ours_count > 0) {
         const uint32_t from = notebook_below(source, ours_count);

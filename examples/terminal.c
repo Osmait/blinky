@@ -188,6 +188,7 @@ typedef struct find_box {
 #define DOTS "\xE2\x80\xA6" // Three of them in one letter.
 #define ANSWER_MS 10000     // That a run without a terminal waits for a server.
 #define LOOK_MS 2000        // Between two looks at whether the file is still there.
+#define REST_MS 1000U       // That the import of a proposal may take, once it went in.
 
 // What the server says that is wrong, and where it is now.
 typedef struct problem {
@@ -205,6 +206,12 @@ typedef struct extra {
     bool is_wrong; // The server gave edits that cannot be made, and this is instead of them.
     blk_unit_range range;
 } extra;
+
+// A proposal as the server said it, to ask for the rest of it. Empty if there is no more to know.
+typedef struct offered {
+    uint32_t start; // In `items_text`.
+    uint32_t bytes;
+} offered;
 
 // What the language server is for.
 typedef struct assist {
@@ -227,6 +234,16 @@ typedef struct assist {
     uint32_t extras_count;
     uint32_t extras_max;
     bytes extras_text;
+    // What the server has only when it is asked for one proposal, as the edit of its import.
+    offered items[PROPOSALS_MAX];
+    uint32_t items_count;
+    bytes items_text;
+    blk_snapshot *items_of; // The text of when they were asked.
+    uint32_t rest;          // The request for the rest of one, or zero.
+    uint32_t rest_of;       // Which one.
+    bool has_rest_failed;
+    bool is_rest_late; // That one is in the text already, since this moment.
+    uint64_t rest_since;
     uint32_t question; // The definition or the words that somebody waits for, or zero.
     bytes words;       // What Alt+H says, until the next key.
 } assist;
@@ -358,6 +375,13 @@ static void undo_reserve(app *self) {
     if (self->undo_bytes >= UNDO_BYTES_MAX) return;
     if (blk_document_reserve(self->document, self->undo_bytes) != BLK_OK) return;
     self->undo_bytes *= 2U;
+}
+
+static uint64_t clock_ms(void) {
+    struct timespec now = {.tv_sec = 0};
+    // Its header is a private one of the system. NOLINTNEXTLINE(misc-include-cleaner)
+    (void)clock_gettime(CLOCK_MONOTONIC, &now);
+    return ((uint64_t)now.tv_sec * 1000U) + ((uint64_t)now.tv_nsec / 1000000U);
 }
 
 // What a command lacked, and as much again for the ones after it. False if there is no such room.
@@ -900,7 +924,9 @@ static void name_ask(app *self, uint32_t method, uint32_t tag) {
     if (help->question != 0) (void)blk_lsp_cancel(help->link.lsp, help->question);
     help->question = 0;
     if (!question_ask(self, method, self->selections[0].cursor, tag, "", &help->question)) {
-        (void)snprintf(self->message, sizeof(self->message), "No language server for this");
+        const char *why = help->is_rest_late ? "Wait for the import"
+                                             : "No language server for this";
+        (void)snprintf(self->message, sizeof(self->message), "%s", why);
     }
 }
 
@@ -931,9 +957,59 @@ static void proposals_give(app *self, const blk_proposal *proposals, uint32_t co
     (void)blk_completion_answer_give(self->help.completion, &answer);
 }
 
+static bool proposals_are_open(const app *self, blk_completion_state *state) {
+    *state = (blk_completion_state){.size = sizeof(*state)};
+    (void)blk_completion_state_get(self->help.completion, state);
+    return state->seen == BLK_COMPLETION_OPEN || state->seen == BLK_COMPLETION_FROZEN;
+}
+
+// Nobody waits for the rest of a proposal any more, and the server gets the text of now.
+static void rest_cancel(assist *help) {
+    if (help->rest != 0) (void)blk_lsp_cancel(help->link.lsp, help->rest);
+    help->rest = 0;
+}
+
+static void items_forget(assist *help) {
+    rest_cancel(help);
+    if (help->items_of != NULL) blk_snapshot_release(help->items_of);
+    help->items_of = NULL;
+    help->items_count = 0;
+    help->items_text.count = 0;
+}
+
+// Asks for what the list does not say of a proposal, once. Whether it is still to come.
+static bool rest_ask(assist *help, uint32_t proposal) {
+    if (proposal >= help->items_count) return false;
+    const offered *one = &help->items[proposal];
+    if (one->bytes == 0) return false;
+    if (help->rest != 0 && help->rest_of == proposal) return true;
+    rest_cancel(help);
+    help->rest_of = proposal;
+    help->has_rest_failed = false;
+    const blk_piece item = {.text = &help->items_text.data[one->start], .text_bytes = one->bytes};
+    const uint32_t method = BLK_LSP_COMPLETION_ITEM_RESOLVE;
+    return blk_lsp_ask(help->link.lsp, method, item, 0, &help->rest) == BLK_OK;
+}
+
+// Asks for the rest of the proposal that is selected, so that it is there when somebody accepts it.
+static void rest_follow(app *self) {
+    assist *help = &self->help;
+    blk_completion_state state;
+    blk_completion_item item;
+    if (!proposals_are_open(self, &state)) {
+        items_forget(help);
+    } else if (state.selected != BLK_COMPLETION_NONE &&
+               blk_completion_get(help->completion, state.selected, &item) == BLK_OK &&
+               item.source == 0 && !(help->has_rest_failed && help->rest_of == item.id)) {
+        (void)rest_ask(help, item.id);
+    }
+}
+
 // Asks for what the core wants after anything that the editor did.
 static void proposals_follow(app *self) {
     assist *help = &self->help;
+    if (help->is_rest_late) return; // The server has the text of before until then.
+    rest_follow(self);
     blk_completion_state state = {.size = sizeof(state)};
     (void)blk_completion_state_get(help->completion, &state);
     if (state.request == 0 || state.request == help->asked) return;
@@ -1006,17 +1082,29 @@ static void extras_keep(assist *help, const blk_lsp_answer *from, uint32_t propo
 
 // The other edits of a proposal, for the core. False if they cannot be made.
 static bool extras_get(
-    const assist *help, const blk_completion_item *item, blk_unit_edit *edits, uint32_t *count) {
+    const assist *help, uint32_t proposal, blk_unit_edit *edits, uint32_t *count) {
     *count = 0;
     for (uint32_t index = 0; index < help->extras_count; index += 1) {
         const extra *one = &help->extras[index];
-        if (item->source != 0 || one->proposal != item->id) continue;
+        if (one->proposal != proposal) continue;
         if (one->is_wrong) return false;
         edits[*count] = (blk_unit_edit){.range = one->range,
             .text = {.text = &help->extras_text.data[one->text], .text_bytes = one->text_bytes}};
         *count += 1;
     }
     return true;
+}
+
+// Keeps a proposal as the server said it.
+static void item_keep(assist *help, uint32_t value, offered *one) {
+    uint32_t size = 0;
+    (void)blk_lsp_value_json(help->link.lsp, value, NULL, 0, &size);
+    uint8_t *json = grow(NULL, (uint64_t)size + 1U);
+    if (blk_lsp_value_json(help->link.lsp, value, json, size, &size) == BLK_OK) {
+        bytes_put(&help->items_text, json, size);
+        one->bytes = size;
+    }
+    free(json);
 }
 
 static void proposals_read(app *self, uint32_t value) {
@@ -1030,19 +1118,94 @@ static void proposals_read(app *self, uint32_t value) {
     if (count > PROPOSALS_MAX) count = PROPOSALS_MAX;
     help->extras_count = 0;
     help->extras_text.count = 0;
+    items_forget(help);
+    const bool has_more = blk_lsp_has(from.lsp, BLK_LSP_COMPLETION_ITEM_RESOLVE) != 0;
     for (uint32_t index = 0; index < count; index += 1) {
-        from.value = blk_lsp_value_of(from.lsp, proposals[index].id, "additionalTextEdits");
-        if ((proposals[index].flags & BLK_PROPOSAL_EDITS) != 0) extras_keep(help, &from, index);
+        const uint32_t item = proposals[index].id;
+        const bool has_edits = (proposals[index].flags & BLK_PROPOSAL_EDITS) != 0;
+        from.value = blk_lsp_value_of(from.lsp, item, "additionalTextEdits");
+        help->items[index] = (offered){.start = (uint32_t)help->items_text.count};
+        if (has_edits) extras_keep(help, &from, index);
+        if (has_more && !has_edits) item_keep(help, item, &help->items[index]);
         proposals[index].id = index;
     }
+    help->items_count = count;
+    // It is needed until the list closes: the edits that come later are for this text.
+    help->items_of = help->snapshot;
+    help->snapshot = NULL;
     proposals_forget(help);
     proposals_give(self, proposals, count, is_cut == 1U);
 }
 
-static bool proposals_are_open(const app *self, blk_completion_state *state) {
-    *state = (blk_completion_state){.size = sizeof(*state)};
-    (void)blk_completion_state_get(self->help.completion, state);
-    return state->seen == BLK_COMPLETION_OPEN || state->seen == BLK_COMPLETION_FROZEN;
+// The one that went in goes on without its other edits, or they are in too.
+static void rest_end(app *self, const char *why) {
+    assist *help = &self->help;
+    help->is_rest_late = false;
+    if (why != NULL) (void)snprintf(self->message, sizeof(self->message), "%s", why);
+    items_forget(help);
+    text_changed(self);
+    proposals_follow(self);
+}
+
+// The other edits of the one that went in without them.
+static void rest_put(app *self) {
+    assist *help = &self->help;
+    uint32_t count = 0;
+    blk_unit_edit *edits = grow(NULL, ((uint64_t)help->extras_count + 1U) * sizeof(*edits));
+    if (!extras_get(help, help->rest_of, edits, &count)) {
+        rest_end(self, "Its other edits are wrong");
+    } else if (count == 0) {
+        rest_end(self, NULL);
+    } else {
+        blk_completion_accepted put = {.size = sizeof(put)};
+        blk_result result = blk_completion_late_edits(help->completion, edits, count, &put);
+        if (result != BLK_OK && room_reserve(self, put.missing_bytes)) {
+            result = blk_completion_late_edits(help->completion, edits, count, &put);
+        }
+        rest_end(self, result == BLK_OK ? NULL : "Its other edits did not go in");
+        selections_read(self);
+        edited(self);
+    }
+    free(edits);
+}
+
+// What the server says when it is asked for one proposal.
+static void rest_read(app *self, const blk_lsp_event *event) {
+    assist *help = &self->help;
+    const bool is_answer = event->kind == BLK_LSP_ANSWERED;
+    help->rest = 0;
+    if (is_answer) {
+        const blk_lsp *lsp = help->link.lsp;
+        const blk_lsp_answer from = {.lsp = lsp,
+            .text = blk_snapshot_text(help->items_of),
+            .value = blk_lsp_value_of(lsp, event->value, "additionalTextEdits")};
+        extras_keep(help, &from, help->rest_of);
+        help->items[help->rest_of].bytes = 0;
+    }
+    help->has_rest_failed = !is_answer;
+    if (!help->is_rest_late) return;
+    if (is_answer) rest_put(self);
+    if (!is_answer) rest_end(self, "Its other edits did not come");
+}
+
+// Whether it was too long for what was still to come of a proposal.
+static bool rest_tick(app *self) {
+    const assist *help = &self->help;
+    if (!help->is_rest_late || clock_ms() - help->rest_since < REST_MS) return false;
+    rest_end(self, "Its other edits did not come");
+    return true;
+}
+
+// A proposal is in, and what it lacks is on its way.
+static void rest_wait(app *self) {
+    assist *help = &self->help;
+    help->is_rest_late = true;
+    help->rest_since = clock_ms();
+    if (help->request == 0) return;
+    // The proposals that were on their way are for the text of before.
+    (void)blk_lsp_cancel(help->link.lsp, help->request);
+    proposals_forget(help);
+    proposals_give(self, NULL, 0, false);
 }
 
 static void proposals_accept(app *self, uint32_t at) {
@@ -1050,8 +1213,10 @@ static void proposals_accept(app *self, uint32_t at) {
     blk_completion_item item;
     if (blk_completion_get(help->completion, at, &item) != BLK_OK) return;
     uint32_t count = 0;
+    const uint32_t proposal = item.source == 0 ? item.id : UINT32_MAX;
+    const bool is_late = rest_ask(help, proposal);
     blk_unit_edit *edits = grow(NULL, ((uint64_t)help->extras_count + 1U) * sizeof(*edits));
-    if (!extras_get(help, &item, edits, &count)) {
+    if (!extras_get(help, proposal, edits, &count)) {
         // Without them the text would lack something, as an import.
         (void)snprintf(self->message, sizeof(self->message), "Its other edits are wrong");
         free(edits);
@@ -1060,6 +1225,11 @@ static void proposals_accept(app *self, uint32_t at) {
     blk_snippet values = {.size = sizeof(values)};
     blk_completion_accept accept = {
         .size = sizeof(accept), .at = at, .edits = edits, .edits_count = count};
+    if (is_late) {
+        // The server says it only while it has the text of when it gave the proposals.
+        (void)blk_lsp_document_hold(help->link.lsp, help->document, help->rest);
+        accept.flags = BLK_ACCEPT_LATE;
+    }
     blk_completion_accepted accepted = {.size = sizeof(accepted)};
     blk_result result = blk_completion_accept_one(help->completion, &accept, &accepted);
     if (result == BLK_NEEDS_TOKENS) {
@@ -1077,6 +1247,9 @@ static void proposals_accept(app *self, uint32_t at) {
     free(edits);
     if (result != BLK_OK) {
         (void)snprintf(self->message, sizeof(self->message), "Cannot accept it (%d)", result);
+        if (is_late) rest_cancel(help);
+    } else if (is_late) {
+        rest_wait(self);
     }
     text_changed(self);
     selections_read(self);
@@ -1291,6 +1464,8 @@ static void event_do(app *self, const blk_lsp_event *event) {
             proposals_forget(help);
             proposals_give(self, NULL, 0, false);
         }
+    } else if (event->request == help->rest) {
+        rest_read(self, event);
     } else if (event->request == help->question) {
         help->question = 0;
         if (!is_answer || event->is_old == 1U) return;
@@ -1321,7 +1496,7 @@ static void server_settle(app *self) {
         (void)server_listen(self);
         while (proposals_tick(self)) continue;
         const bool is_waiting = !help->link.is_ready || help->waits_problems ||
-                                help->request != 0 || help->question != 0;
+                                help->request != 0 || help->question != 0 || help->rest != 0;
         if (help->link.out < 0 || !is_waiting) return;
         server_wait(&help->link, 10);
     }
@@ -2376,11 +2551,8 @@ static void paste_clipboard(app *self) {
 #define VIM_COPIED_MAX 67108864U // Of `"+y`. Nobody touches it before, so it is not memory yet.
 
 static uint64_t vim_now(const app *self) {
-    struct timespec now = {.tv_sec = 0};
     // Without a terminal each run is the same, however long it takes.
-    // Its header is a private one of the system. NOLINTNEXTLINE(misc-include-cleaner)
-    if (self->is_terminal) (void)clock_gettime(CLOCK_MONOTONIC, &now);
-    return ((uint64_t)now.tv_sec * 1000U) + ((uint64_t)now.tv_nsec / 1000000U);
+    return self->is_terminal ? clock_ms() : 0;
 }
 
 static void vim_name(app *self, uint32_t method) {
@@ -3388,6 +3560,7 @@ static void help_make(app *self) {
 
 static void help_end(app *self) {
     assist *help = &self->help;
+    items_forget(help);
     proposals_forget(help);
     if (help->document != 0) blk_lsp_document_close(help->link.lsp, help->document);
     help->document = 0;
@@ -3398,6 +3571,7 @@ static void help_end(app *self) {
     blk_decorations_destroy(help->marks);
     free(help->messages.data);
     free(help->extras_text.data);
+    free(help->items_text.data);
     free(help->extras);
     free(help->words.data);
     free(self->popup.text.data);
@@ -3533,7 +3707,8 @@ static bool rest(app *self) {
             shown_forget(self); // Also with the size of before: it may have been another one.
             return true;
         }
-        if (server_listen(self) || proposals_tick(self) || vim_tick(self)) return true;
+        if (server_listen(self) || rest_tick(self)) return true;
+        if (proposals_tick(self) || vim_tick(self)) return true;
         if (self->is_late) return true;
         if (self->find.is_busy || self->find.is_stale) {
             find_step(self, false);
@@ -3560,7 +3735,12 @@ static bool events_wait(const app *self) {
         {.fd = server_is_sending(link) ? link->in : -1, .events = POLLOUT},
         {.fd = terminal_mode_file(), .events = POLLIN}};
     const int wait = vim_wait(self);
-    const int most = wait < 0 || wait > LOOK_MS ? LOOK_MS : wait;
+    int most = wait < 0 || wait > LOOK_MS ? LOOK_MS : wait;
+    if (self->help.is_rest_late) {
+        const uint64_t gone = clock_ms() - self->help.rest_since;
+        const int left = gone < REST_MS ? (int)(REST_MS - gone) : 0;
+        if (left < most) most = left;
+    }
     return poll(files, 4, most) > 0 && files[0].revents != 0;
 }
 

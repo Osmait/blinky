@@ -9,6 +9,9 @@
 // With `settings` it asks for many of them before it says what a name is, and how many came.
 // With `far` a name is defined in another file, whose address is long. With `many` and a number it
 // formats with an edit in each one of so many lines, and renames so many letters of the first one.
+// With `imports` it says what else a proposal changes only when it is asked for that one, so many
+// milliseconds later, and as rust-analyzer it says nothing if the text is another one by then.
+#include <poll.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -33,6 +36,14 @@ static char id[32];         // Its number, and the address that it is about.
 static char address[1024];
 static char last_address[1024]; // Of the last message that had one.
 static bool waits_to_be_asked;  // The client says that it asks for what is wrong.
+static char version[32];        // Of the text that it has.
+
+// The proposal that somebody asked for whole, until it is said.
+static struct {
+    char id[sizeof(id)]; // Empty if there is none.
+    char label[64];
+    char version[sizeof(version)];
+} whole;
 
 // Says a message in two parts, where each `'` stands for a quote.
 static void say(const char *first, const char *second) {
@@ -323,18 +334,54 @@ static void proposals_say(void) {
            "'insertText':'around(${1:a}, ${2:b})$0'}]");
 }
 
-static void offers_say(bool wants_changes) {
+// Their other edits are for later. The version is the one of the text that they are for.
+static void short_proposals_say(void) {
+    char list[512];
+    (void)snprintf(list, sizeof(list),
+        "[{'label':'apple','kind':3,'data':{'version':%s}},"
+        "{'label':'apricot','kind':14,'data':{'version':%s}}]",
+        version, version);
+    answer(list);
+}
+
+static void whole_keep(void) {
+    memcpy(whole.id, id, sizeof(id));
+    value_read("\"label\":\"", "\"", whole.label, sizeof(whole.label));
+    value_read("\"version\":", ",}", whole.version, sizeof(whole.version));
+}
+
+static void whole_say(void) {
+    char start[64];
+    char item[512];
+    const bool has_edits = strcmp(whole.version, version) == 0 &&
+                           strcmp(whole.label, "apricot") == 0;
+    (void)snprintf(item, sizeof(item), "{'label':'%s'%s}", whole.label,
+        has_edits ? ",'additionalTextEdits':[{'newText':'use apricot;\\n',"
+                    "'range':{'start':{'line':0,'character':0},'end':{'line':0,'character':0}}}]"
+                  : "");
+    (void)snprintf(start, sizeof(start), "'id':%s,'result':", whole.id);
+    whole.id[0] = '\0';
+    say(start, item);
+}
+
+// Whether the client says something before the proposal has to be said.
+static bool whole_waits(int milliseconds) {
+    struct pollfd input = {.fd = STDIN_FILENO, .events = POLLIN};
+    return whole.id[0] == '\0' || poll(&input, 1, milliseconds) != 0;
+}
+
+static void offers_say(bool wants_changes, bool has_imports) {
     char offers[TEXT_MAX / 2U];
     (void)snprintf(offers, sizeof(offers),
-        "{'capabilities':{'positionEncoding':'utf-8','textDocumentSync':%d,%s",
-        wants_changes ? 2 : 1,
+        "{'capabilities':{'positionEncoding':'utf-8','textDocumentSync':%d,"
         "'hoverProvider':true,'definitionProvider':true,'renameProvider':true,"
         "'referencesProvider':true,'documentSymbolProvider':true,"
         "'documentFormattingProvider':true,"
         "'codeActionProvider':{'resolveProvider':true},"
         "'executeCommandProvider':{'commands':['say']},"
         "'signatureHelpProvider':{'triggerCharacters':['(']},"
-        "'completionProvider':{'triggerCharacters':['.']}}}");
+        "'completionProvider':{'resolveProvider':%s,'triggerCharacters':['.']}}}",
+        wants_changes ? 2 : 1, has_imports ? "true" : "false");
     answer(offers);
 }
 
@@ -379,12 +426,19 @@ int main(int argc, char **argv) {
     const uint32_t many = argc > 2 && strcmp(argv[1], "many") == 0
                               ? (uint32_t)strtoul(argv[2], NULL, 10)
                               : 0;
+    const bool has_imports = argc > 1 && strcmp(argv[1], "imports") == 0;
+    const int whole_ms = has_imports && argc > 2 ? (int)strtoul(argv[2], NULL, 10) : 0;
     if (argc > 1 && strcmp(argv[1], "files") == 0 && has_leaks()) return 7;
-    while (message_read()) {
+    // What came is all in `body`, so that nothing waits where `poll` does not see it.
+    if (has_imports && setvbuf(stdin, NULL, _IONBF, 0) != 0) return 9;
+    for (;;) {
+        while (!whole_waits(whole_ms)) whole_say();
+        if (!message_read()) break;
         if (is_method("initialize")) {
             waits_to_be_asked = strstr(body, "\"diagnostic\":") != NULL;
-            offers_say(wants_changes);
+            offers_say(wants_changes, has_imports);
         } else if (is_method("textDocument/didOpen") || is_method("textDocument/didChange")) {
+            value_read("\"version\":", ",}", version, sizeof(version));
             // Before it says anything: who hears it may write at once.
             if (is_deaf) (void)close(0);
             problems_say();
@@ -396,7 +450,13 @@ int main(int argc, char **argv) {
         } else if (is_method("textDocument/completion")) {
             if (is_long) many_proposals_say();
             if (is_large) large_proposal_say();
-            if (!is_long && !is_large) proposals_say();
+            if (has_imports) short_proposals_say();
+            if (!is_long && !is_large && !has_imports) proposals_say();
+        } else if (is_method("completionItem/resolve")) {
+            if (whole.id[0] != '\0') whole_say();
+            whole_keep();
+        } else if (is_method("$/cancelRequest")) {
+            if (whole.id[0] != '\0') whole_say();
         } else if (is_method("textDocument/definition")) {
             definition_say(is_far);
         } else if (is_method("textDocument/hover")) {

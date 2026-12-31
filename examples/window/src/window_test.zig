@@ -2545,6 +2545,71 @@ test "a proposal goes in with all its other edits, or not at all" {
     try expect_text(stage.model, wanted.buffered());
 }
 
+fn has_import(own: *Project) bool {
+    return !own.stage.files.current().model.help.rest.is_late;
+}
+
+/// A server that says what a proposal imports only when it is asked for it, so many milliseconds later,
+/// and only while it has the text of when it gave the proposals (#824).
+fn open_with_imports(own: *Project, comptime milliseconds: []const u8) !void {
+    try own.open(&.{ .{ "one.c", "" }, .{ "two.c", "" } });
+    errdefer own.close();
+    const size = std.mem.indexOfScalar(u8, &own.command, 0).?;
+    const more = " imports " ++ milliseconds ++ "\x00";
+    @memcpy(own.command[size..][0..more.len], more);
+    own.stage.files.command = own.command[0 .. size + more.len - 1 :0];
+    try own.show("two.c");
+    try own.stage.write("ap");
+    try own.stage.press("ctrl+space");
+    try wait_for(own, has_proposals);
+}
+
+test "the import of a proposal comes after it, and the keys do not wait" {
+    var own: Project = undefined;
+    try open_with_imports(&own, "200");
+    defer own.close();
+    const stage = &own.stage;
+    try stage.press("down");
+    try stage.press("enter");
+    try stage.write("; ap");
+    try expect_text(stage.model, "apricot; ap");
+    try wait_for(&own, has_import);
+    try expect_text(stage.model, "use apricot;\napricot; ap");
+    try std.testing.expectEqualStrings("", stage.model.help.message);
+    // The server has all of it, so it is asked again.
+    try stage.press("ctrl+space");
+    try wait_for(&own, has_proposals);
+    // One that is known before somebody accepts it goes in with it.
+    try stage.press("enter");
+    try expect_text(stage.model, "use apricot;\napricot; apple");
+    try stage.press("ctrl+z");
+    try expect_text(stage.model, "use apricot;\napricot; ap");
+    // It came after those letters.
+    try stage.press("ctrl+z");
+    try expect_text(stage.model, "apricot; ap");
+}
+
+test "an import that does not come is not waited for" {
+    var own: Project = undefined;
+    try open_with_imports(&own, "60000");
+    defer own.close();
+    const stage = &own.stage;
+    try stage.press("down");
+    try stage.press("enter");
+    try stage.write(" ap");
+    // It is asked once the server has the text of now.
+    try stage.press("ctrl+space");
+    try std.testing.expect(!has_proposals(&own));
+    for (0..3) |_| {
+        try std.testing.expectEqualStrings("", stage.model.help.message);
+        if (stage.model.help.rest.is_late) try stage.wait();
+        if (!stage.model.help.rest.is_late) break;
+    }
+    try std.testing.expectEqualStrings("Its other edits did not come", stage.model.help.message);
+    try wait_for(&own, has_proposals);
+    try expect_text(stage.model, "apricot ap");
+}
+
 test "the box with a list has no help of the mouse over it" {
     var own: Project = undefined;
     try own.open(&.{.{ "one.txt", "one two\n" }});

@@ -13,6 +13,7 @@ const Files = @import("files.zig").Files;
 const File = @import("files.zig").File;
 const Model = @import("model.zig").Model;
 const Popup = @import("popup.zig").Popup;
+const rest_zig = @import("rest.zig");
 const vim_zig = @import("vim.zig");
 const Quick = quick_zig.Quick;
 const Row = quick_zig.Row;
@@ -890,7 +891,20 @@ pub const Page = struct {
     /// The code says that something changed.
     pub fn follow(page: *Page, context: *Context) void {
         page.hear_vim(context);
+        const rest = &page.model_of().help.rest;
+        if (rest.is_late and rest.since_ms == null) {
+            rest.since_ms = now_ms(context);
+            // Without a timer free, it waits for the server.
+            _ = context.timers().after(context.on(.give_up_rest), rest_zig.late_ms * std.time.ns_per_ms) catch {};
+        }
         context.notify();
+    }
+
+    /// The other edits of a proposal, in any file, took too long.
+    pub fn give_up_rest(page: *Page, context: *Context) void {
+        for (page.data.files.list.items) |file| {
+            if (file.model.help.rest.give_up(&file.model, now_ms(context))) context.notify();
+        }
     }
 
     // Drawing -------------------------------------------------------------------------------------

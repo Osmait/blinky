@@ -161,6 +161,8 @@ blk_result blk_lsp_read(blk_lsp *lsp, const uint8_t *bytes, uint64_t bytes_count
         bk_lsp_notebooks_offered(&lsp->sync, &lsp->client);
         bk_lsp_notebooks_flush(&lsp->sync, &lsp->client);
     }
+    const bool is_end = own.kind == BLK_LSP_ANSWERED || own.kind == BLK_LSP_FAILED;
+    if (is_end && own.request > 0) bk_lsp_sync_let_go(&lsp->sync, &lsp->client, own.request);
     return BLK_OK;
 }
 
@@ -257,7 +259,9 @@ blk_result blk_lsp_tell_named(blk_lsp *lsp, blk_piece name, blk_piece params) {
 
 blk_result blk_lsp_cancel(blk_lsp *lsp, uint32_t request) {
     BK_ASSERT(lsp != NULL);
-    return bk_lsp_result(bk_lsp_client_cancel(&lsp->client, request));
+    const bk_result cancelled = bk_lsp_client_cancel(&lsp->client, request);
+    if (cancelled == BK_OK) bk_lsp_sync_let_go(&lsp->sync, &lsp->client, request);
+    return bk_lsp_result(cancelled);
 }
 
 blk_result blk_lsp_reply(blk_lsp *lsp, uint32_t request, int32_t code, blk_piece result) {

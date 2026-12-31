@@ -59,6 +59,13 @@ undo or redo, with none left out. Each change is sent as a range and a text, fro
 moves another one, and the places are the ones of the text before the command. A server that counts in bytes needs nothing
 more than the line, so UTF-8 is asked for first. A server that asks for nothing but whole texts gets them.
 
+Some answers are only good with the text of when they were asked: rust-analyzer gives the import of a proposal
+(`completionItem/resolve`) only for the version that the proposals had. So the app may hold a document until a request ends
+(`blk_lsp_document_hold`). It costs one number for each document. What changes meanwhile is not kept: the version waits, and
+when the request is answered, fails or is cancelled, all of the text goes, as when there was no room. A save does not wait,
+because the file is written by then. The client has no clock, so how long it may take is of the app. One request holds a
+document at a time: the last one that the app said.
+
 A version is always of a text that was sent, or that waits to be. A command that leaves the text as it was, as the one of
 how lines end, sends nothing and has none. The document counts its commands: if there was more than one since the last call,
 its list of changes is only of the last one, and all of the text goes.

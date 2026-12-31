@@ -241,6 +241,11 @@ bk_result bk_lsp_client_reply(
     return done;
 }
 
+bool bk_lsp_client_waits(const bk_lsp_client *self, uint32_t number) {
+    if (number == 0 || number > NUMBER_MAX) return false;
+    return client_find(self, number) <= self->requests_max;
+}
+
 bk_result bk_lsp_client_cancel(bk_lsp_client *self, uint32_t number) {
     if (number == 0 || number > NUMBER_MAX) return BK_NOTHING_TO_DO;
     const uint32_t at = client_find(self, number);

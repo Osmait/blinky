@@ -45,7 +45,7 @@ static void always_the_same(void) {
             ours_count += 1;
         }
         const uint32_t book = book_open();
-        for (uint32_t turn = 0; turn < 300; turn += 1) {
+        for (uint32_t turn = 0; turn < 400; turn += 1) {
             any_step(book, &source);
             // Several messages may wait.
             if (notebook_below(&source, 3) == 0) continue;

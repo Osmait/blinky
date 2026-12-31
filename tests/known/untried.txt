@@ -37,7 +37,6 @@ blk_lexer_start
 blk_lsp_ask
 
 [waits to be taught to the simulator]
-blk_lsp_ask_named
 blk_lsp_tell_named
 
 [reads what the server said that it has]

@@ -203,6 +203,18 @@ blk_result blk_lsp_document_changed(blk_lsp *lsp, uint32_t document);
 // After the app wrote the file. BLK_LIMIT_REACHED and BLK_UNSUPPORTED as above.
 blk_result blk_lsp_document_saved(blk_lsp *lsp, uint32_t document);
 
+// What changes in a document from now on waits until the server answers `request`, or until the app
+// cancels it. It is for an answer that is only good with the text of when it was asked: with
+// `completionItem/resolve`, rust-analyzer says no import once it was told of another text. The app
+// calls `blk_lsp_document_changed` as always, and it is BLK_OK. When the request ends, all of the
+// text goes, before the app sees the event. With `blk_lsp_document_saved` it goes at once.
+//
+// Meanwhile what is asked about the new text is BLK_LIMIT_REACHED. So it should be short, and as
+// the client has no clock, the app cancels the request if it takes too long: a second is enough.
+// Another request takes the place of this one. BLK_NOTHING_TO_DO if nobody waits for `request`,
+// and BLK_INVALID if the document is not open.
+blk_result blk_lsp_document_hold(blk_lsp *lsp, uint32_t document, uint32_t request);
+
 void blk_lsp_document_close(blk_lsp *lsp, uint32_t document);
 
 // The number of an address that a server says, or zero if it is not open.

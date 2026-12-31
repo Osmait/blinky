@@ -164,6 +164,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   almost full. And `<C-r>"` asks for the room of all of its letters at once, as `<C-r>a` does.
 - **Vim**: `]p` over a block with the cursor in its first row, as `<C-v>k`, asks for the room of the indentation that it writes, which is
   the one of that row. In a document with little room left the block **went away and nothing took its place**.
+- `blk_lsp_document_hold`, which is new, keeps the text that a server has until it answers a request. rust-analyzer says what a
+  proposal imports only when it is asked for it (`completionItem/resolve`), and only while it has the text of when it gave the
+  proposals. The guide says how to ask ([Proposals and language servers](docs/guide/servers.md)). `examples/terminal.c` and
+  `examples/window` did not, and **`HashMap` went in without its `use`**. Now they do.
 - `BLK_ACCEPT_LATE` with a pointer in `edits` and zero in `edits_count`, as the empty list of many languages is, waits for the late
   edits as with NULL. `blk_completion_late_edits` answered `BLK_NOTHING_TO_DO`, and **the import never went in**. In the same way
   `blk_editor_snippet` takes a `text` with an empty list of `edits`, which was `BLK_INVALID`.

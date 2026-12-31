@@ -545,6 +545,63 @@ static void a_box_fits_in_any_width(void) {
     TEST_CHECK(WIFEXITED(status));
 }
 
+// Opens it with this server, and writes until the list has what is wanted.
+static void terminal_proposes(const char *with) {
+    static char line[4096];
+    TEST_CHECK(snprintf(line, sizeof(line), "%s %s", server, with) < (int)sizeof(line));
+    command = line;
+    terminal_open();
+    command = "none";
+    // The server takes a moment to be there, and until then nobody proposes.
+    for (int turn = 0; strstr(self.shown, "apricot") == NULL; turn += 1) {
+        TEST_CHECK(turn < WAIT_MS / QUIET_MS);
+        terminal_keys(turn == 0 ? "\x1b[F apr" : "\x7Fr");
+        terminal_settle();
+    }
+    terminal_forget();
+}
+
+static void terminal_saves(const char *start) {
+    terminal_keys("\x13");
+    TEST_CHECK(terminal_shows("Saved"));
+    terminal_keys("\x11");
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+    TEST_CHECK(WEXITSTATUS(status) == 0);
+    TEST_CHECK(file_has(start));
+}
+
+/// Enter comes before the server says what the import is, and it says it only for the text of when
+/// it gave the proposals. The keys after it do not wait (#824).
+static void an_import_comes_after_its_proposal(void) {
+    terminal_proposes("imports 700");
+    // Not with `terminal_keys`, which waits for longer than what is left of them.
+    TEST_CHECK(write(self.master, "\r;", 2) == 2);
+    TEST_CHECK(terminal_shows("apricot;"));
+    TEST_CHECK(terminal_shows("use apricot;"));
+    // The next list is asked for again, once the server has all of the text.
+    terminal_forget();
+    terminal_keys(" ap");
+    TEST_CHECK(terminal_shows("apple"));
+    terminal_keys("\x1b");
+    terminal_settle();
+    terminal_saves("use apricot;\none apricot; ap\none");
+}
+
+/// One that never says it: the proposal stays without it, that is said, and the server goes on.
+static void an_import_that_does_not_come_is_not_waited_for(void) {
+    terminal_proposes("imports 60000");
+    TEST_CHECK(write(self.master, "\r;", 2) == 2);
+    TEST_CHECK(terminal_shows("Its other edits did not come"));
+    terminal_forget();
+    terminal_keys(" ap");
+    TEST_CHECK(terminal_shows("apple"));
+    terminal_keys("\x1b");
+    terminal_settle();
+    terminal_saves("one apricot; ap\none");
+}
+
 // The keys go between what it says, and the program ends in the time that any server has for it.
 static void a_server_that_never_pauses_stops_no_key(void) {
     static char chatty[4096];
@@ -670,6 +727,8 @@ int main(int count, char **arguments) {
         TEST_CASE(vim_takes_an_escape_that_comes_with_a_command),
         TEST_CASE(vim_shows_its_mode),
         TEST_CASE(a_box_fits_in_any_width),
+        TEST_CASE(an_import_comes_after_its_proposal),
+        TEST_CASE(an_import_that_does_not_come_is_not_waited_for),
         TEST_CASE(a_server_that_never_pauses_stops_no_key),
         TEST_CASE(what_is_typed_before_the_start_stays),
         TEST_CASE(stopping_gives_the_terminal_back),

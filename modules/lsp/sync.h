@@ -39,11 +39,12 @@ typedef struct bk_lsp_document {
     uint32_t address_mark; // `bk_lsp_sync_mark` of its address.
     uint32_t address_bytes;
     uint32_t language_bytes;
-    uint32_t notebook; // The one that it is a cell of, or zero.
-    uint32_t next;     // The place of the next cell, or BK_LSP_CELL_NONE.
-    uint32_t kind;     // BLK_LSP_CELL_...
-    bool is_told;      // The server has it open.
-    bool is_other;     // Their text is of another document, and its numbers say nothing here.
+    uint32_t request_held; // Its changes wait for the answer to this one, or zero.
+    uint32_t notebook;     // The one that it is a cell of, or zero.
+    uint32_t next;         // The place of the next cell, or BK_LSP_CELL_NONE.
+    uint32_t kind;         // BLK_LSP_CELL_...
+    bool is_told;          // The server has it open.
+    bool is_other;         // Their text is of another document, and its numbers say nothing here.
     bool is_late;   // It did not get the last changes, so all of the text goes when there is room.
     bool is_wanted; // The server asked for cells as this one.
     bool is_alone;  // A cell that the server has as a document, as it knows of no notebooks.
@@ -162,6 +163,14 @@ bk_result bk_lsp_sync_may_ask(
 bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number);
 
 bk_result bk_lsp_sync_saved(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number);
+
+/// Its changes wait until `request` ends, whatever the app says of them. BK_NOTHING_TO_DO if it
+/// does not wait.
+bk_result bk_lsp_sync_hold(
+    const bk_lsp_sync *self, const bk_lsp_client *client, uint32_t number, uint32_t request);
+
+/// A request ended, and says what waited for it.
+void bk_lsp_sync_let_go(bk_lsp_sync *self, bk_lsp_client *client, uint32_t request);
 
 /// The document may go away when this returns.
 void bk_lsp_sync_forget(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number);

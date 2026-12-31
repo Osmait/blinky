@@ -40,6 +40,11 @@ blk_result blk_lsp_document_saved(blk_lsp *lsp, uint32_t document) {
     return bk_lsp_result(bk_lsp_sync_saved(&lsp->sync, &lsp->client, document));
 }
 
+blk_result blk_lsp_document_hold(blk_lsp *lsp, uint32_t document, uint32_t request) {
+    BK_ASSERT(lsp != NULL);
+    return bk_lsp_result(bk_lsp_sync_hold(&lsp->sync, &lsp->client, document, request));
+}
+
 void blk_lsp_document_close(blk_lsp *lsp, uint32_t document) {
     BK_ASSERT(lsp != NULL);
     const bk_lsp_document *one = bk_lsp_sync_get(&lsp->sync, document);
