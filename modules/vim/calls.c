@@ -166,7 +166,8 @@ blk_result blk_vim_text(blk_vim *vim, uint32_t window_number, blk_piece text, ui
     const blk_result started = calls_start(window, time_ms);
     if (started != BLK_OK) return started;
     const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
-    const bool is_line = window->mode == BK_VIM_COMMAND_LINE;
+    // A question, a CTRL-R and all that waits for a letter there take the ones of the text.
+    const bool is_line = bk_vim_run_map_mode(window) == BK_VIM_MAP_LINE;
     BK_ASSERT(vim->keys_window == 0 || vim->keys_window == window->id);
     own = bk_vim_text_breaks(&vim->scratch, own, false);
     if (vim->scratch.is_full) return bk_vim_run_end(window);

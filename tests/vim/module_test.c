@@ -90,6 +90,62 @@ static void the_proposals_hear_what_is_typed(void) {
     vim_world_close(&world);
 }
 
+typedef struct text_world {
+    char text[256];
+    char line[256];
+    char keys[64];
+    blk_vim_state state;
+    blk_result done;
+} text_world;
+
+static void text_give(text_world *self, const char *before, const char *letters, bool is_text) {
+    vim_world world;
+    open_text(&world, "one two one\nthree one\nfour");
+    TEST_CHECK(vim_world_keys(&world, "\"ayiw") == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, before) == BLK_OK);
+    const blk_piece piece = vim_piece(letters);
+    self->done = is_text ? blk_vim_text(world.vim, world.window, piece, world.time)
+                         : blk_vim_keys(world.vim, world.window, piece, 0, world.time);
+    (void)vim_world_text(&world, self->text, sizeof(self->text));
+    self->state = vim_world_state(&world);
+    const blk_vim_state *state = &self->state;
+    (void)snprintf(self->line, sizeof(self->line), "%.*s", (int)state->line.text_bytes,
+        (const char *)state->line.text);
+    (void)snprintf(self->keys, sizeof(self->keys), "%.*s", (int)state->keys.text_bytes,
+        (const char *)state->keys.text);
+    vim_world_close(&world);
+}
+
+/// What the header says of `blk_vim_text`: outside of Insert mode each letter of it is a key. So it
+/// is wherever a letter is asked for, as in the question of `:s` with `c`, or after a CTRL-R
+/// (#796).
+static void a_text_is_keys_outside_of_insert_mode(void) {
+    static const char *const before[] = {"", "3", "d", "f", "r", "\"", "q", "m", "'", "g", "z", "v",
+        "V", "<C-v>", "vi", "<C-w>", "<C-Bslash>", ":", ":s/o/x/c<CR>", ":%s/o/x/gc<CR>",
+        ":g/o/s//x/c<CR>", ":<C-r>", ":<C-r><C-r>", ":<C-v>", ":<C-v>u0", ":<C-k>", ":<C-k>a",
+        ":<C-Bslash>", "/", "/<C-r>", "/<C-v>", "/<C-k>", "d/o", "i<C-o>:<C-r>"};
+    static const char *const letters[] = {"a", "y", "n", "q", "l", "j", "e", "6", ":", "ya", "nq"};
+    uint32_t wrong = 0;
+    for (uint32_t index = 0; index < sizeof(before) / sizeof(before[0]); index += 1) {
+        for (uint32_t which = 0; which < sizeof(letters) / sizeof(letters[0]); which += 1) {
+            text_world text;
+            text_world keys;
+            text_give(&text, before[index], letters[which], true);
+            text_give(&keys, before[index], letters[which], false);
+            const bool is_right = text.done == keys.done && strcmp(text.text, keys.text) == 0 &&
+                                  strcmp(text.line, keys.line) == 0 &&
+                                  strcmp(text.keys, keys.keys) == 0 &&
+                                  text.state.mode == keys.state.mode &&
+                                  text.state.cursor == keys.state.cursor;
+            if (is_right) continue;
+            wrong += 1;
+            (void)fprintf(stderr, "%s and the text %s: [%s] [%s], and not [%s] [%s]\n",
+                before[index], letters[which], text.line, text.text, keys.line, keys.text);
+        }
+    }
+    TEST_CHECK(wrong == 0);
+}
+
 /// A message as large as the room of all of them sends the old ones away, and the ones that are
 /// left keep their own text.
 static void the_events_that_stay_keep_their_text(void) {
@@ -1487,6 +1543,7 @@ int main(void) {
         TEST_CASE(what_a_mapping_does_is_one_step_of_undo),
         TEST_CASE(a_step_of_undo_is_what_one_key_did),
         TEST_CASE(a_long_macro_does_all_of_its_changes),
+        TEST_CASE(a_text_is_keys_outside_of_insert_mode),
         TEST_CASE(a_key_that_is_forgotten_is_unused_in_every_mode)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

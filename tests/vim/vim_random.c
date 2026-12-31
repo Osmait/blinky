@@ -259,6 +259,13 @@ static void random_closed_check(
     world->closed = NULL;
 }
 
+/// Whether the world that has plenty of room gives these keys as a text of an input method. Outside
+/// of Insert mode each letter of it is a key, so both worlds do the same.
+static bool random_is_text(vim_world *world, const char *keys) {
+    return world->types_text && strchr(keys, '<') == NULL &&
+           !random_inserts(vim_world_state(world).mode);
+}
+
 static blk_result random_type_open(vim_world *world, const char *keys) {
     if (random_is_too_many(world, keys)) return BLK_OK;
     const uint32_t line = random_line(world);
@@ -266,8 +273,11 @@ static blk_result random_type_open(vim_world *world, const char *keys) {
                              strstr(keys, "m$") != NULL;
     world->time += world->time % 7U == 0 ? 3000U : 10U; // Some seconds go by.
     world->has_click = false;
-    const blk_result done = blk_vim_keys(
-        world->vim, world->window, vim_piece(keys), BLK_VIM_KEYS_MAP, world->time);
+    const blk_piece typed = vim_piece(keys);
+    const blk_result done = random_is_text(world, keys)
+                                ? blk_vim_text(world->vim, world->window, typed, world->time)
+                                : blk_vim_keys(world->vim, world->window, typed, BLK_VIM_KEYS_MAP,
+                                      world->time);
     TEST_CHECK(done != BLK_INVALID);
     if (done == BLK_BUSY) { // A `:g` asks something in the other window, so the person goes there.
         vim_world_go(world);
@@ -878,6 +888,7 @@ static void random_run_both(
     other.document_bytes = PLENTY_BYTES;
     vim_world_open(&little, text, 0, window);
     vim_world_open(&plenty, text, 0, other);
+    plenty.types_text = true;
     static char given[ROWS_BYTES_MAX]; // The text as the document has it, without a `\r`.
     const blk_piece first = {.text = (const uint8_t *)given,
         .text_bytes = vim_world_text(&little, given, sizeof(given))};

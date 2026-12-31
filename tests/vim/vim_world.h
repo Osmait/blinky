@@ -35,6 +35,7 @@ typedef struct vim_world {
     bool has_moved_lines; // `:m` was typed. A cursor goes with its line, and no mark does.
     bool has_click;       // One that the module was not told, so its cursor is still the old one.
     bool has_one_key;     // No call may give it more of them than one.
+    bool types_text;      // Of a random test: its keys come as the text of an input method.
 } vim_world;
 
 /// What a refusal says that `waiting.c` makes up: there is nothing to reserve.
