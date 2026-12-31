@@ -273,7 +273,8 @@ uint32_t blk_vim_matches(blk_vim *vim, uint32_t window_number, uint64_t start, u
 // command goes on, with its count and its register, also inside of a macro or of `:g`. There may be
 // another request after it. With `is_failed`, the app has no more: a letter that is typed and an
 // undo are done anyway, and forget the oldest undo or the redo, and any other command is refused.
-// It is not asked again until that command ends, with all of its lines and its count.
+// It is not asked again until that command ends, with all of its lines, its count, and the keys that
+// it types by itself: the ones of a register, of a macro or of a mapping.
 #define BLK_VIM_REQUEST_ROOM 5U
 
 #define BLK_VIM_EVENT_WAITS 1U // Nothing goes on until `blk_vim_answer`.

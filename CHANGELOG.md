@@ -75,6 +75,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   command**, and with an insert with a count they stopped the program. They go after it, and before what was typed later.
 - **Vim**: `p` and `P` over an area, as `<C-v>jly` and then `jlvp`, in a document with little room left. The area **went away and
   nothing took its place**, and the app was not asked for room. Now it is asked for all that both need, before anything goes.
+- **Vim**: an app that answers `BLK_VIM_REQUEST_ROOM` with `is_failed` is asked once for each key that a person types. `<C-r>"` in Insert
+  mode, `<C-r>.`, `<C-a>`, a macro and a mapping asked again **for each letter** that they type, a thousand times in a document that is
+  almost full. And `<C-r>"` asks for the room of all of its letters at once, as `<C-r>a` does.
 - **Vim**: `]p` over a block with the cursor in its first row, as `<C-v>k`, asks for the room of the indentation that it writes, which is
   the one of that row. In a document with little room left the block **went away and nothing took its place**.
 - The late edits of a proposal (`BLK_ACCEPT_LATE`, `blk_completion_late_edits`) are a step of undo of their own if the app changed the

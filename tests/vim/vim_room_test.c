@@ -514,6 +514,55 @@ static void a_command_asks_no_more_after_a_refusal(void) {
     }
 }
 
+/// Letters that a person did not type one by one: they come from a register, from the last insert,
+/// from a macro or from a mapping. It is one question for each key of a person, and not for each
+/// letter (#800).
+static void letters_that_nobody_typed_ask_once(void) {
+    static const struct {
+        const char *first; // With room.
+        const char *keys;
+        uint32_t asked; // At most.
+    } cases[] = {{"gg40yy", "o<C-r>\"", 2}, {"gg\"a40yy", "o<C-r>a", 2},
+        {"gg40yy", "o<C-r><C-r>\"", 2}, {"gg40yy", "o<C-r><C-o>\"", 2}, {"gg40yy", "R<C-r>\"", 1},
+        {"gg40yy", "<C-v>jA<C-r>\"", 1}, {"gg3y$", "cc<C-r>\"", 2},
+        {"iab cd ef gh ij kl<Esc>u", "o<C-r>.", 2}, {"iab cd ef gh ij kl<Esc>u", "o<C-a>", 2},
+        {":let @q='oab cd ef gh ij kl'<CR>", "@q", 1},
+        {":let @q='oab cd ef gh ij kl<C-v><Esc>'<CR>", "30@q", 1},
+        {":nnoremap Q oab cd ef gh ij kl<CR>", "Q", 1},
+        {":inoremap Q ab cd ef gh ij kl<CR>", "oQ", 2}, {"", ":normal oab cd ef gh<CR>", 1}};
+    static const uint32_t free_bytes[] = {8, 64, 300, 1000, 2500};
+    const blk_vim_reply reply = {.size = sizeof(reply), .is_failed = 1};
+    const uint32_t sizes = sizeof(free_bytes) / sizeof(free_bytes[0]);
+    uint32_t wrong = 0;
+    uint32_t refused = 0;
+    for (uint32_t index = 0; index < sizes * (sizeof(cases) / sizeof(cases[0])); index += 1) {
+        const uint32_t row = index / sizes;
+        vim_world world;
+        vim_world_open(&world, lines_make(), 0, lines_room(free_bytes[index % sizes]));
+        (void)vim_world_keys(&world, cases[row].first);
+        refuse_all(&world);
+        (void)vim_world_keys(&world, cases[row].keys);
+        uint32_t asked = 0;
+        while ((vim_world_state(&world).flags & BLK_VIM_STATE_WAITING) != 0) {
+            (void)blk_vim_answer(world.vim, room_asked(&world).request_number, &reply, 5000);
+            asked += 1;
+        }
+        if (asked > cases[row].asked) {
+            (void)fprintf(stderr, "%s with %u: asked %u times\n", cases[row].keys,
+                free_bytes[index % sizes], asked);
+            wrong += 1;
+        }
+        refused += asked;
+        // The next key of a person asks again: the app may have found more.
+        (void)vim_world_keys(&world, "<Esc>:1<CR>yG");
+        (void)vim_world_keys(&world, "p");
+        TEST_CHECK((vim_world_state(&world).flags & BLK_VIM_STATE_WAITING) != 0);
+        vim_world_close(&world);
+    }
+    TEST_CHECK(wrong == 0);
+    TEST_CHECK(refused > sizeof(cases) / sizeof(cases[0]));
+}
+
 /// It ends when the document is full, whatever its count says.
 static void a_count_without_end_ends(void) {
     static const char *const keys[] = {
@@ -1035,7 +1084,8 @@ int main(void) {
         TEST_CASE(a_guess_refuses_nothing), TEST_CASE(the_keys_after_it_wait),
         TEST_CASE(without_more_room_it_says_so),
         TEST_CASE(a_refused_command_leaves_nothing_half_done),
-        TEST_CASE(a_command_asks_no_more_after_a_refusal), TEST_CASE(a_count_without_end_ends),
+        TEST_CASE(a_command_asks_no_more_after_a_refusal),
+        TEST_CASE(letters_that_nobody_typed_ask_once), TEST_CASE(a_count_without_end_ends),
         TEST_CASE(too_many_edits_for_one_step_are_told_apart),
         TEST_CASE(typing_goes_on_when_its_step_is_full),
         TEST_CASE(a_long_step_stops_and_is_undone_whole),

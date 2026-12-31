@@ -123,7 +123,7 @@ static void random_select(vim_world *world, bool is_area) {
     TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 1) == BLK_OK);
 }
 
-static void random_answers(vim_world *world);
+static uint32_t random_answers(vim_world *world);
 
 /// Whether a letter starts there, with all of its marks: one after a blank is of the blank.
 static bool random_starts(const char *text, uint64_t size, uint64_t cursor) {
@@ -284,13 +284,15 @@ static blk_result random_type_open(vim_world *world, const char *keys) {
         vim_world_go(world);
         TEST_CHECK(vim_world_state(world).mode == BLK_VIM_COMMAND_LINE);
     }
-    random_answers(world);
+    // Once for each key of a person, whatever a register, a macro or a mapping types after it
+    // (#800).
+    TEST_CHECK(random_answers(world) <= typed.text_bytes);
     random_scrolled(world, keys, line);
     const uint64_t until = blk_vim_wait_until(world->vim);
     if (until == UINT64_MAX) return done;
     world->time = until > world->time ? until : world->time;
     TEST_CHECK(blk_vim_wait_end(world->vim, world->time) != BLK_INVALID);
-    random_answers(world);
+    (void)random_answers(world);
     return done;
 }
 
@@ -535,10 +537,12 @@ static void random_clipboard(vim_world *world, blk_vim_reply *reply) {
     if (choice == 5U) reply->is_failed = 1;
 }
 
-/// All that waits has its answer, until nothing does.
-static void random_answers(vim_world *world) {
+/// All that waits has its answer, until nothing does. How many times the app said that it has no
+/// more room.
+static uint32_t random_answers(vim_world *world) {
     blk_vim_event event = {.size = sizeof(event)};
     uint32_t answers = 0;
+    uint32_t refused = 0;
     while (blk_vim_event_next(world->vim, &event) == BLK_OK) {
         TEST_CHECK(event.kind != BLK_VIM_EVENT_REQUEST || event.request_number > 0);
         if (event.kind != BLK_VIM_EVENT_REQUEST || (event.flags & BLK_VIM_EVENT_WAITS) == 0) {
@@ -551,6 +555,7 @@ static void random_answers(vim_world *world) {
             TEST_CHECK(event.missing_bytes > 0);
             if (world->rooms_max > 0 && world->rooms_given >= world->rooms_max) {
                 reply.is_failed = 1; // The app has no more either.
+                refused += 1;
             } else {
                 TEST_CHECK(blk_document_reserve(world->document, event.missing_bytes) == BLK_OK);
                 world->rooms_given += 1;
@@ -564,6 +569,7 @@ static void random_answers(vim_world *world) {
             world->vim, event.request_number, &reply, world->time);
         TEST_CHECK(done != BLK_INVALID && done != BLK_BUSY);
     }
+    return refused;
 }
 
 /// Whether a line has blanks and nothing else.
@@ -639,7 +645,7 @@ static void random_app(vim_world *world, uint32_t what) {
     } else {
         random_go(world);
     }
-    random_answers(world);
+    (void)random_answers(world);
     const bool is_of_vim = what < 2 || what == 8; // The others are of the app, which may write.
     if (is_closed && is_of_vim) TEST_CHECK(random_info(world).version == version);
 }

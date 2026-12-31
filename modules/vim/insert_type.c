@@ -401,9 +401,10 @@ static bool insert_type_text(bk_vim_window *window, bk_vim_text text) {
     return is_good;
 }
 
-/// The text of a register as keys, which close no pair.
+/// The text of a register as keys, which close no pair. The room is asked for all of them at once.
 static bool insert_type_keys(bk_vim_window *window, bk_vim_text text) {
     struct blk_vim *vim = window->vim;
+    if (!insert_type_room(window, text)) return false;
     const uint32_t around[] = {BK_VIM_KEY_PASTE_START, BK_VIM_KEY_PASTE_END};
     BK_ASSERT(text.bytes != NULL || text.size == 0);
     BK_ASSERT(window->insert.paste == BK_VIM_PASTE_NONE);

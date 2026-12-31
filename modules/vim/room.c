@@ -49,8 +49,10 @@ void bk_vim_room_open(bk_vim_window *window, const bk_vim_typed *key) {
     room->repeat_window = vim->repeat_window;
     room->clipboard_is_fresh = vim->clipboard_is_fresh;
     room->block_window = vim->block_window;
-    // What the app said is for all of the command, and it is not done while there are frames.
-    room->is_last = room->is_last_next || (room->is_last && vim->frames_count > 0);
+    // What the app said is for all of the command, and it is not done while there are frames, nor
+    // while there are keys that no person typed: the letters of a register, or of a mapping (#800).
+    const bool goes_on = vim->frames_count > 0 || (key != NULL && !key->is_typed);
+    room->is_last = room->is_last_next || (room->is_last && goes_on);
     room->is_last_next = false;
     room->is_refused = room->is_refused_next;
     room->is_refused_next = false;
