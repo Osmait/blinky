@@ -1,5 +1,9 @@
 # The crates of `rust/`. The raw declarations are written by a tool from the headers, and the test says whether
 # somebody forgot to run it.
+if(CMAKE_SYSTEM_NAME STREQUAL "Generic" OR BLK_SANITIZERS MATCHES "fuzzer")
+  return()
+endif()
+
 blinky_program(rust_declarations tools/rust/header.c tools/rust/main.c tools/rust/types.c)
 target_include_directories(rust_declarations PRIVATE tools/rust)
 add_custom_target(rust_raw

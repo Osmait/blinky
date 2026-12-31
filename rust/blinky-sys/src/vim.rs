@@ -400,6 +400,10 @@ extern "C" {
     /// One line as it is typed after `:`, with 1 KiB at most: `set ignorecase`, `nnoremap Y y$`,
     /// `%s/a/b/g`. BLK_UNSUPPORTED if it failed, and the message says why. BLK_BUSY while something
     /// waits for an answer, as the question of `:s/a/b/c`.
+    ///
+    /// Only a `:setlocal` goes meanwhile, alone in its line and in another window than the one that
+    /// waits. So the window of a file that `:edit` opened has its options before the keys that wait go
+    /// on there. Then it takes only the options of a window or of its text, as `'tabstop'`.
     pub fn blk_vim_command(vim: *mut blk_vim, window_number: u32, line: blk_piece, time_ms: u64) -> blk_result;
 }
 pub const BLK_VIM_MAP_NORMAL: u32 = 1;

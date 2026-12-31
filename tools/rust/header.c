@@ -362,7 +362,7 @@ static void function_read(reader *self) {
 // The rest of what the preprocessor has there: guards, and what is only for C++.
 static void directive_read(reader *self) {
     static const char *const known[] = {"#ifndef BLINKY_", "#ifdef BLK_UNSTABLE", "#endif",
-        "#include <stdint.h>", "#include \"blinky.h\"", "#include <blinky.h>",
+        "#pragma once", "#include <stdint.h>", "#include \"blinky.h\"", "#include <blinky.h>",
         "#if defined(BLK_UNSTABLE) && "};
     self->comment_bytes = 0;
     if (starts(self->at, "#ifdef __cplusplus")) {

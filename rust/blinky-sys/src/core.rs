@@ -964,6 +964,7 @@ extern "C" {
 }
 extern "C" {
     /// Copies as many linked ranges as fit, the one of the cursor first, and answers how many there are.
+    /// While a sequence is open the others may still have the text of before it.
     pub fn blk_editor_linked(editor: *mut blk_editor, ranges: *mut blk_range, ranges_max: u32) -> u32;
 }
 extern "C" {
