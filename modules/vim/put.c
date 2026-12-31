@@ -547,7 +547,8 @@ static bool put_end(put_work *work) {
     window->cursor = is_typing ? bk_vim_byte_of(window, bk_vim_in_line(window, work->cursor))
                                : bk_vim_byte_on_letter(window, work->cursor);
     window->wants_again = true;
-    uint32_t after = window->cursor;
+    // After `gp` at the end of a line it is after its last letter, where the cursor cannot be.
+    uint32_t after = bk_vim_byte_of(window, bk_vim_in_line(window, work->cursor));
     if (work->is_inside) {
         const uint32_t row = bk_vim_line_start(window, work->cursor.row);
         after = row + bk_vim_letter_after(window, work->cursor);

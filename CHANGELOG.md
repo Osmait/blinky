@@ -48,6 +48,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:q!`, `:undo`, `:bnext`, `:split` and the others that take no lines are `E16: Invalid range` from a selection, as in
   Neovim. An app that defines its own `:q` without `BLK_VIM_COMMAND_RANGE` had E481 there, and one that does not was asked to
   close.
+- **Vim**: after `<C-o>gp` at the end of a line, and `` <C-o>`a `` to a mark there, what is typed goes after the last letter, as
+  in Neovim. It went **before it**. And after `<C-o>$`, `<C-o>~` or `<C-o>x` there, `<C-w>` and `<C-u>` take all that is before
+  the cursor.
 - **Guide**: a new page, [Places, views and files](docs/guide/places.md): going to a line that may be in a closed fold, opening a
   file as it was left, a text that nobody writes, selecting a rectangle, and one file in two parts of the window.
 - **Vim**: with a snippet open, a key that is not for its places, as `<C-k>a:`, and another one after it in the same call wrote the

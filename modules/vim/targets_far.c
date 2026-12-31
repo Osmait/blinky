@@ -1,5 +1,6 @@
 #define BLK_UNSTABLE
 #include "vim/targets_far.h"
+#include "vim/insert.h"
 
 #include "base/assert.h"
 
@@ -160,6 +161,8 @@ bool bk_vim_target_mark(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
         // After a CTRL-O in an insert the cursor may be after it, so there it is taken too.
         const uint32_t last = bk_vim_last_column(window, place.row);
         if (target->place.column > last) target->place.column = last;
+    } else if (move->op == BK_VIM_OP_NONE && window->mode == BK_VIM_NORMAL) {
+        bk_vim_insert_goes_on(window, bk_vim_byte_of(window, target->place));
     }
     BK_ASSERT(target->place.row == place.row);
     BK_ASSERT(target->place.column <= bk_vim_line_size(window, place.row));

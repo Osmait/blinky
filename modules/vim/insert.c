@@ -591,8 +591,9 @@ static bool insert_lost_end(const bk_vim_window *window, uint32_t row) {
 }
 
 /// The cursor goes after the last letter again, if it was there, the command was `$` or it took
-/// away all that there was after it.
-static void insert_go_after(bk_vim_window *window) {
+/// away all that there was after it. The place that it gives is where the insert starts for its
+/// first key: as in Vim, before that letter only if the command left the cursor on it.
+static uint32_t insert_go_after(bk_vim_window *window) {
     const bk_vim_insert *insert = &window->insert;
     if (insert->one_command_place != BK_VIM_NOWHERE) {
         window->cursor = insert->one_command_place;
@@ -604,15 +605,19 @@ static void insert_go_after(bk_vim_window *window) {
     // It is in the insert again, where a tab counts from its first column.
     if (window->wants_again) window->want = bk_vim_columns_at(window, at);
     window->wants_again = false;
+    const uint32_t place = window->cursor;
     const bool was_there = insert->one_command_at_end && at.row == insert->one_command_row;
-    if (at.column >= size) return;
+    if (at.column >= size) return place;
     const bool has_lost_end = insert_lost_end(window, at.row);
     const bool is_past = window->want > bk_vim_columns_at(window, at);
-    if (!was_there && !is_past && !has_lost_end) return;
-    if (bk_vim_letter_after(window, at) != size) return;
+    if (!was_there && !is_past && !has_lost_end) return place;
+    if (bk_vim_letter_after(window, at) != size) return place;
     window->cursor += size - at.column;
     if (has_lost_end) window->wants_again = true; // For Vim it was there all the time.
     BK_ASSERT(window->cursor <= bk_vim_size(window));
+    // What a command that did not move the cursor wants is the end where it was before CTRL-O.
+    const bool wants_end = is_past && (!was_there || window->want == BK_VIM_COLUMN_MAX);
+    return wants_end || has_lost_end ? window->cursor : place;
 }
 
 /// Without another change, the insert before a CTRL-O is still what `.` does.
@@ -655,14 +660,14 @@ void bk_vim_insert_after_command(bk_vim_window *window) {
                             window->vim->blocked.number != 0 ||
                             window->vim->frames_count > insert->one_command_frames;
     if (window->mode != BK_VIM_NORMAL || is_waiting) return;
-    const uint32_t place = window->cursor;
-    insert_go_after(window);
+    const uint32_t place = insert_go_after(window);
     insert_command_repeats(window);
     bk_vim_change_begin(window);
     insert_open(window, BK_VIM_INSERT_PLAIN, 1, insert->one_command_replaces);
     insert->one_command_at_end = false;
-    insert->start_first = place; // For the first key, as in Vim.
+    insert->start_first = place;
     insert->has_moved = true;
+    insert->has_parts = true;
     BK_ASSERT(window->change_depth > 0);
 }
 

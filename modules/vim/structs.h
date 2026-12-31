@@ -376,7 +376,7 @@ typedef struct bk_vim_insert {
     bool is_repeating;
     bool has_moved;   // A cursor key, and nothing typed since.
     bool has_jumped;  // `has_moved` with a Tab between two places of a snippet, and no step ends.
-    bool has_parts;   // A cursor key, and maybe something typed since.
+    bool has_parts;   // A cursor key or a CTRL-O, and maybe something typed since.
     bool is_raw_full; // Something typed did not fit in `raw`, so it is not done again.
     bool has_left_block; // The line where the block starts was joined with the one before.
     // No line can be broken before the cursor: the text and the place where that was so, and what a
