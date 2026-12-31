@@ -763,6 +763,8 @@ static bool put_drop_line(bk_vim_window *window) {
     const uint32_t start = bk_vim_line_end(window, last - 1U);
     if (!bk_vim_change(window, start, bk_vim_size(window), (bk_vim_text){0})) return false;
     window->cursor = cursor > bk_vim_size(window) ? bk_vim_size(window) : cursor;
+    // The insert of a CTRL-O was to go on in that line, and it does after the last letter.
+    if (cursor > bk_vim_size(window)) bk_vim_insert_goes_on(window, bk_vim_size(window));
     window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
@@ -774,7 +776,8 @@ static bool put_area(bk_vim_window *window, const bk_vim_region *region, bk_vim_
     const uint32_t anchor_row = bk_vim_place_of(window, window->anchor).row;
     const bool is_all = mode == BK_VIM_VISUAL_LINE && region->start.row == 0 &&
                         region->end.row == bk_vim_row_last(window);
-    const bool is_empty = is_all || bk_vim_size(window) == 0; // No line is left, or there was none.
+    // No line is left, or there was none. One that is there and has nothing stays below, as in Vim.
+    const bool is_empty = bk_vim_lines_none(window) || (is_all && bk_vim_size(window) > 0);
     BK_ASSERT(window->change_depth > 0);
     if (!bk_vim_operate(window, BK_VIM_OP_DELETE, region, keeps ? '_' : 0U, 1)) return false;
     if (text == NULL) {

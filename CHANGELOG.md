@@ -50,6 +50,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   **stopped** when the command ended.
 - **Vim**: CTRL-G `j` and `k` after an arrow that took away the indentation of `cc`, `S`, `o` or Enter. They went to the column of
   another line, and in the last line they **stopped the program**.
+- **Vim**: lines that are put over an area in a text of one empty line, as `cc<Esc>Vp`, leave that line below, as in Neovim. After
+  `<C-o>`, as `cc<C-o>vgp`, the insert goes on in it: the program **stopped** there. It takes no line only if none was left, as
+  after `dG`.
 - **Vim**: a letter in Replace mode over a longer one, in an insert of a block that had gone back before its start with CTRL-U,
   CTRL-W or Backspace, as `<C-v>I<C-u><Insert><C-v>065`. The next key **stopped the program** in the last line.
 - **Vim**: the marks `A` to `Z` of a line that goes away. If the document refused the edit after it said that there was room, as its

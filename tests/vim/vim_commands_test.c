@@ -2133,6 +2133,30 @@ static void a_text_of_nothing_leaves_no_line(void) {
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
+// A line that is there and has nothing in it is a line: what is put over it leaves it below.
+static void an_empty_line_is_no_text_of_nothing(void) {
+    static const commands_row rows[] = {
+        {"one", "S<Esc>vp", "\none\n", 1, NULL},
+        {"one", "S<Esc>vgp", "\none\n", 5, NULL},
+        {"one", "S<Esc>Vp", "one\n", 0, NULL},
+        {"one", "S<Esc>Vgp", "one\n", 4, NULL},
+        {"one", "S<Esc>V2gp", "one\none\n", 8, NULL},
+        {"one", "S<Esc><C-v>P", "one\n", 0, NULL},
+        {"one", "yyDVp", "one\n", 0, NULL},
+        {"a", "yyddo<Esc>ddVp", "\n", 0, NULL},
+        {"a\n", "yyVGp", "a", 0, NULL},
+        {"\n\n", "yyVGp", "", 0, NULL},
+        // The insert of a CTRL-O goes on in it, or after the last letter if no line is left there.
+        {"one", "S<C-o>vgpx<Esc>", "\none\nx", 5, NULL},
+        {"one", "S<C-o>Vgpx<Esc>", "one\nx", 4, NULL},
+        {"one", "yyddi<C-o>vgpx<Esc>", "\nonex", 4, NULL},
+        {"one", "yyddi<C-o>Vgpx<Esc>", "onex", 3, NULL},
+        {"one", "yyi<C-o>Vgpx<Esc>", "onex", 3, NULL},
+        {"one", "yyi<C-o>V2gpx<Esc>", "one\nonex", 7, NULL},
+    };
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
 // But not `\\zs`, nor what is only looked at.
 /// In an empty line, what goes in after it goes in where it starts too.
 static void a_mark_of_an_empty_line_stays_in_it(void) {
@@ -2887,7 +2911,7 @@ int main(void) {
         TEST_CASE(a_mapping_may_end_in_a_blank), TEST_CASE(a_question_ends_where_it_asked),
         TEST_CASE(a_block_gives_its_rows_what_was_typed),
         TEST_CASE(a_short_line_of_a_block_waits_for_text),
-        TEST_CASE(a_text_of_nothing_leaves_no_line),
+        TEST_CASE(a_text_of_nothing_leaves_no_line), TEST_CASE(an_empty_line_is_no_text_of_nothing),
         TEST_CASE(a_place_of_a_pattern_may_be_repeated),
         TEST_CASE(a_mark_of_an_empty_line_stays_in_it),
         TEST_CASE(a_global_goes_to_the_line_that_was_joined),

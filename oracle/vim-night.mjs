@@ -175,7 +175,7 @@ const kinds = [
 		`${many(3, () => one(['x', 'yz', 'é', ' ', 'x<BS>', 'xyz<BS><BS>', 'é <BS><BS>', 'xyz<C-w>']))}<Esc>${one(['', '', 'j.', 'u', 'u<C-r>'])}`],
 	// Places that are repeated, what is put over a text of nothing, a shift that comes back and moves something, and marks in their own line.
 	[1, () => `:${range()}s/${one(['\\_^', '\\_$', '\\%^', '\\<lt>', '\\>'])}${one(['*', '\\+', '\\=', '\\{-1,}', '\\{2}'])}${one(['', 'o', '\\w'])}/Z/${one(['', 'g'])}<CR>`],
-	[1, () => `gg0dG${one(['v', 'V', '<C-v>'])}${one(['p', 'P', '2p', 'gp'])}`],
+	[1, () => `gg0${one(['dG', 'dG', 'cG<Esc>', 'cG<C-o>', 'dGi<C-o>'])}${one(['v', 'V', '<C-v>'])}${one(['p', 'P', '2p', 'gp', 'gP'])}${one(['', 'x'])}<Esc>`],
 	[1, () => `Go one<Esc>k${one(['2', '2', '3'])}${one(['>>', '<lt><lt>', 'g~~', 'gUU'])}${one(['', 'j', 'G'])}u${one(['', 'G', 'gg'])}<C-r>`],
 	[1, () => `ma${one(['w', 'b', '$', '0', 'e'])}d${one(['v', '', 'V'])}${one(["'a", '\`a'])}${one(['"1P', '"-P', 'p'])}`],
 	// Brackets that may be in a comment or in a string, and `%` between them.

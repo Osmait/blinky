@@ -1072,6 +1072,9 @@ static const random_session random_sessions[] = {
     // The last insert did not fit in the room for it.
     {{VIM_RANDOM_LEAST, VIM_WORLD_LEAST_INSERT, 0},
         {"i", "one ", "one ", "one ", "one ", "one ", "<Esc>", ":put .|put<CR>", "u"}},
+    // Lines go over an area where the line has nothing, or where there is none, in an insert.
+    {{1, 20, 0}, {"S", "<C-o>", "v", "gp", "one ", "<Esc>", "u"}},
+    {{1, 20, 0}, {"yy", "dd", "i", "<C-o>", "V", "gp", "one ", "<Esc>", "u"}},
     {{5, 10, 0}, {"yy", "j", "l", "v", "[p", "d", "u"}}, // #436
     // A question that changed something, not in the first line, and then another one edits. #418
     {{6, 20, 0}, {"G", "k", ":s/o/x/gc<CR>", "y", SESSION_GOES, "gg", "d", "G", SESSION_GOES, "y"}},
