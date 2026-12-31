@@ -461,6 +461,63 @@ static void a_command_that_waited_is_typed_once(void) {
     vim_world_close(&world);
 }
 
+/// The number of the clipboard that the app is asked for, or zero.
+static uint32_t clipboard_asked(const vim_world *world) {
+    blk_vim_event event = {.size = sizeof(event)};
+    uint32_t number = 0;
+    while (blk_vim_event_next(world->vim, &event) == BLK_OK) {
+        if (event.request == BLK_VIM_REQUEST_CLIPBOARD_READ) number = event.request_number;
+    }
+    return number;
+}
+
+typedef struct late_row {
+    const char *text;
+    const char *keys; // Up to the `.`.
+    const char *more;
+    const char *after;
+    uint64_t cursor;
+} late_row;
+
+/// The clipboard has `xy`. The first answer is of the change that `.` does again, and the other one
+/// comes before `more`, or after it.
+static void late_run(const late_row *row, bool is_late) {
+    vim_world world;
+    vim_world_open(&world, vim_piece(row->text), 0, (vim_world_size){0});
+    TEST_CHECK(vim_world_keys(&world, row->keys) == BLK_OK);
+    for (uint32_t answers = 0; answers < 2; answers += 1) {
+        const uint32_t number = clipboard_asked(&world);
+        TEST_CHECK(number != 0);
+        const bool goes_on = answers == 1 && is_late;
+        if (goes_on) TEST_CHECK(vim_world_keys(&world, row->more) == BLK_OK);
+        const blk_vim_reply reply = {.size = sizeof(reply), .text = vim_piece("xy")};
+        TEST_CHECK(blk_vim_answer(world.vim, number, &reply, world.time) == BLK_OK);
+    }
+    if (!is_late) TEST_CHECK(vim_world_keys(&world, row->more) == BLK_OK);
+    TEST_CHECK(clipboard_asked(&world) == 0);
+    vim_world_check(&world, row->after, row->cursor);
+    vim_world_close(&world);
+}
+
+/// After CTRL-O a `.` asks for the clipboard again, and the person goes on typing before it comes.
+/// Those keys are for the insert, whenever the app answers (#780). The answers are the ones of
+/// Neovim 0.13.
+static void what_is_typed_before_the_clipboard_comes_waits(void) {
+    static const late_row rows[] = {
+        {"one\ntwo\nthree", "\"+pA<C-o>.", "dd<Esc>", "oxynexydd\ntwo\nthree", 8},
+        {"ab", "\"+pi<C-o>.", "Jx<Esc>", "axyxyJxb", 6},
+        {"ab", "\"+pS<C-o>.", "a<C-o><Esc><Esc>", "xya", 2},
+        {"o a\nb o", "\"+pqq<C-v>jR<C-o>.", "u<Esc>", "xyu", 2},
+        {"ab cd", "viw\"+pi<C-o>.", "xyz<Esc>", "xyxyz cd", 4},
+        {"ab cd ef", "viw\"+pwi<C-o>.", "xyz<Esc>", "xy xyxyz ef", 7},
+        {"ab\ncd\nef", "v\"+pji<C-o>.", "fzdd<Esc>", "xyb\ncxyfzdd\nef", 10},
+    };
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        late_run(&rows[row], false);
+        late_run(&rows[row], true);
+    }
+}
+
 /// `@:` and the register of `:` have the last line that a person typed some key of, and that ended.
 /// One that ran `@:` is not it. The answers are the ones of Neovim 0.13.
 static void the_last_line_is_one_that_ended(void) {
@@ -624,6 +681,7 @@ int main(void) {
         TEST_CASE(an_area_of_the_mouse_has_its_size),
         TEST_CASE(a_command_of_a_plugin_is_over_an_area_too),
         TEST_CASE(a_command_that_waited_is_typed_once),
+        TEST_CASE(what_is_typed_before_the_clipboard_comes_waits),
         TEST_CASE(the_last_line_is_one_that_ended),
         TEST_CASE(the_last_insert_may_be_commands),
         TEST_CASE(a_zero_of_a_count_has_no_mapping),

@@ -12,6 +12,7 @@
 #define VIM_RANDOM_LEAST 128U // From it to the odd ones, some limits are the least that there are.
 #define VIM_RANDOM_ODD 160U   // From it to the rows, the text is made of `odd_texts.h`.
 #define VIM_RANDOM_STARVED 252U
+#define VIM_RANDOM_LATE 14U // The third byte, of 16: the answers of the app come late.
 
 /// Each byte, or two, is one or more keys. After them both documents are the same, the cursor is on
 /// a letter, and what is undone gives every text again. Ends the test if not.

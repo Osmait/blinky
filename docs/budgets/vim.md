@@ -119,8 +119,10 @@ a view it takes two more, at the cursor that it shows.
   of the mouse, of `gv` or of a page, leaves only its size, which is what `1v` has too. If one of the keys fails while `.` types
   them, the rest is dropped, and Visual mode ends. One inside of a `:normal` ends only that `:normal`.
 - **No recursion.** Mappings, macros and `.` put their keys before the ones that wait. `:normal`, `:g` and a line with `|` push a frame, with
-  how many keys waited below them; when only those are left, the frame goes on with its next line, or ends. The loop that
-  takes keys is one, in `run.c`. It takes at most 1,000,000 for each one that a person types: then `E169`.
+  how many keys waited below them; when only those are left, the frame goes on with its next line, or ends. A `.` after CTRL-O
+  knows its own keys in the same way. What a person types while the app looks for something goes below all of them, and
+  `typeahead.c` adds it to each of those numbers. The loop that takes keys is one, in `run.c`. It takes at most 1,000,000 for
+  each one that a person types: then `E169`.
 - **A macro with a count.** `typeahead.c`. The keys of one turn wait, and below them a mark with how many turns are left and
   one copy of the keys, which gives the next turn. So `99999@a` takes as much as `2@a`, and when a command fails all of it
   goes away with the keys. A mapping that needs one key more than the turn has takes it from the next one. `@:` is the same.
@@ -217,5 +219,7 @@ changes the text in between. After each key both are the same and the cursor is 
 first text again, and redo the last one. One case of each sixteen has 70 lines that take several rows of the screen, so
 most of them are not measured. One of each 64 is of another kind: a line of 40 to 105 KB in one document, with the least
 room of a key, so lines fit at times and at times not. No key ends the program, what is refused says so, and the cursor is
-always on a letter. `vim_random_test` has always the same keys, and `vim_fuzz` looks for others. It starts from the
-sessions of `random_sessions`, which `vim_random_test` types too: keys that make sense together, and what broke once.
+always on a letter. One of each 16 of the usual ones is also of another kind: the app gives its clipboard some keys later in
+one of the documents, and at once in the other, and both have to be the same. `vim_random_test` has always the same keys, and
+`vim_fuzz` looks for others. It starts from the sessions of `random_sessions`, which `vim_random_test` types too: keys that
+make sense together, and what broke once.

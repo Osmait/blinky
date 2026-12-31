@@ -887,6 +887,101 @@ static void random_run_both(
     vim_world_close(&plenty);
 }
 
+/// Something that the app was asked, and what it answers.
+typedef struct random_asked {
+    uint32_t number; // Zero if nothing waits.
+    uint32_t count;  // How many there were: each one has an answer of its own.
+    bool is_clipboard;
+} random_asked;
+
+/// Answers the requests of room at once, and says which other one waits.
+static void random_ask(vim_world *world, random_asked *asked) {
+    blk_vim_event event = {.size = sizeof(event)};
+    while (blk_vim_event_next(world->vim, &event) == BLK_OK) {
+        const bool waits = (event.flags & BLK_VIM_EVENT_WAITS) != 0;
+        if (event.kind != BLK_VIM_EVENT_REQUEST || !waits) continue;
+        if (event.request != BLK_VIM_REQUEST_ROOM) {
+            TEST_CHECK(asked->number == 0);
+            asked->number = event.request_number;
+            asked->is_clipboard = event.request == BLK_VIM_REQUEST_CLIPBOARD_READ;
+            asked->count += 1;
+            continue;
+        }
+        const blk_vim_reply reply = {.size = sizeof(reply)};
+        TEST_CHECK(blk_document_reserve(world->document, event.missing_bytes) == BLK_OK);
+        const blk_result done = blk_vim_answer(world->vim, event.request_number, &reply, 0);
+        TEST_CHECK(done != BLK_INVALID && done != BLK_BUSY);
+    }
+}
+
+/// The answers, until nothing waits.
+static void random_answer_all(vim_world *world, random_asked *asked) {
+    static const char *const texts[] = {"xy", "from\nafar", "one two\n", "J"};
+    while (asked->number != 0) {
+        const uint32_t which = asked->count % 9U;
+        const blk_vim_reply reply = {.size = sizeof(reply),
+            .is_failed = !asked->is_clipboard || which == 8U ? 1U : 0U,
+            .text = vim_piece(texts[which % 4U])};
+        const uint32_t number = asked->number;
+        asked->number = 0;
+        const blk_result done = blk_vim_answer(world->vim, number, &reply, 0);
+        TEST_CHECK(done != BLK_INVALID && done != BLK_BUSY);
+        random_ask(world, asked);
+    }
+}
+
+/// The keys of a choice: one of the ones that ask for the clipboard, or that are done around them.
+static void random_late_keys(uint32_t choice, const uint8_t *phrase, vim_phrase *keys) {
+    static const char *const late[] = {"\"+p", "\"+P", "<C-o>.", "<C-o>", ".", "2.", "i", "A", "R",
+        "S", "<C-r>+", "<Esc>", "qq", "q", "@q", "<C-o>@q", "x", "J", "dd", "u", "one ",
+        ":put +<CR>", ":normal .<CR>", "<C-o>:normal .<CR>", "viw\"+p", "<C-o>viw.", "<C-v>j", "d",
+        "w"};
+    const uint32_t count = sizeof(late) / sizeof(late[0]);
+    *keys = (vim_phrase){.count = 1};
+    if (choice == RANDOM_PHRASE) {
+        vim_phrase_make(phrase, keys);
+    } else {
+        const bool is_late = choice < RANDOM_KEYS || choice % 2U == 0;
+        (void)strcpy(
+            keys->steps[0], is_late ? late[choice % count] : random_keys[choice - RANDOM_KEYS]);
+    }
+}
+
+/// The answers of the app come late in one of them, and the person goes on typing. Those keys wait,
+/// so when the answers come changes nothing (#780).
+static void random_run_late(
+    const uint8_t *data, uint32_t size, blk_piece text, vim_world_size window) {
+    vim_world soon;
+    vim_world late;
+    random_asked asked = {.number = 0};
+    random_asked asked_late = {.number = 0};
+    vim_world_open(&soon, text, 0, window);
+    vim_world_open(&late, text, 0, window);
+    for (uint32_t at = 3; at < size && at < KEYS_MAX; at += 1) {
+        const uint32_t choice = random_choice(data, size, &at);
+        uint8_t choices[PHRASE_BYTES];
+        if (choice == RANDOM_PHRASE) random_phrase_read(data, size, &at, choices);
+        vim_phrase keys;
+        random_late_keys(choice, choices, &keys);
+        for (uint32_t step = 0; step < keys.count; step += 1) {
+            if (random_is_too_many(&soon, keys.steps[step])) continue;
+            const blk_piece typed = vim_piece(keys.steps[step]);
+            TEST_CHECK(blk_vim_keys(soon.vim, soon.window, typed, 0, 0) != BLK_INVALID);
+            random_ask(&soon, &asked);
+            random_answer_all(&soon, &asked);
+            TEST_CHECK(blk_vim_keys(late.vim, late.window, typed, 0, 0) != BLK_INVALID);
+            random_ask(&late, &asked_late);
+        }
+        if (data[at < size ? at : 2U] % 5U < 2U || at + 1U >= size || at + 1U >= KEYS_MAX) {
+            random_answer_all(&late, &asked_late);
+        }
+        if (random_size(&soon) > TEXT_MAX || random_size(&late) > TEXT_MAX) break;
+        if (asked_late.number == 0) random_same(&soon, &late);
+    }
+    vim_world_close(&soon);
+    vim_world_close(&late);
+}
+
 void vim_random_run(const uint8_t *data, uint32_t size) {
     if (size < 3) return;
     if (data[0] >= VIM_RANDOM_STARVED) {
@@ -917,6 +1012,11 @@ void vim_random_run(const uint8_t *data, uint32_t size) {
     if (data[2] % 2U != 0 || has_rows) {
         window.columns = 1U + (data[2] / 16U) + (has_rows ? 10U : 0U);
         window.rows = 1U + (data[2] / 2U % 8U) + (has_rows ? data[2] % 8U : 0U);
+    }
+    if (!has_rows && data[2] % 16U == VIM_RANDOM_LATE) {
+        window.document_bytes = 0;
+        random_run_late(data, size, text, window);
+        return;
     }
     random_run_both(data, size, text, window);
 }
