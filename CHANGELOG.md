@@ -41,6 +41,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   `:g`, as in Neovim. It went on with the next lines, each one with its error. What only rings, as `fQ`, does not end it.
 - **Vim**: undo and redo are jumps, as in Neovim 0.13: `` `` `` and `<C-o>` go back to where the cursor was before them. And `<C-o>`
   in the line of the last place of the list goes to the one before it, also after another `<C-o>` that went nowhere.
+- **Vim**: an operator up to a mark that is after the last letter of its line, as `` d`a `` after `$max0`, leaves the last
+  letter, as in Neovim. It took it too.
 - **Guide**: a new page, [Places, views and files](docs/guide/places.md): going to a line that may be in a closed fold, opening a
   file as it was left, a text that nobody writes, selecting a rectangle, and one file in two parts of the window.
 - **Vim**: with a snippet open, a key that is not for its places, as `<C-k>a:`, and another one after it in the same call wrote the

@@ -553,6 +553,54 @@ static void the_place_before_is_the_first_line(void) {
     }
 }
 
+/// A mark after the last letter of its line, as after `$max`, is on that letter for an operator,
+/// which leaves it out. The answers are of Neovim 0.13.
+static void a_mark_after_the_end_leaves_the_last_letter(void) {
+    static const vim_row rows[] = {
+        {"abc", "$max0d`a", "b", 0},
+        {"abc", "$max0y`a", "ab", 0},
+        {"abc", "$maX$x0y`a", "a", 0},
+        {"abc", "$maxx0y`a", "a", 0},
+        {"abc", "$mAx0d`A", "b", 0},
+        {"abc", "$maxv`ay", "ab", 1},
+        {"abc", "$max0v`ay", "ab", 0},
+        {"abc", "$max0v`ad", "", 0},
+        {"abc", "$max0c`aX<Esc>", "Xb", 0},
+        {"abc", "$max0gU`a", "Ab", 0},
+        {"abc", "$max0dv`a", "", 0},
+        {"abc", "$max0dV`a", "", 0},
+        {"abc", "$max0d<C-v>`a", "", 0},
+        {"abc", "$maxd`a", "ab", 1},
+        {"abc\ndef", "$maxjd`a", "aef", 1},
+        {"abc\ndef", "j$maxkd`a", "ae", 1},
+        {"abc\ndef", "j$maxk$d`a", "abe", 2},
+        {"abc\ndef", "j$maccx<Esc>kd`a", "x", 0},
+        {"abc\ndef", "j$macc<Esc>kd`a", "", 0},
+        {"abc\ndef", "j$macc<Esc>d`a", "abc\n", 4},
+        {"abc\n\ndef", "jjlma0Dkkd`a", "", 0},
+        {"abc", "Axy<Esc>0d`^", "y", 0},
+        {"abc", "Axy<Esc>0y`^", "abcxy", 0},
+        {"abc", "Axy<Esc>0d`]", "y", 0},
+        {"abc", "Axy<Esc>0v`^d", "", 0},
+        {"abc\ndef", "V<Esc>d`>", "c\ndef", 0},
+        {"abc\ndef", "V<Esc>0y`>", "abc\ndef", 0},
+        {"abc\ndef", "V<Esc>0c`>X<Esc>", "Xc\ndef", 0},
+        {"abc\ndef", "v$<Esc>0d`>", "c\ndef", 0},
+        {"abc\ndef", "v$<Esc>jd`>", "abf", 2},
+        {"abc\ndef", "yy0d`]", "c\ndef", 0},
+        {"abc\ndef", "yyjd`]", "ab\ndef", 1},
+        {"ab\\u00e9\ndef", "$max0d`a", "e\ndef", 0},
+        {"\\u65e5\\u672c\\u8a9e\ndef", "$max0d`a", "9\ndef", 0},
+        {"abc", "$max0d`a.", "b", 0},
+        {"abc", "$max0:normal d`a<CR>", "b", 0},
+        {"abc", "$max0>`a", "\tab", 0},
+        {"abc", "$max0g~`a", "Ab", 0},
+        {"abc", "$max0`a", "ab", 1},
+        {"abc", "$max0d'a", "", 0},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
 /// Undo and redo are jumps, one for each step, and with nothing to undo they are none. When the
 /// step takes the line of `''` away, that is the one before, and a place of the list of jumps stays
 /// in its row and column. The answers are of Neovim 0.13.
@@ -654,7 +702,8 @@ static void a_jump_that_comes_back_is_none(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(the_place_before_is_the_first_line),
-        TEST_CASE(a_jump_that_comes_back_is_none), TEST_CASE(an_undo_is_a_jump),
+        TEST_CASE(a_jump_that_comes_back_is_none),
+        TEST_CASE(a_mark_after_the_end_leaves_the_last_letter), TEST_CASE(an_undo_is_a_jump),
         TEST_CASE(ctrl_o_leaves_no_place_of_its_line),
         TEST_CASE(a_mark_of_a_line_is_in_its_first_letter),
         TEST_CASE(a_mark_goes_away_with_its_line), TEST_CASE(a_mark_keeps_its_column),

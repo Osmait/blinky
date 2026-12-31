@@ -155,6 +155,11 @@ bool bk_vim_target_mark(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
     if (move->motion == BK_VIM_MOTION_MARK_LINE) {
         target->reach = BK_VIM_BY_LINES;
         target->place.column = bk_vim_first_column(window, place.row);
+    } else if (move->op != BK_VIM_OP_NONE && window->insert.one_command == 0) {
+        // One after the end of its line is on the last letter, and an operator leaves that one.
+        // After a CTRL-O in an insert the cursor may be after it, so there it is taken too.
+        const uint32_t last = bk_vim_last_column(window, place.row);
+        if (target->place.column > last) target->place.column = last;
     }
     BK_ASSERT(target->place.row == place.row);
     BK_ASSERT(target->place.column <= bk_vim_line_size(window, place.row));
