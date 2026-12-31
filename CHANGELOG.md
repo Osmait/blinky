@@ -39,6 +39,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: a click in Insert mode while the app looks for its clipboard. The answer **stopped the program** if the insert had a
   count, as `3i<C-r><C-o>+`, and without one it wrote the letter `+`. The register goes where the click was now, and a count ends
   there. After an app that says it has no clipboard, the first letter that was typed was lost.
+- **Vim**: a snippet of the app, as a proposal that is accepted with the mouse, while an insert with a count is written again and
+  waits for the clipboard. The answer **stopped the program**. The count ends there, as with a click. And a snippet whose first
+  place starts at the cursor ends the count of an insert as any other one does.
 - **Vim**: the marks `A` to `Z` of a line that goes away. If the document refused the edit after it said that there was room, as its
   author may, a mark that was not in the first column **stopped the program**. And after `dd` in the only line of a text the mark
   was in twice its column.

@@ -342,6 +342,9 @@ static bool follow_is_shown(const bk_vim_window *window, const bk_vim_sides *sid
     const blk_selection *main, uint32_t count) {
     BK_ASSERT(count > 0);
     BK_ASSERT(sides->anchor[0] <= sides->anchor[1]);
+    // Where a text went in, both ends of a cursor are the same one. If not, the app selected it.
+    const bool was_empty = window->selected_anchor == window->selected_cursor;
+    if (was_empty && main->anchor != main->cursor) return false;
     const bool has_anchor = main->anchor == sides->anchor[0] || main->anchor == sides->anchor[1];
     const bool has_cursor = main->cursor == sides->cursor[0] || main->cursor == sides->cursor[1];
     return count == window->selected_count && has_anchor && has_cursor;
@@ -448,7 +451,7 @@ static void follow_selection(
         // that is before is of the snippet.
         if (is_click) follow_apart(window, anchor, cursor);
         if (is_click && bk_vim_places_are_open(window)) window->insert.apart = UINT32_MAX;
-        if (is_click) bk_vim_run_forget_repeat(window, true);
+        bk_vim_run_forget_repeat(window, true);
         window->cursor = cursor;
         if (inserts) bk_vim_insert_alone(window);
         window->wants_again = true;
@@ -526,6 +529,9 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
     }
     // The places of a snippet are of the editor, and a key that is not for them says so.
     window->keeps_selections = bk_vim_places_are_open(window);
+    // Escape closed the one of the insert, so this one is of the app: its places are not for a
+    // count.
+    if (window->keeps_selections) bk_vim_run_forget_repeat(window, true);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     BK_ASSERT(window->anchor <= bk_vim_size(window));
 }

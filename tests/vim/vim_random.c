@@ -121,47 +121,7 @@ static void random_select(vim_world *world, bool is_area) {
     TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 1) == BLK_OK);
 }
 
-/// The clipboard of the app takes its time, and the person goes on: a click, or an area. Or there
-/// is none.
-static void random_clipboard(vim_world *world, blk_vim_reply *reply) {
-    // Another one for each answer to the same key, which may ask several times.
-    const uint64_t choice = ((world->time / 10U) + random_size(world)) % 7U;
-    if (choice < 3U) random_select(world, choice == 2U);
-    reply->text = vim_piece("from\nafar");
-    if (choice == 0) reply->text = vim_piece("afar");
-    if (choice == 5U) reply->is_failed = 1;
-}
-
-/// All that waits has its answer, until nothing does.
-static void random_answers(vim_world *world) {
-    blk_vim_event event = {.size = sizeof(event)};
-    uint32_t answers = 0;
-    while (blk_vim_event_next(world->vim, &event) == BLK_OK) {
-        TEST_CHECK(event.kind != BLK_VIM_EVENT_REQUEST || event.request_number > 0);
-        if (event.kind != BLK_VIM_EVENT_REQUEST || (event.flags & BLK_VIM_EVENT_WAITS) == 0) {
-            continue;
-        }
-        answers += 1;
-        TEST_CHECK(answers <= ANSWERS_MAX);
-        blk_vim_reply reply = {.size = sizeof(reply)};
-        if (event.request == BLK_VIM_REQUEST_ROOM) {
-            TEST_CHECK(event.missing_bytes > 0);
-            if (world->rooms_max > 0 && world->rooms_given >= world->rooms_max) {
-                reply.is_failed = 1; // The app has no more either.
-            } else {
-                TEST_CHECK(blk_document_reserve(world->document, event.missing_bytes) == BLK_OK);
-                world->rooms_given += 1;
-            }
-        } else if (event.request == BLK_VIM_REQUEST_CLIPBOARD_READ) {
-            random_clipboard(world, &reply);
-        } else {
-            reply.is_failed = 1;
-        }
-        const blk_result done = blk_vim_answer(
-            world->vim, event.request_number, &reply, world->time);
-        TEST_CHECK(done != BLK_INVALID && done != BLK_BUSY);
-    }
-}
+static void random_answers(vim_world *world);
 
 /// Whether a letter starts there, with all of its marks: one after a blank is of the blank.
 static bool random_starts(const char *text, uint64_t size, uint64_t cursor) {
@@ -541,6 +501,49 @@ static void random_snippet(vim_world *world) {
             (void)blk_editor_do(world->editor, &command, NULL);
         }
         if (!random_snippet_stays(world)) return;
+    }
+}
+
+/// The clipboard of the app takes its time, and the person goes on: a click, an area, or a proposal
+/// that is a snippet. Or there is none.
+static void random_clipboard(vim_world *world, blk_vim_reply *reply) {
+    // Another one for each answer to the same key, which may ask several times.
+    const uint64_t choice = ((world->time / 10U) + random_size(world)) % 7U;
+    if (choice < 3U) random_select(world, choice == 2U);
+    if (choice == 6U) random_snippet(world);
+    reply->text = vim_piece("from\nafar");
+    if (choice == 0) reply->text = vim_piece("afar");
+    if (choice == 5U) reply->is_failed = 1;
+}
+
+/// All that waits has its answer, until nothing does.
+static void random_answers(vim_world *world) {
+    blk_vim_event event = {.size = sizeof(event)};
+    uint32_t answers = 0;
+    while (blk_vim_event_next(world->vim, &event) == BLK_OK) {
+        TEST_CHECK(event.kind != BLK_VIM_EVENT_REQUEST || event.request_number > 0);
+        if (event.kind != BLK_VIM_EVENT_REQUEST || (event.flags & BLK_VIM_EVENT_WAITS) == 0) {
+            continue;
+        }
+        answers += 1;
+        TEST_CHECK(answers <= ANSWERS_MAX);
+        blk_vim_reply reply = {.size = sizeof(reply)};
+        if (event.request == BLK_VIM_REQUEST_ROOM) {
+            TEST_CHECK(event.missing_bytes > 0);
+            if (world->rooms_max > 0 && world->rooms_given >= world->rooms_max) {
+                reply.is_failed = 1; // The app has no more either.
+            } else {
+                TEST_CHECK(blk_document_reserve(world->document, event.missing_bytes) == BLK_OK);
+                world->rooms_given += 1;
+            }
+        } else if (event.request == BLK_VIM_REQUEST_CLIPBOARD_READ) {
+            random_clipboard(world, &reply);
+        } else {
+            reply.is_failed = 1;
+        }
+        const blk_result done = blk_vim_answer(
+            world->vim, event.request_number, &reply, world->time);
+        TEST_CHECK(done != BLK_INVALID && done != BLK_BUSY);
     }
 }
 
@@ -1074,6 +1077,9 @@ static const random_session random_sessions[] = {
     {{6, 20, 0}, {"2", "i", SESSION_PASTES, SESSION_PASTES, SESSION_PASTES, "<Esc>", "u", "."}},
     {{6, 20, 0},
         {"2", "i", SESSION_PASTES, SESSION_PASTES, SESSION_PASTES, SESSION_PASTES, "<Esc>", "u"}},
+    // A snippet while the count of an insert waits for the clipboard. #779
+    {{4, 20, 0}, {"2o<C-r><C-p>*<Esc>"}},
+    {{4, 20, 0}, {"j", "3i<C-r><C-o>+ab<Esc>"}},
 };
 
 static uint32_t random_key_of(const char *name) {

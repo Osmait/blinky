@@ -501,6 +501,41 @@ static void a_click_ends_an_insert_with_a_count(void) {
     }
 }
 
+/// So does a snippet of the app, as a proposal that is accepted with the mouse, also if it selects
+/// nothing or comes after a click (#779).
+static void a_snippet_ends_an_insert_with_a_count(void) {
+    static const char *const keys[] = {"3i<C-r><C-o>+<Esc>", "3ia<C-r><C-p>+b<Esc>",
+        "3o<C-r><C-p>+<Esc>", "3R<C-r><C-o>+<Esc>", "I<C-o>3i<C-r><C-o>+<Esc><Esc>"};
+    static const char *const snippets[] = {"${1:one}", "f($1, ${2:n})$0", "one$1", "${1:one}\n$0"};
+    const uint32_t keys_count = sizeof(keys) / sizeof(keys[0]);
+    const uint32_t kinds = keys_count * (sizeof(snippets) / sizeof(snippets[0]));
+    for (uint32_t index = 0; index < kinds * 8U; index += 1) {
+        const uint32_t moment = index / kinds;
+        char text[TEXT_BYTES];
+        char after[TEXT_BYTES];
+        vim_world world;
+        vim_world_open(&world, vim_piece("ab\ncd"), 0, (vim_world_size){0});
+        (void)vim_world_keys(&world, keys[index % keys_count]);
+        clipboard_give(&world, clipboard_asked(&world), "xy");
+        const uint32_t number = clipboard_asked(&world);
+        TEST_CHECK(number != 0);
+        if (moment % 2U != 0) click(&world, 4, moment % 4U == 1U);
+        const blk_snippet snippet = {
+            .size = sizeof(snippet), .text = vim_piece(snippets[index % kinds / keys_count])};
+        TEST_CHECK(blk_editor_snippet(world.editor, &snippet, NULL) == BLK_OK);
+        if (moment >= 4U) {
+            TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 0) == BLK_OK);
+        }
+        (void)vim_world_text(&world, text, sizeof(text));
+        clipboard_give(&world, number, moment / 2U % 2U == 0 ? "xy" : NULL);
+        (void)vim_world_text(&world, after, sizeof(after));
+        TEST_CHECK(strcmp(text, after) == 0);
+        const blk_vim_state state = vim_world_state(&world);
+        TEST_CHECK(state.mode == BLK_VIM_NORMAL && (state.flags & BLK_VIM_STATE_WAITING) == 0);
+        vim_world_close(&world);
+    }
+}
+
 /// CTRL-R waits for no name after the app says that it has no clipboard, nor after the insert ended
 /// for an area that the app selected.
 static void nothing_waits_for_the_name_of_a_register(void) {
@@ -546,6 +581,7 @@ int main(void) {
         TEST_CASE(a_clipboard_that_is_refused_ends_the_command),
         TEST_CASE(a_line_of_the_app_waits_too), TEST_CASE(a_click_while_it_waits_is_one_of_before),
         TEST_CASE(a_click_ends_an_insert_with_a_count),
+        TEST_CASE(a_snippet_ends_an_insert_with_a_count),
         TEST_CASE(nothing_waits_for_the_name_of_a_register)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
