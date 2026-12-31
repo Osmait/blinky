@@ -1,5 +1,4 @@
-/* The editor of the home page. A design gives the colours, with the variables below, and the font with
-   `--mono`. The ones of code are in `colours.css`, which the documentation has too. */
+/* The editor of the home page. Its colours and its font are in `site.css`. */
 .bk { --bk-row: 22px; position: relative; display: flex; flex-direction: column; min-width: 0;
     color: var(--code-text); background: var(--code-back); }
 .bk button, .bk input { font: inherit; color: inherit; }
@@ -47,8 +46,10 @@
 .bk-focused .bk-cursor { opacity: 1; animation: bk-blink 1.1s steps(1) infinite; }
 @keyframes bk-blink { 0%, 60% { opacity: 1; } 61%, 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .bk-focused .bk-cursor { animation: none; } }
+/* Who chose the colours of the system has theirs, and a cursor is only a ground. */
+@media (forced-colors: active) { .bk { border: 1px solid; } .bk-cursor { background: CanvasText; } .bk-selection { background: Highlight; opacity: 0.4; } }
 
-/* What is around the text is quiet, and the same in every design. */
+/* What is around the text is quiet. */
 .bk-bar button { min-height: 44px; padding: 0 10px; border: 0; background: none; color: var(--code-dim); cursor: pointer; }
 .bk-bar button:hover, .bk-files [aria-pressed="true"] { color: var(--code-text); }
 .bk-bar button:disabled { cursor: default; }

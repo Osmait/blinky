@@ -1,23 +1,18 @@
-// The site in Chromium: the editor of each design with a keyboard, a mouse and a finger, and what a person needs
-// to read any page. `CHROMIUM` says where the browser is, as for the package, and without it this is skipped.
+// The site in Chromium: the editor with a keyboard, a mouse and a finger, and what a person needs to read any page.
+// It is given under `/blinky/` and nowhere else, as GitHub Pages does. `CHROMIUM` says where the browser is, as for the
+// package, and without it this is skipped.
 //
-// Usage: node page.mjs FOLDER [DESIGN]
+// Usage: node page.mjs FOLDER [editor|reading]
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import { serve } from "../serve.mjs";
 import { browserStart } from "./browser.mjs";
 
-const folder = path.resolve(process.argv[2]);
+const [, , folder, only] = process.argv;
 const chromium = process.env.CHROMIUM;
 if (!chromium) {
     console[process.env.CI ? "error" : "log"]("SKIPPED: CHROMIUM does not say where a browser is");
     process.exit(process.env.CI ? 1 : 0);
 }
-const designs = fs.existsSync(path.join(folder, "options"))
-    ? fs.readdirSync(path.join(folder, "options")).filter((name) => (process.argv[3] ?? name) === name)
-        .map((name) => `options/${name}/`) : [""];
-assert(designs.length > 0, `there is no design ${process.argv[3]}`);
 const READY = "document.querySelector('.bk-ready') !== null";
 const TEXT = "[...document.querySelectorAll('#editor .bk-row')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top))" +
     ".map((row) => row.textContent)";
@@ -73,7 +68,7 @@ function audit() {
     return [...wrong];
 }
 
-const { server, address } = await serve(folder);
+const { server, address } = await serve(folder, 0, "/blinky/");
 const browser = await browserStart(chromium);
 let isWrong = false;
 async function test(name, options, body) {
@@ -81,7 +76,7 @@ async function test(name, options, body) {
     try {
         await body(page);
         assert.deepEqual(page.problems, []);
-        assert.deepEqual(page.asked.map(({ url }) => url).filter((url) => !url.startsWith(address) && !/^(data|blob):/.test(url)), []);
+        assert.deepEqual(page.asked.map(({ url }) => url).filter((url) => !/^http:\/\/127\.0\.0\.1:/.test(url) && !/^(data|blob):/.test(url)), []);
     } catch (error) {
         isWrong = true;
         console.error(`${name}: ${error.message}\n${page.problems.join("\n")}`);
@@ -106,10 +101,9 @@ const same = async (page, expression, wanted) => {
     }
 };
 
-for (const design of designs) {
-    const home = `${address}/${design}index.html`;
-    await test(`${design} with the keyboard and the mouse`, {}, async (page) => {
-        await editorOpen(page, home);
+if (only !== "reading") {
+    await test(`with the keyboard and the mouse`, {}, async (page) => {
+        await editorOpen(page, address);
         const first = "// This is Blinky, and you can type in it.";
         await same(page, `${TEXT}[0]`, first);
         // Before the editor has the keyboard, the wheel is of the page.
@@ -171,8 +165,8 @@ for (const design of designs) {
     });
 
     // From the start of the page, Tab gets to the editor: nothing before it keeps the keyboard.
-    await test(`${design} with Tab`, {}, async (page) => {
-        await editorOpen(page, home);
+    await test(`with Tab`, {}, async (page) => {
+        await editorOpen(page, address);
         await page.evaluate("scrollTo(0, 0)");
         const seen = [];
         for (let at = 0; at < 25; at += 1) {
@@ -184,8 +178,8 @@ for (const design of designs) {
         assert.fail(`Tab went only to: ${seen.join(", ")}`);
     });
 
-    await test(`${design} with a finger`, { width: 390, height: 844, isPhone: true }, async (page) => {
-        await editorOpen(page, home);
+    await test(`with a finger`, { width: 390, height: 844, isPhone: true }, async (page) => {
+        await editorOpen(page, address);
         const [x, y] = await middleOf(page, "#editor .bk-row:nth-child(2)");
         await page.tap(x, y);
         await page.until("document.activeElement.className === 'bk-keys'");
@@ -203,8 +197,8 @@ for (const design of designs) {
         await page.until(`scrollY > ${before} + 50`, 5);
     });
 
-    await test(`${design} without JavaScript`, { hasScript: false }, async (page) => {
-        await page.say("Page.navigate", { url: home });
+    await test(`without JavaScript`, { hasScript: false }, async (page) => {
+        await page.say("Page.navigate", { url: address });
         await new Promise((resolve) => { setTimeout(resolve, 600); });
         const { root } = await page.say("DOM.getDocument", { depth: -1 });
         const { outerHTML } = await page.say("DOM.getOuterHTML", { nodeId: root.nodeId });
@@ -212,34 +206,163 @@ for (const design of designs) {
         assert.match(outerHTML, /<span class="t-comment">\/\/ This is Blinky/);
     });
 
+    // Blinky only knows the widths that a canvas measured. They are of the letters that are painted, also if the font came late.
+    const slow = await serve(folder, 0, "/blinky/", 400);
+    for (const from of [address, slow.address]) {
+        await test(from === address ? "where the cursor is" : "where the cursor is, with a late font", {}, async (page) => {
+            await editorOpen(page, from);
+            await page.evaluate("document.querySelector('#editor .bk-keys').focus()");
+            for (let line = 0; line < 5; line += 1) await page.key("ArrowDown");
+            await page.key("End");
+            await page.until("/^Line 6, column 41$/.test(document.querySelector('[data-bk=state]').textContent)");
+            await page.painted();
+            const away = await page.evaluate(`(() => {
+                const cursor = document.querySelector("#editor .bk-cursor").getBoundingClientRect();
+                const row = [...document.querySelectorAll("#editor .bk-row")].find((one) => Math.abs(one.getBoundingClientRect().top - cursor.top) < 2);
+                const text = document.createRange();
+                text.selectNodeContents(row);
+                return cursor.left - text.getBoundingClientRect().right;
+            })()`);
+            assert(Math.abs(away) <= 1.5, `the cursor is ${away} pixels from the end of its line`);
+        });
+    }
+    slow.server.close();
+
+    // What a screen reader says: one place speaks, and only of what a person did.
+    await test("what is said", {}, async (page) => {
+        await editorOpen(page, address);
+        const said = "document.querySelector('[data-bk=said]').textContent.trim()";
+        assert.equal(await page.evaluate(said), "");
+        await page.evaluate("document.querySelector('#editor .bk-keys').focus()");
+        await page.key("ArrowDown");
+        await same(page, said, "// The page around it paints the rows, as your app would.");
+        await page.key("ArrowRight");
+        await same(page, said, "/");
+        await page.key("ArrowRight", { shift: true });
+        await same(page, said, "Selected: /");
+        await page.key("ArrowRight");
+        await page.key("ArrowDown");
+        await same(page, said, "Blank line");
+        await press(page, "cursors");
+        await page.until(`/^\\d cursors$/.test(${said})`);
+        await page.key("Escape");
+        await same(page, said, "One cursor");
+        await press(page, "fold");
+        await same(page, "document.querySelector('[data-do=fold]').textContent", "Unfold all");
+        const { nodes } = await page.say("Accessibility.getFullAXTree");
+        const names = nodes.filter(({ ignored }) => !ignored).map(({ role, name }) => `${role?.value}: ${name?.value}`);
+        for (const one of ["region: Blinky, to try it", "textbox: Code, in an editor made with Blinky", "button: Unfold all", "main: "]) {
+            assert(names.some((name) => name.startsWith(one)), `a screen reader has no "${one}"`);
+        }
+    });
+
+    // How heavy it is. The numbers go in `site/README.md`.
+    await test(`its weight`, {}, async (page) => {
+        await page.open(address);
+        await page.until(READY);
+        const took = await page.evaluate("Math.round(performance.now())");
+        const own = page.asked.filter(({ url }) => url.startsWith(address));
+        const bytes = own.reduce((sum, one) => sum + one.bytes, 0);
+        const module = own.filter(({ url }) => url.startsWith(`${address}blinky/`)).reduce((sum, one) => sum + one.bytes, 0);
+        console.log(`${Math.round(bytes / 1000)} KB in ${own.length} files, ${Math.round(module / 1000)} of them Blinky, and typing after ${took} ms`);
+        assert(bytes < 700_000, `${bytes} bytes are too many`);
+        assert(!own.some(({ url }) => url.endsWith("blinky.wasm")), "it asked for the module that is not compressed");
+    });
+}
+
+if (only !== "editor") {
     // What is read, in each size and with each theme.
-    const paints = await (async () => {
-        const page = await browser.page();
-        await page.open(home);
-        const names = await page.evaluate("[...document.querySelectorAll('[data-paint-of]')].map(({ dataset }) => dataset.paintOf)");
-        await page.close();
-        return names.length > 0 ? names : [null];
-    })();
-    for (const paint of paints) {
-        for (const isDark of paint === null ? [false, true] : [false]) {
-            for (const [width, isPhone] of [[320, true], [768, true], [1440, false]]) {
-                const theme = paint ?? (isDark ? "dark" : "light");
-                await test(`${design} ${theme} ${width}`, { width, isDark, isPhone, isReduced: true }, async (page) => {
-                    await editorOpen(page, home);
-                    if (paint) await page.evaluate(`document.querySelector("[data-paint-of=${paint}]").click()`);
+    const READ = ["docs/guide/start.html", "docs/DIVERGENCES.html", "docs/benchmarks/phase-4-monaco.html", "docs/changelog.html"];
+    for (const isDark of [false, true]) {
+        for (const [width, isPhone] of [[320, true], [390, true], [768, true], [1440, false]]) {
+            await test(`${isDark ? "dark" : "light"} ${width}`, { width, isDark, isPhone, isReduced: true }, async (page) => {
+                await editorOpen(page, address);
+                assert.deepEqual(await page.evaluate(`(${audit})()`), []);
+                // Nobody who asked for less movement sees any.
+                await page.evaluate("document.querySelector('#editor .bk-keys').focus()");
+                assert.deepEqual(await page.evaluate("document.getAnimations().map(({ animationName }) => animationName)"), []);
+                for (const name of READ) {
+                    await page.open(`${address}${name}`);
                     await page.evaluate("document.querySelectorAll('details').forEach((one) => { one.open = true; })");
-                    assert.deepEqual(await page.evaluate(`(${audit})()`), []);
-                    // Nobody who asked for less movement sees any.
-                    assert.deepEqual(await page.evaluate("document.getAnimations().map(({ animationName }) => animationName)"), []);
-                    await page.open(`${address}/${design}docs/guide/start.html`);
-                    assert.deepEqual(await page.evaluate(`(${audit})()`), []);
-                });
-            }
+                    assert.deepEqual([name, ...await page.evaluate(`(${audit})()`)], [name]);
+                }
+            });
         }
     }
 
-    await test(`${design} the documentation, in a folder of a server`, {}, async (page) => {
-        await page.open(`${address}/blinky/${design}docs/index.html`);
+    // Nothing moves while a page loads: neither the module, nor the fonts, nor a script changes the place of a text.
+    // The scripts and the fonts come late, or all is here before the first frame.
+    const far = await serve(folder, 0, "/blinky/", 300);
+    const watch = `(() => {
+        const first = new Map();
+        const look = () => {
+            for (const one of document.querySelectorAll("h1, h2, p, li, nav a, table, .code, .search, .bk-screen, .bk-bar button")) {
+                const { left, top, width, height } = one.getBoundingClientRect();
+                if (width < 2 || height === 0 || one.closest(".bk-said, details:not([open])")) continue;
+                const now = [left + scrollX, top + scrollY];
+                if (!first.has(one)) first.set(one, now);
+                else window.moved = [...first].filter(([other]) => other === one).flatMap(([, [x, y]]) =>
+                    Math.hypot(now[0] - x, now[1] - y) > 4 ? [one.className + " " + one.textContent.trim().slice(0, 30) + ": " +
+                        [x, y].map(Math.round) + " to " + now.map(Math.round)] : []).concat(window.moved ?? []).slice(-200);
+            }
+            window.frames_ = (window.frames_ ?? 0) + 1;
+            requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+    })()`;
+    for (const [width, isPhone] of [[390, true], [1440, false]]) {
+        await test(`what moves at ${width}`, { width, isPhone }, async (page) => {
+            await page.say("Page.addScriptToEvaluateOnNewDocument", { source: watch });
+            for (const name of ["", "docs/guide/frame.html"]) {
+                await page.open(`${far.address}${name}`);
+                if (name === "") await page.until(READY);
+                await page.painted();
+                const moved = await page.evaluate("[...new Set(window.moved ?? [])]");
+                assert.deepEqual([name, ...moved.slice(-12)], [name]);
+            }
+        });
+    }
+    far.server.close();
+
+    // The code of the documentation fits in a usual window, and where it does not, its edge says that there is more.
+    await test("the code at 1440", {}, async (page) => {
+        for (const name of ["guide/start", "guide/frame", "guide/code", "guide/typing", "ARCHITECTURE"]) {
+            await page.open(`${address}docs/${name}.html`);
+            assert.deepEqual([name, ...await page.evaluate(`[...document.querySelectorAll(".code pre")].filter((pre) => pre.scrollWidth > pre.clientWidth &&
+                Math.max(...pre.textContent.split("\\n").map(({ length }) => length)) <= 100).map((pre) => pre.scrollWidth - pre.clientWidth)`)], [name]);
+        }
+    });
+    for (const isDark of [false, true]) {
+        await test(`the edge of the code, ${isDark ? "dark" : "light"}`, { width: 390, isPhone: true, isDark }, async (page) => {
+            await page.open(`${address}docs/guide/frame.html`);
+            // The last pixels of the first wide one, above its text.
+            const edge = async (left) => {
+                const [x, y] = await page.evaluate(`(() => {
+                    const pre = [...document.querySelectorAll(".code pre")].find((one) => one.scrollWidth > one.clientWidth + 60);
+                    pre.scrollIntoView({ block: "center", behavior: "instant" });
+                    pre.scrollLeft = ${left};
+                    const { right, top } = pre.getBoundingClientRect();
+                    return [right + scrollX - 2, top + scrollY + 6];
+                })()`);
+                await page.painted();
+                const { data } = await page.say("Page.captureScreenshot", { format: "png", clip: { x, y, width: 1, height: 1, scale: 1 }, captureBeyondViewport: true });
+                return page.evaluate(`new Promise((resolve) => {
+                    const image = new Image();
+                    image.onload = () => {
+                        const pen = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+                        pen.drawImage(image, 0, 0);
+                        resolve(pen.getImageData(0, 0, 1, 1).data[0]);
+                    };
+                    image.src = "data:image/png;base64,${data}";
+                })`);
+            };
+            const [more, end] = [await edge(0), await edge(99999)];
+            assert(Math.abs(more - end) >= 20, `the edge is ${more} when there is more, and ${end} at the end`);
+        });
+    }
+
+    await test("the search and the list of the documentation", {}, async (page) => {
+        await page.open(`${address}docs/index.html`);
         await page.evaluate("document.getElementById('search').focus()");
         await page.write("undo");
         await page.until("document.querySelector('#found a') !== null");
@@ -253,23 +376,9 @@ for (const design of designs) {
         await page.write("nothing has this wrod");
         await page.until("/^Nothing/.test(document.getElementById('found').textContent)");
         // The last page of the list is seen in it, and the text starts at its start.
-        await page.open(`${address}/${design}docs/security.html`);
-        await page.until("document.querySelector('.search').hidden === false");
+        await page.open(`${address}docs/security.html`);
         assert.equal(await page.evaluate("scrollY"), 0);
         assert(await page.evaluate("document.querySelector('.pages [aria-current]').getBoundingClientRect().bottom <= innerHeight"));
-    });
-
-    // How heavy it is. The numbers go in `site/README.md`.
-    await test(`${design} its weight`, {}, async (page) => {
-        await page.open(home);
-        await page.until(READY);
-        const took = await page.evaluate("Math.round(performance.now())");
-        const own = page.asked.filter(({ url }) => url.startsWith(address));
-        const bytes = own.reduce((sum, one) => sum + one.bytes, 0);
-        const module = own.filter(({ url }) => /\/blinky\//.test(url)).reduce((sum, one) => sum + one.bytes, 0);
-        console.log(`${design} ${Math.round(bytes / 1000)} KB in ${own.length} files, ${Math.round(module / 1000)} of them Blinky, and typing after ${took} ms`);
-        assert(bytes < 700_000, `${bytes} bytes are too many`);
-        assert(!own.some(({ url }) => url.endsWith("blinky.wasm")), "it asked for the module that is not compressed");
     });
 }
 await browser.stop();

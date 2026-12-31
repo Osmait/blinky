@@ -1,16 +1,10 @@
-*, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; background: var(--ground); }
-body { --margin: clamp(0px, 24vw, 340px); max-width: 1240px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 64px); color: var(--ink);
-    font: 400 18px/1.6 var(--sans); }
-::selection { background: var(--code-selection); }
-:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.22em; text-decoration-color: var(--soft); } a:hover { text-decoration-color: currentColor; }
+/* The home page: titles hang in the left margin, and the only colour is the code of the editor. */
+body { --margin: clamp(0px, 24vw, 340px); max-width: 1240px; padding: 0 clamp(20px, 5vw, 64px); }
 p, ul, table, .code { margin: 0 0 1.1em; } ul { padding: 0; list-style: none; } li { margin-bottom: 0.35em; }
 .small, .bk-bar { font-size: 15px; } .small { color: var(--soft); }
-.skip { position: absolute; left: -999px; } .skip:focus { left: 20px; top: 20px; background: var(--ground); }
 .top, .end { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 28px; } .top { padding: 20px 0; }
 .top a, .end a { display: inline-block; padding: 10px 0; text-decoration: none; } .top a:hover, .end a:hover { text-decoration: underline; }
-.top a + a, .end a + a { margin-left: 28px; } .brand { font-weight: 600; }
+.top a + a, .end a + a { margin-left: 28px; }
 
 .opening { margin-left: var(--margin); max-width: 640px; padding: clamp(48px, 9vh, 104px) 0 clamp(48px, 8vh, 88px); }
 h1 { margin: 0 0 0.55em; font-size: clamp(32px, 4.3vw, 56px); font-weight: 500; line-height: 1.08; letter-spacing: -0.03em; }
@@ -23,7 +17,6 @@ h1 { margin: 0 0 0.55em; font-size: clamp(32px, 4.3vw, 56px); font-weight: 500; 
 section { display: grid; grid-template-columns: var(--margin) minmax(0, 640px); margin-top: clamp(72px, 11vh, 128px); }
 h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.6; } section > div > :last-child { margin-bottom: 0; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td { padding: 5px 16px 5px 0; text-align: left; font-weight: 400; } thead th { color: var(--soft); font-size: 15px; } td:last-child { font-weight: 600; }
-.code pre { margin: 0; padding: 16px 18px; overflow-x: auto; background: var(--code-back); font: 400 14.5px/1.6 var(--mono), monospace; font-variant-ligatures: none; scrollbar-width: thin; }
-code { font-family: var(--mono), monospace; font-size: 0.94em; } pre code { font-size: 1em; }
+code { font-size: 0.94em; }
 .end { margin-top: clamp(88px, 14vh, 160px); padding: 24px 0 32px; font-size: 15px; color: var(--soft); } .end p { margin: 0; padding: 10px 0; }
-@media (max-width: 760px) { body { --margin: 0px; } section { grid-template-columns: minmax(0, 1fr); gap: 8px; } .bk { --bk-size: 13px; margin: 0 -20px; } }
+@media (max-width: 760px) { body { --margin: 0px; } section { grid-template-columns: minmax(0, 1fr); gap: 8px; } .bk { --bk-size: 13px; margin: 0 -20px; } .code pre { margin: 0 -20px; padding: 14px 20px; font-size: 13px; } }

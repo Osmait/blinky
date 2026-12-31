@@ -1,6 +1,5 @@
 // What the documentation has besides its text: search, the part that is being read, and copying code.
 const $ = (id) => document.getElementById(id);
-if (matchMedia("(max-width: 820px)").matches) document.querySelector(".pages .all").open = false;
 // The list shows the page that it is, without moving the page itself.
 const list = document.querySelector(".pages");
 const current = list.querySelector("[aria-current]");
@@ -14,7 +13,7 @@ const found = $("found");
 const FOUND_MOST = 12;
 let index = null; // One for each part of a page: its page, title, address and words.
 let asked = null;
-box.hidden = false;
+const speak = (text) => { $("search-said").textContent = text; };
 
 function indexLoad() {
     asked ??= fetch(box.dataset.search).then((answer) => {
@@ -66,13 +65,14 @@ function around({ text, low }, words) {
 function say(text) {
     const line = document.createElement("p");
     line.textContent = text;
+    speak(text);
     found.replaceChildren(line);
     found.hidden = false;
 }
 
 async function show() {
     const words = input.value.toLowerCase().split(/\s+/).filter((word) => word !== "");
-    if (words.length === 0) { found.hidden = true; return; }
+    if (words.length === 0) { found.hidden = true; speak(""); return; }
     try {
         await indexLoad();
     } catch {
@@ -90,6 +90,7 @@ async function show() {
         link.append(title, around(part, words));
         return link;
     }));
+    speak(`${parts.length === FOUND_MOST ? "The best " : ""}${parts.length} result${parts.length === 1 ? "" : "s"}. The down arrow goes to them.`);
     found.hidden = false;
 }
 input.addEventListener("focus", () => { indexLoad().catch(() => { asked = null; }); if (input.value) show(); });

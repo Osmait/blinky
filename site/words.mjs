@@ -1,5 +1,4 @@
-// The words of the home page. Every design of it says these, so that only the design is compared, and they
-// are few on purpose: what is not needed to decide is in the documentation.
+// The words of the home page. They are few on purpose: what is not needed to decide is in the documentation.
 // What has a number says where it comes from, with a page of this repository.
 // In a text, `code` and [links](to) are as in Markdown, and `docs/...` goes to the page of the site.
 

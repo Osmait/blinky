@@ -49,7 +49,7 @@ export async function colourist(folder) {
         languages: blinky.languages,
         block(text, language) {
             const label = language === "output" ? "What it prints" : "Code";
-            return `<div class="code${language === "output" ? " output" : ""}"><pre tabindex="0" aria-label="${label}">` +
+            return `<div class="code${language === "output" ? " output" : ""}"><pre tabindex="0" role="group" aria-label="${label}">` +
                 `<code>${linesOf(text, language).join("\n")}</code></pre></div>`;
         },
     };

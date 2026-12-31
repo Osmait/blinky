@@ -15,76 +15,75 @@ const all = fs.readdirSync(folder, { recursive: true }).map(String)
     .filter((name) => fs.statSync(path.join(folder, name)).isFile());
 const read = (name) => fs.readFileSync(path.join(folder, name), "utf8");
 
-// The sites: a folder has one, or the ones of the designs.
-const sites = all.filter((name) => /(^|\/)sitemap\.xml$/.test(name)).map((name) => path.dirname(name));
-assert(sites.length > 0, "there is no site here");
-
 const unescaped = (text) => text.replaceAll("&amp;", "&").replaceAll("&quot;", '"');
 const anchors = new Map();
 const anchorsOf = (name) => {
     if (!anchors.has(name)) anchors.set(name, new Set([...read(name).matchAll(/ id="([^"]+)"/g)].map(([, id]) => id)));
     return anchors.get(name);
 };
-function linkCheck(from, to, site) {
+function linkCheck(from, to) {
     if (/^(https:\/\/|mailto:)/.test(to)) return;
+    if (to.startsWith("/")) wrong.push(`${from}: ${to} is only good at the root of a server`);
     const [address, anchor] = to.split("#");
     const target = address === "" ? from : path.normalize(path.join(path.dirname(from), decodeURIComponent(address)));
-    const isInside = site === "." || target.startsWith(`${site}/`);
-    if (!isInside || !fs.existsSync(path.join(folder, target))) wrong.push(`${from}: nothing at ${to}`);
+    if (target.startsWith("..") || !fs.existsSync(path.join(folder, target))) wrong.push(`${from}: nothing at ${to}`);
     else if (anchor && target.endsWith(".html") && !anchorsOf(target).has(anchor)) wrong.push(`${from}: no part ${to}`);
 }
 
-for (const site of sites) {
-    const own = all.filter((name) => site === "." || name.startsWith(`${site}/`));
-    const titles = new Map();
-    for (const name of own.filter((one) => one.endsWith(".html"))) {
-        const html = read(name);
-        for (const [, to] of html.matchAll(/ (?:href|src)="([^"]*)"/g)) linkCheck(name, unescaped(to), site);
-        // A link may go out. What the page loads may not.
-        for (const [tag] of html.matchAll(/<(?:script|img|iframe|link)\b[^>]*https?:[^>]*>/g)) {
-            if (!tag.includes('rel="canonical"')) wrong.push(`${name}: it asks another server: ${tag}`);
-        }
-        for (const [what, pattern] of [["title", /<title>([^<]+)</], ["description", /name="description" content="([^"]+)"/],
-            ["picture", /property="og:image" content="([^"]+)"/], ["first title", /<h1/], ["language", /<html lang="en"/]]) {
-            if (!pattern.test(html)) wrong.push(`${name}: it has no ${what}`);
-        }
-        const [, title] = /<title>([^<]+)</.exec(html) ?? [];
-        if (titles.has(title)) wrong.push(`${name}: the same title as ${titles.get(title)}`);
-        titles.set(title, name);
-        const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
-        if (new Set(ids).size !== ids.length) wrong.push(`${name}: two parts have the same id`);
+const titles = new Map();
+for (const name of all.filter((one) => one.endsWith(".html"))) {
+    const html = read(name);
+    for (const [, to] of html.matchAll(/ (?:href|src)="([^"]*)"/g)) linkCheck(name, unescaped(to));
+    // A link may go out. What the page loads may not.
+    for (const [tag] of html.matchAll(/<(?:script|img|iframe|link)\b[^>]*https?:[^>]*>/g)) {
+        if (!tag.includes('rel="canonical"')) wrong.push(`${name}: it asks another server: ${tag}`);
     }
-    for (const name of own.filter((one) => one.endsWith(".css"))) {
-        if (/url\(["']?(https?:)?\/\/|@import/.test(read(name))) wrong.push(`${name}: it asks another server`);
+    for (const [what, pattern] of [["title", /<title>([^<]+)</], ["description", /name="description" content="([^"]+)"/],
+        ["picture", /property="og:image" content="([^"]+)"/], ["first title", /<h1/], ["language", /<html lang="en"/]]) {
+        if (!pattern.test(html)) wrong.push(`${name}: it has no ${what}`);
     }
-    // The Markdown beside each page, and what is for agents.
-    for (const name of own.filter((one) => one.endsWith(".md") && one.includes("docs/"))) {
-        let isCode = false;
-        for (const line of read(name).split("\n")) {
-            if (/^\s*(```|~~~)/.test(line)) isCode = !isCode;
-            if (isCode) continue;
-            for (const [, to] of line.replace(/`[^`]*`/g, "").matchAll(/\]\(([^()\s]+)\)/g)) linkCheck(name, to.split("#")[0] || "#", site);
-        }
-        if (!own.includes(name.replace(/\.md$/, ".html"))) wrong.push(`${name}: it has no page`);
-    }
-    const inside = (name) => path.join(site, name);
-    const list = read(inside("llms.txt"));
-    const address = /<loc>([^<]+)<\/loc>/.exec(read(inside("sitemap.xml")))[1];
-    if (!/^# Blinky\n\n> .+\n/.test(list)) wrong.push("llms.txt: it does not start with a title and a paragraph");
-    for (const [, to] of list.matchAll(/\]\(([^)]+)\)/g)) {
-        if (!to.startsWith(address) || !all.includes(inside(to.slice(address.length)))) wrong.push(`llms.txt: nothing at ${to}`);
-    }
-    for (const [, to] of read(inside("sitemap.xml")).matchAll(/<loc>([^<]+)</g)) {
-        const page = to.slice(address.length).replace(/(^|\/)$/, "$1index.html");
-        if (!all.includes(inside(page))) wrong.push(`sitemap.xml: nothing at ${to}`);
-    }
-    if (!all.includes(inside("picture.png"))) wrong.push(`${site}: it has no picture for links`);
-    // Every page of the guide is here.
-    for (const page of fs.readdirSync(path.join(ROOT, "docs/guide")).filter((one) => one.endsWith(".md") && one !== "README.md")) {
-        if (!all.includes(inside(`docs/guide/${page}`))) wrong.push(`${page} of the guide is not in the site`);
-        if (!list.includes(`docs/guide/${page})`)) wrong.push(`llms.txt does not have ${page}`);
-    }
+    const [, title] = /<title>([^<]+)</.exec(html) ?? [];
+    if (titles.has(title)) wrong.push(`${name}: the same title as ${titles.get(title)}`);
+    titles.set(title, name);
+    const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
+    if (new Set(ids).size !== ids.length) wrong.push(`${name}: two parts have the same id`);
 }
+for (const name of all.filter((one) => one.endsWith(".css"))) {
+    if (/url\(["']?(https?:)?\/|@import/.test(read(name))) wrong.push(`${name}: it asks another server, or its root`);
+}
+// The Markdown beside each page, and what is for agents.
+for (const name of all.filter((one) => one.endsWith(".md") && one.includes("docs/"))) {
+    let isCode = false;
+    for (const line of read(name).split("\n")) {
+        if (/^\s*(```|~~~)/.test(line)) isCode = !isCode;
+        if (isCode) continue;
+        for (const [, to] of line.replace(/`[^`]*`/g, "").matchAll(/\]\(([^()\s]+)\)/g)) linkCheck(name, to.split("#")[0] || "#");
+    }
+    if (!all.includes(name.replace(/\.md$/, ".html"))) wrong.push(`${name}: it has no page`);
+}
+const list = read("llms.txt");
+const address = /<loc>([^<]+)<\/loc>/.exec(read("sitemap.xml"))[1];
+if (!/^# Blinky\n\n> .+\n/.test(list)) wrong.push("llms.txt: it does not start with a title and a paragraph");
+for (const [, to] of list.matchAll(/\]\(([^)]+)\)/g)) {
+    if (!to.startsWith(address) || !all.includes(to.slice(address.length))) wrong.push(`llms.txt: nothing at ${to}`);
+}
+for (const [, to] of read("sitemap.xml").matchAll(/<loc>([^<]+)</g)) {
+    const page = to.slice(address.length).replace(/(^|\/)$/, "$1index.html");
+    if (!all.includes(page)) wrong.push(`sitemap.xml: nothing at ${to}`);
+}
+if (!all.includes("picture.png")) wrong.push("it has no picture for links");
+// Every page of the guide is here.
+for (const page of fs.readdirSync(path.join(ROOT, "docs/guide")).filter((one) => one.endsWith(".md") && one !== "README.md")) {
+    if (!all.includes(`docs/guide/${page}`)) wrong.push(`${page} of the guide is not in the site`);
+    if (!list.includes(`docs/guide/${page})`)) wrong.push(`llms.txt does not have ${page}`);
+}
+// Nothing is carried that no page asks for.
+const sheets = all.filter((name) => name.endsWith(".css")).map(read).join("\n");
+for (const name of all.filter((one) => one.endsWith(".woff2"))) {
+    if (!sheets.includes(path.basename(name))) wrong.push(`${name}: no style uses it`);
+}
+for (const one of ["robots.txt", "llms-full.txt"]) if (!all.includes(one)) wrong.push(`there is no ${one}`);
+if (!read("robots.txt").includes(`Sitemap: ${address}sitemap.xml`)) wrong.push("robots.txt does not say where the site map is");
 
 // The numbers. Each range is the least and the most of the p99 of the rows that say so in the measures.
 const measured = fs.readFileSync(path.join(ROOT, "docs/benchmarks/phase-4-monaco.md"), "utf8");

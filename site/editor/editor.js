@@ -5,6 +5,7 @@ import { THEME } from "./theme.js";
 
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 const WIDE = 100_000; // Pixels, for what goes along the whole row.
+const SAID_MOST = 200; // Letters of what is selected, for a screen reader.
 
 // Loading -----------------------------------------------------------------------------------------
 
@@ -20,7 +21,7 @@ async function moduleBytes() {
 }
 
 let loaded = null;
-export function blinkyLoad() {
+function blinkyLoad() {
     loaded ??= moduleBytes().then(load);
     return loaded;
 }
@@ -87,7 +88,7 @@ function box(className, left, top, width, height) {
     return element;
 }
 
-export function classOf(piece) {
+function classOf(piece) {
     const name = themed(THEME, piece.type);
     return [name ? `t-${name}` : "", ...piece.looks.map((look) => `l-${look}`)].join(" ").trim();
 }
@@ -102,8 +103,7 @@ function spanOf(piece) {
 }
 
 // A text on the screen: its rows, its keyboard and its mouse. `root` is an element with a height.
-// With `margin` it has the numbers of the lines and the arrows of the folds.
-export class Screen {
+class Screen {
     #blinky;
     #options;
     #parts;
@@ -128,26 +128,24 @@ export class Screen {
 
     constructor(root, blinky, options) {
         this.#blinky = blinky;
-        this.#options = { margin: true, rowHeight: 22, wrap: null, keepsTab: true, onFrame: null,
-            onLeave: null, onFind: null, spaceTop: 0, spaceBottom: 0, label: "Code editor", ...options };
+        this.#options = options;
         const scroll = make("bk-scroll");
         const tall = make("bk-tall", scroll);
         const view = make("bk-view", tall);
         const margin = make("bk-margin", view);
+        margin.setAttribute("aria-hidden", "true"); // Or a reader says every number before the code.
         const code = make("bk-code", view);
         const [backs, rows, fronts] = ["bk-backs", "bk-rows", "bk-fronts"].map((name) => make(name, code));
         const keys = document.createElement("textarea");
         keys.className = "bk-keys";
         for (const [name, value] of Object.entries({ "aria-label": this.#options.label, wrap: "off",
             autocapitalize: "off", autocomplete: "off", autocorrect: "off", spellcheck: "false",
-            ...(this.#options.describedBy && { "aria-describedby": this.#options.describedBy }) })) {
+            "aria-describedby": this.#options.describedBy })) {
             keys.setAttribute(name, value);
         }
         keys.value = BEFORE;
         view.append(keys);
-        const said = make("bk-said", view);
-        said.setAttribute("aria-live", "polite");
-        this.#parts = { root, scroll, tall, view, margin, code, backs, rows, fronts, keys, said };
+        this.#parts = { root, scroll, tall, view, margin, code, backs, rows, fronts, keys };
         root.replaceChildren(scroll);
         root.classList.add("bk-live");
         this.#listen();
@@ -155,7 +153,6 @@ export class Screen {
 
     get editor() { return this.#editor; }
     get file() { return this.#file; }
-    get memory() { return this.#blinky.memory(); }
     get rowHeight() { return this.#options.rowHeight; }
     get isFocused() { return document.activeElement === this.#parts.keys; }
 
@@ -194,7 +191,7 @@ export class Screen {
     #sizes(file = this.#file) {
         const { view, margin, code } = this.#parts;
         this.#digits = Math.max(2, String(file.linesCount).length);
-        const width = this.#options.margin ? Math.ceil(this.#digits * this.#letter) + 38 : 0;
+        const width = Math.ceil(this.#digits * this.#letter) + 38;
         margin.style.width = `${width}px`;
         code.style.left = `${width}px`;
         return { width: Math.max(40, view.clientWidth - width), height: Math.max(1, view.clientHeight),
@@ -202,9 +199,8 @@ export class Screen {
     }
 
     // The font, or the size of the screen, may be another one.
-    resize(options = {}) {
+    resize() {
         if (this.#editor === null || this.hasFailed) return;
-        Object.assign(this.#options, options);
         const { root, view, scroll } = this.#parts;
         view.style.width = `${scroll.clientWidth}px`;
         view.style.height = `${root.clientHeight}px`;
@@ -245,7 +241,7 @@ export class Screen {
         } catch (error) {
             if (error?.code !== "failure") throw error;
             this.hasFailed = true;
-            this.#options.onFail?.(error);
+            this.#options.onFail(error);
             return "invalid";
         }
     }
@@ -313,10 +309,8 @@ export class Screen {
         frame.rows.forEach((row, index) => this.#kept.set(row.content, elements[index]));
         rows.replaceChildren(...elements);
         const active = new Set(frame.cursors.map(({ row }) => frame.rows[row]?.line));
-        if (this.#options.margin) {
-            margin.replaceChildren(...frame.rows.map((row, index) =>
-                this.#marginOf(row, topOf(index), active.has(row.line))));
-        }
+        margin.replaceChildren(...frame.rows.map((row, index) =>
+            this.#marginOf(row, topOf(index), active.has(row.line))));
         backs.replaceChildren(
             ...frame.guides.map(({ row, left, isActive }) =>
                 box(isActive ? "bk-guide bk-active" : "bk-guide", left, topOf(row), 1, height)),
@@ -339,7 +333,7 @@ export class Screen {
         if (scroll.scrollTop !== frame.scrollTop) scroll.scrollTop = frame.scrollTop;
         if (scroll.scrollLeft !== frame.scrollLeft) scroll.scrollLeft = frame.scrollLeft;
         // The command, and the frame that came after it.
-        this.#options.onFrame?.(frame, { screen: this, letter: this.#letter,
+        this.#options.onFrame(frame, { screen: this, letter: this.#letter,
             ms: this.#spent === null ? null : this.#spent + spent });
         this.#spent = null;
         if (Math.max(2, String(this.#file.linesCount).length) !== this.#digits) this.resize();
@@ -347,15 +341,22 @@ export class Screen {
 
     // In a narrow screen the lines wrap, so that nobody has to go to the side to read them.
     get #isWrapping() {
-        return this.#options.wrap ?? this.#parts.view.clientWidth < 560;
+        return this.#parts.view.clientWidth < 560;
     }
 
-    // A screen reader hears the line where the cursor came to.
-    #say() {
-        const line = this.#file.positionOf(this.#editor.selections[0].cursor).line;
-        if (line === this.#spoken) return;
+    // What a screen reader says after a move, as in any text: what is selected, the line where the cursor came to, or
+    // the word or the letter beside it.
+    #say(command, isSelecting) {
+        const { line, column } = this.#file.positionOf(this.#editor.selections[0].cursor);
+        const text = this.#file.lineText(line);
+        const isOther = line !== this.#spoken;
         this.#spoken = line;
-        this.#parts.said.textContent = this.#file.lineText(line) || "blank";
+        const letter = String.fromCodePoint(text.codePointAt(column) ?? 10);
+        this.#options.onSay(isSelecting ? `Selected: ${this.#editor.copied().text.slice(0, SAID_MOST)}`
+            : isOther ? text.trim() === "" ? "Blank line" : text
+            : command === "wordLeft" ? /^\s*(\S*)/.exec(text.slice(column))[1]
+            : command === "wordRight" ? /(\S*)\s*$/.exec(text.slice(0, column))[1]
+            : letter === "\n" ? "End of the line" : letter === " " ? "Space" : letter);
     }
 
     #listen() {
@@ -459,22 +460,23 @@ export class Screen {
     #keyDown(event) {
         if (event.isComposing || event.key === "Unidentified") return;
         const key = keyOf(event);
-        if ((this.#leaves || !this.#options.keepsTab) && (key === "Tab" || key === "Shift+Tab")) return; // The browser moves on.
+        if (this.#leaves && (key === "Tab" || key === "Shift+Tab")) return; // The browser moves on.
         if (event.key === "Shift") return;
         this.#leaves = false;
         const moves = KEYS[key.replace("Shift+", "")];
         const isMove = MOVES.has(moves?.[0]);
         const [command, options] = KEYS[key] ?? (isMove ? moves : null) ?? [];
         if (command) {
-            this.run(command, { ...options, ...(isMove && event.shiftKey && { selecting: true }) });
-            if (isMove) this.#say();
+            const isSelecting = isMove && event.shiftKey;
+            this.run(command, { ...options, ...(isSelecting && { selecting: true }) });
+            if (isMove) this.#say(command, isSelecting);
         } else if (event.key === "Escape") {
             this.run(this.#editor.selections.length > 1 ? "oneCursor" : "cancel");
             this.#leaves = true;
-            this.#options.onLeave?.();
+            this.#options.onSay("Now Tab leaves the editor");
         } else if (key === "Enter" || key === "Shift+Enter") {
             this.run("type", { text: "\n", keyboard: true });
-        } else if (key === "Ctrl+f" && this.#options.onFind) {
+        } else if (key === "Ctrl+f") {
             this.#options.onFind();
         } else {
             return;
@@ -493,11 +495,14 @@ export class Screen {
 // The editor with its files, its buttons and its box to find ----------------------------------------
 
 const NO_ROOM = new Set(["limitReached", "outOfMemory"]);
+const hasFolded = ({ rows }) => rows.some(({ fold }) => fold === "folded");
 
 // `root` is the `.bk` that the tool wrote. Answers when somebody can type.
-export async function editorStart(root, { files, onFrame = null, onFile = null }) {
+export async function editorStart(root, { files, onFrame }) {
     const $ = (name) => root.querySelector(`[data-bk="${name}"]`);
     const state = $("state");
+    // Only one place speaks. The same words two times are said two times if they are not quite the same.
+    const say = (text) => { $("said").textContent = text === $("said").textContent ? `${text}\u00a0` : text; };
     let wanted = null; // Who pressed the picture wants the cursor there.
     const remember = ({ clientX, clientY }) => { wanted = { clientX, clientY }; };
     $("screen").addEventListener("click", remember);
@@ -508,6 +513,7 @@ export async function editorStart(root, { files, onFrame = null, onFile = null }
         await document.fonts?.ready;
     } catch (error) {
         state.textContent = "The editor could not be loaded. What you see is its picture.";
+        say(state.textContent);
         throw error;
     }
     $("screen").removeEventListener("click", remember);
@@ -528,27 +534,31 @@ export async function editorStart(root, { files, onFrame = null, onFile = null }
         screen.focus();
     };
 
-    const said = (frame, facts) => {
+    let cursors = 1;
+    const painted = (frame, facts) => {
         const { editor, file } = screen;
         const { selections } = editor;
         const { line, column } = file.positionOf(selections[0].cursor);
         state.textContent = selections.length > 1 ? `${selections.length} cursors`
             : `Line ${line + 1}, column ${column + 1}`;
+        if (selections.length !== cursors) say(selections.length > 1 ? state.textContent : "One cursor");
+        cursors = selections.length;
+        root.querySelector("[data-do=fold]").textContent = hasFolded(frame) ? "Unfold all" : "Fold all";
         if (!find.hidden) {
             const found = editor.findState();
             $("found").textContent = found === null || $("wanted").value === "" ? ""
                 : NO_ROOM.has(found.result) ? "Too many" : found.count === 0 ? "No results"
                 : `${found.at || "?"} of ${found.count}`;
         }
-        onFrame?.(frame, facts);
+        onFrame(frame, facts);
     };
     const style = getComputedStyle(root);
     const screen = new Screen($("screen"), blinky, {
-        rowHeight: parseFloat(style.getPropertyValue("--bk-row")) || 22, onFrame: said, onFind: findShow,
-        onLeave: () => root.classList.add("bk-leaving"), label: "Code, in an editor made with Blinky",
-        describedBy: $("leave")?.id, spaceTop: 12, spaceBottom: 12,
+        rowHeight: parseFloat(style.getPropertyValue("--bk-row")) || 22, onFrame: painted, onFind: findShow, onSay: say,
+        label: "Code, in an editor made with Blinky", describedBy: $("leave").id, spaceTop: 12, spaceBottom: 12,
         onFail: () => {
             state.textContent = "Something failed inside of the editor. Load the page again.";
+            say(state.textContent);
         },
     });
 
@@ -561,7 +571,6 @@ export async function editorStart(root, { files, onFrame = null, onFile = null }
         for (const tab of root.querySelectorAll("[data-file]")) {
             tab.setAttribute("aria-pressed", String(tab.dataset.file === name));
         }
-        onFile?.(name);
     };
     for (const tab of root.querySelectorAll("[data-file]")) {
         tab.disabled = false;
@@ -587,8 +596,7 @@ export async function editorStart(root, { files, onFrame = null, onFile = null }
         },
         fold() {
             const { editor } = screen;
-            const isFolded = editor.frame().rows.some(({ fold }) => fold === "folded");
-            screen.act(() => editor.fold(isFolded ? "unfoldAll" : "foldAll"));
+            screen.act(() => editor.fold(hasFolded(editor.frame()) ? "unfoldAll" : "foldAll"));
         },
         undo() { screen.run("undo"); },
         find() { if (find.hidden) findShow(); else findHide(); },

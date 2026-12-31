@@ -112,7 +112,7 @@ blinky_web_test(web_guide "${PROJECT_SOURCE_DIR}/tests/web/guide.mjs"
   "${PROJECT_SOURCE_DIR}/docs/guide/web.md" "${web_folder}")
 blinky_web_test(web_page "${PROJECT_SOURCE_DIR}/tests/web/page.mjs" "${page_folder}")
 # The web site, with the languages of the code that it has. `site/README.md` says how to see it.
-if(BLK_NODE AND CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
+if(CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
   set(site_package "${PROJECT_BINARY_DIR}/site-package")
   blinky_web_module(blinky_web_site "${site_package}"
     c cpp javascript typescript python rust go zig html css json markdown shell cmake)
@@ -123,12 +123,14 @@ if(BLK_NODE AND CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
     configure_file("${file}" "${site_package}/${file}" COPYONLY)
   endforeach()
   set(site "${PROJECT_BINARY_DIR}/site")
-  add_custom_target(blinky_site ALL
-    COMMAND "${BLK_NODE}" "${PROJECT_SOURCE_DIR}/site/build.mjs" --package "${site_package}" --out "${site}"
-    DEPENDS blinky_web_site VERBATIM)
+  if(BLK_NODE)
+    add_custom_target(blinky_site ALL
+      COMMAND "${BLK_NODE}" "${PROJECT_SOURCE_DIR}/site/build.mjs" --package "${site_package}" --out "${site}"
+      DEPENDS blinky_web_site VERBATIM)
+  endif()
   blinky_web_test(site_files "${PROJECT_SOURCE_DIR}/site/tests/files.mjs" "${site}")
-  foreach(design a b c)
-    blinky_web_test(site_page_${design} "${PROJECT_SOURCE_DIR}/site/tests/page.mjs" "${site}" ${design})
+  foreach(part editor reading)
+    blinky_web_test(site_${part} "${PROJECT_SOURCE_DIR}/site/tests/page.mjs" "${site}" ${part})
   endforeach()
 endif()
 foreach(file LICENSE THIRD_PARTY_NOTICES.md)
