@@ -1,9 +1,16 @@
 // What the documentation has besides its text: search, the part that is being read, and copying code.
 const $ = (id) => document.getElementById(id);
-// The list shows the page that it is, without moving the page itself.
+// The list shows the page that it is, without moving the page itself. Its lines may break in another place when the
+// letters come, so it looks again each time that its size changes, until somebody goes to the list.
 const list = document.querySelector(".pages");
 const current = list.querySelector("[aria-current]");
-if (current) list.scrollTop += current.getBoundingClientRect().bottom - Math.min(innerHeight, list.getBoundingClientRect().bottom) + 40;
+if (current) {
+    const sizes = new ResizeObserver(() => {
+        list.scrollTop += current.getBoundingClientRect().bottom - Math.min(innerHeight, list.getBoundingClientRect().bottom) + 40;
+    });
+    for (const one of list.children) sizes.observe(one);
+    for (const event of ["pointerenter", "focusin"]) list.addEventListener(event, () => sizes.disconnect(), { once: true });
+}
 
 // Search ------------------------------------------------------------------------------------------
 

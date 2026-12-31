@@ -378,7 +378,14 @@ if (only !== "editor") {
         // The last page of the list is seen in it, and the text starts at its start.
         await page.open(`${address}docs/security.html`);
         assert.equal(await page.evaluate("scrollY"), 0);
-        assert(await page.evaluate("document.querySelector('.pages [aria-current]').getBoundingClientRect().bottom <= innerHeight"));
+        const isSeen = "document.querySelector('.pages [aria-current]').getBoundingClientRect().bottom <= innerHeight";
+        assert(await page.evaluate(isSeen));
+        // Also when other letters come after that, and the lines of the list break in more places.
+        const size = await page.evaluate("document.querySelector('.pages').scrollHeight");
+        await page.evaluate("document.querySelector('.pages').style.wordSpacing = '12px'");
+        await page.painted();
+        assert(await page.evaluate("document.querySelector('.pages').scrollHeight") > size + 40);
+        assert(await page.evaluate(isSeen));
     });
 }
 await browser.stop();
