@@ -255,7 +255,8 @@ test("options", "the language, the options and the properties of the element", a
     await one.key("s", { ctrl: true });
     await same(one, "[asked, pressed]", [0, ["two"]]);
     await one.evaluate("change({ options: { lineNumbers: false } })");
-    await same(one, "[asked, ref.current.options().keys, document.querySelector('.bk-margin').textContent]", [1, {}, ""]);
+    await same(one, "[asked, document.querySelector('.bk-margin').textContent]", [1, ""]);
+    assert.deepEqual(await one.evaluate("ref.current.options().keys"), {});
 });
 
 test("options", "the page of the guide", async (one) => {
