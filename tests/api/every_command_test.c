@@ -17,6 +17,7 @@
 #include <string.h>
 
 #define ROUNDS 240U
+#define SEED_STEP UINT64_C(0xD6E8FEB86659FD93)
 #define TEXT_MAX 240U // So that the commands that write more fit in what is seen.
 #define PIECES_MAX 24U
 #define CURSORS_MAX 6U
@@ -373,16 +374,119 @@ static void case_check(
     }
 }
 
+/// The smallest text for each name of the list that the others find a few times or never, so that
+/// the list does not depend on how many there are. The order is a matter of chance: some turns.
+#define FIRST_TURNS 16U
+static const struct every_first {
+    const char *name;
+    const char *text;
+    uint32_t language;
+    bool is_far;
+    uint32_t count;
+    blk_selection selections[CURSORS_MAX];
+} firsts[] = {
+    // This one is right: the text of before is there in the middle of undo, with other cursors.
+    {"type two words: undo and redo", "one", COMMAND_TYPESCRIPT, false, 1, {{0, 3}}},
+    {"type a close brace: a cursor goes away", "    ", COMMAND_RUBY, false, 2, {{2, 2}, {3, 3}}},
+    {"type Enter: a cursor goes away", "\n  \n", COMMAND_RUBY, false, 2, {{1, 1}, {2, 2}}},
+    {"type Enter: the order of the cursors", "\\\n  \n ", COMMAND_RUBY, false, 3,
+        {{0, 0}, {2, 2}, {3, 3}}},
+    {"DELETE_LEFT: the order of the cursors", "    ", COMMAND_RUBY, false, 3,
+        {{0, 0}, {1, 1}, {3, 3}}},
+    {"DELETE_RIGHT: a cursor goes away", "e\xCC\x81\n\n\n", COMMAND_TYPESCRIPT, false, 2,
+        {{0, 0}, {1, 5}}},
+    {"DELETE_RIGHT: the order of the cursors", "'e\xCC\x81", COMMAND_RUBY, false, 4,
+        {{0, 0}, {1, 1}, {2, 2}, {4, 4}}},
+    {"paste a line that was whole: the order of the cursors", "    ", COMMAND_TYPESCRIPT, false, 3,
+        {{0, 0}, {1, 3}, {4, 4}}},
+    {"paste a line that was whole: the order of far cursors", "if (a) {\n  b();\n}\n\n  \n\n41",
+        COMMAND_RUBY, true, 3, {{1, 1}, {20, 17}, {25, 25}}},
+    {"CUT: the order of the cursors", "\n\n\n\n\n\n\n  \n", COMMAND_TYPESCRIPT, false, 5,
+        {{0, 0}, {3, 3}, {4, 4}, {8, 8}, {10, 10}}},
+    {"TAB: a cursor goes away", " ", COMMAND_TYPESCRIPT, false, 2, {{0, 0}, {1, 1}}},
+    {"TAB: the order of the cursors", "\n  \n", COMMAND_RUBY, false, 3, {{0, 0}, {1, 2}, {3, 4}}},
+    {"OUTDENT: a cursor goes away", "     ", COMMAND_RUBY, false, 3, {{2, 2}, {4, 4}, {5, 5}}},
+    {"INDENT: a cursor goes away", " ", COMMAND_RUBY, false, 2, {{0, 0}, {1, 1}}},
+    {"COMPOSE: a cursor goes away", "/*", COMMAND_TYPESCRIPT, false, 2, {{0, 0}, {1, 2}}},
+    {"WORD_DELETE_RIGHT: a cursor goes away", "/*\n", COMMAND_TYPESCRIPT, false, 2,
+        {{0, 0}, {1, 3}}},
+    {"WORD_DELETE_RIGHT by parts: a cursor goes away", "    \\", COMMAND_TYPESCRIPT, false, 2,
+        {{0, 0}, {3, 5}}},
+    {"WORD_DELETE_RIGHT with its spaces: a cursor goes away", "*/$1", COMMAND_RUBY, false, 2,
+        {{1, 1}, {2, 4}}},
+    {"DUPLICATE: the order of the cursors", "\n  \n}\\$1", COMMAND_TYPESCRIPT, false, 3,
+        {{0, 1}, {4, 2}, {7, 7}}},
+    {"SORT_LINES: a cursor goes away", " \n\tx\n\n", COMMAND_RUBY, false, 2, {{3, 0}, {4, 6}}},
+    {"SORT_LINES down: a cursor goes away", "\n  \n\"", COMMAND_RUBY, false, 2, {{2, 0}, {5, 3}}},
+    {"CASE snake: two cursors in a line", "'fooBar_baz", COMMAND_RUBY, false, 2, {{0, 0}, {4, 4}}},
+    {"LINE_COMMENT: a cursor goes away", "// b\nword''", COMMAND_TYPESCRIPT, false, 3,
+        {{0, 1}, {3, 5}, {6, 6}}},
+    {"LINE_COMMENT: the order of the cursors", "*/\n  \no", COMMAND_RUBY, false, 3,
+        {{1, 1}, {3, 4}, {5, 7}}},
+    {"BLOCK_COMMENT: a cursor goes away", "\n\n\n/**/", COMMAND_TYPESCRIPT, false, 2,
+        {{5, 1}, {7, 7}}},
+    {"BLOCK_COMMENT: the order of the cursors", "*/*/", COMMAND_TYPESCRIPT, false, 3,
+        {{0, 0}, {1, 1}, {2, 4}}},
+    {"CURSOR_UNDO: a far cursor that is alone", "\n\n\n", COMMAND_RUBY, true, 2, {{1, 1}, {3, 3}}},
+    {"INDENTATION_TO_SPACES: a cursor goes away", "\t$1'", COMMAND_RUBY, false, 2,
+        {{3, 1}, {4, 4}}},
+    {"INDENTATION_TO_TABS: a cursor goes away", "    $1", COMMAND_RUBY, false, 3,
+        {{0, 0}, {2, 4}, {6, 6}}},
+    {"REINDENT: undo and redo", " \n  \n", COMMAND_RUBY, false, 2, {{3, 2}, {4, 5}}},
+    {"ADD_NEXT_MATCH: the order of the cursors", "foo\nfoo\n\n\n\n", COMMAND_TYPESCRIPT, false, 3,
+        {{4, 3}, {8, 9}, {11, 10}}},
+    {"ADD_NEXT_MATCH: a cursor that is alone", "\n\n\n", COMMAND_RUBY, false, 2, {{0, 0}, {1, 3}}},
+    {"ADD_NEXT_MATCH: a far cursor that is alone", ")\t\nx \t\n\n\n\n", COMMAND_TYPESCRIPT, true, 2,
+        {{1, 1}, {9, 7}}},
+    {"ADD_PREVIOUS_MATCH: the order of far cursors", "\\\n  \n\n\tx\n[a]/*\n  \nword}",
+        COMMAND_TYPESCRIPT, true, 3, {{4, 5}, {10, 13}, {21, 23}}},
+    {"DROP: two cursors in a line", "$1\"", COMMAND_TYPESCRIPT, false, 2, {{0, 0}, {1, 2}}},
+    {"VALUE_PREVIOUS: a far cursor goes away", "$1\n\n\n", COMMAND_RUBY, true, 2, {{1, 1}, {5, 5}}},
+    {"VALUE_NEXT: a far cursor goes away", "41\n\n\n", COMMAND_RUBY, true, 2, {{0, 0}, {4, 4}}},
+    {"BRACKET_REMOVE: the order of the cursors", "\"a b\"[a][a]\n  \n", COMMAND_RUBY, false, 4,
+        {{4, 4}, {8, 8}, {9, 9}, {15, 15}}},
+    {"LINE_BREAK: a cursor goes away", "    ", COMMAND_RUBY, false, 2, {{1, 1}, {3, 4}}},
+    {"LINE_BREAK: the order of the cursors", "\n  \n    ", COMMAND_RUBY, false, 3,
+        {{1, 1}, {3, 4}, {6, 7}}},
+};
+
+static void firsts_check(const sweep_command *command, test_random *random, bool *is_broken) {
+    const size_t bytes = strlen(command->name);
+    for (size_t at = 0; at < sizeof(firsts) / sizeof(firsts[0]); at += 1) {
+        const struct every_first *first = &firsts[at];
+        const bool is_of = strncmp(first->name, command->name, bytes) == 0 &&
+                           first->name[bytes] == ':';
+        if (!is_of) continue;
+        every_case one = {.text_bytes = (uint32_t)strlen(first->text),
+            .language = first->language,
+            .count = first->count,
+            .is_far = first->is_far};
+        (void)memcpy(one.text, first->text, one.text_bytes);
+        (void)memcpy(one.selections, first->selections, sizeof(one.selections));
+        for (uint32_t turn = 0; turn < FIRST_TURNS; turn += 1) {
+            case_check(&one, command, random, is_broken);
+        }
+    }
+}
+
+typedef struct every_asked {
+    uint32_t part;
+    uint32_t parts;
+    uint32_t rounds;
+    uint64_t seed; // Zero is the usual one, with which every case of the list is found.
+} every_asked;
+
 /// The commands whose number is one more than a multiple of `parts` are of the first part.
-static uint32_t commands_check(uint32_t part, uint32_t parts) {
+static uint32_t commands_check(const every_asked *asked) {
     uint32_t wrong = 0;
     for (uint32_t index = 0; index < sweep_commands_count; index += 1) {
         const sweep_command *command = &sweep_commands[index];
         if (command->keys != NULL) continue;
         bool is_broken[RULES] = {false};
-        const bool is_mine = index % parts == part;
-        test_random random = {.state = 1 + index};
-        for (uint32_t round = 0; is_mine && round < ROUNDS; round += 1) {
+        const bool is_mine = index % asked->parts == asked->part;
+        test_random random = {.state = (1U + index) ^ (asked->seed * SEED_STEP)};
+        if (is_mine) firsts_check(command, &random, is_broken);
+        for (uint32_t round = 0; is_mine && round < asked->rounds; round += 1) {
             every_case one;
             case_make(&one, &random);
             case_check(&one, command, &random, is_broken);
@@ -390,25 +494,30 @@ static uint32_t commands_check(uint32_t part, uint32_t parts) {
         for (uint32_t rule = 0; rule < RULES; rule += 1) {
             char name[NAME_MAX];
             name_make(name, command, (every_rule)rule);
-            // What is of another part is seen there.
-            const bool is_right = is_mine ? known_check(name, is_broken[rule]) : true;
-            if (!is_mine) (void)known_is(name);
+            // What is of another part is seen there, and what another seed does not find is still
+            // so.
+            const bool is_checked = is_mine && (asked->seed == 0 || is_broken[rule]);
+            const bool is_right = is_checked ? known_check(name, is_broken[rule]) : true;
+            if (!is_checked) (void)known_is(name);
             wrong += is_right ? 0U : 1U;
         }
     }
     return wrong + known_unseen();
 }
 
-/// `every_command_test LIST PART PARTS`.
+/// `every_command_test LIST PART PARTS [ROUNDS SEED]`. The night gives another seed each day.
 int main(int count, char **arguments) {
     test_seen_start();
-    TEST_CHECK(count == 4);
+    TEST_CHECK(count == 4 || count == 6);
     known_read(arguments[1]);
-    const uint32_t part = (uint32_t)strtoul(arguments[2], NULL, 10);
-    const uint32_t parts = (uint32_t)strtoul(arguments[3], NULL, 10);
-    TEST_CHECK(part < parts);
+    const every_asked asked = {.part = (uint32_t)strtoul(arguments[2], NULL, 10),
+        .parts = (uint32_t)strtoul(arguments[3], NULL, 10),
+        .rounds = count == 6 ? (uint32_t)strtoul(arguments[4], NULL, 10) : ROUNDS,
+        .seed = count == 6 ? strtoull(arguments[5], NULL, 10) : 0};
+    TEST_CHECK(asked.part < asked.parts);
+    TEST_CHECK(asked.rounds > 0);
     command_languages_open();
-    const uint32_t wrong = commands_check(part, parts);
+    const uint32_t wrong = commands_check(&asked);
     command_languages_close();
     (void)printf("%u are not as `%s` says\n", wrong, arguments[1]);
     return wrong == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

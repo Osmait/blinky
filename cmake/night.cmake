@@ -4,6 +4,7 @@
 #   that fails stays in build/fuzz/.
 # - Cases that nobody has seen, compared with Monaco and Neovim: `compare.cmake`.
 # - Every pair of actions of the simulator, with other seeds.
+# - The rules of every command, over other texts and cursors.
 # - What each command costs with four times as much of everything: `growth_sweep`.
 # - The tests of the example of the window, which no preset builds: `window.cmake`.
 #
@@ -54,6 +55,8 @@ run_step("${CMAKE_COMMAND}" --preset gcc)
 run_step("${CMAKE_COMMAND}" --build --preset gcc)
 run_long("what Monaco and Neovim do" "${CMAKE_COMMAND}" -D SEED=${SEED} -P cmake/compare.cmake)
 run_long("the pairs of actions" build/gcc/simulator --pairs 40 --failures 12 ${SEED})
+run_long("the rules of every command" build/gcc/every_command_test
+  tests/known/commands.txt 0 1 20000 ${SEED})
 run_long("what each command costs" build/gcc/growth_sweep
   tests/known/costs.txt 0 1)
 run_long("the example of the window" "${CMAKE_COMMAND}" -P cmake/window.cmake)

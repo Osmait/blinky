@@ -24,6 +24,8 @@ CANCEL: a cursor that is alone
 CANCEL: a far cursor that is alone
 ONE_CURSOR: a cursor that is alone
 ONE_CURSOR: a far cursor that is alone
+ADD_NEXT_MATCH: the order of the cursors
+ADD_NEXT_MATCH: a cursor that is alone
 ADD_NEXT_MATCH: a far cursor that is alone
 ADD_PREVIOUS_MATCH: the order of the cursors
 ADD_PREVIOUS_MATCH: a cursor that is alone
@@ -103,6 +105,7 @@ LINE_BREAK: two cursors in a line
 
 [it goes back to the cursors that there were, whatever they are now]
 CURSOR_UNDO: a cursor that is alone
+CURSOR_UNDO: a far cursor that is alone
 UNDO: undo and redo
 
 [a snippet was opened before it, and its places are of all the cursors]
@@ -131,7 +134,9 @@ REINDENT_SELECTED: undo and redo
 DELETE_DUPLICATES: two cursors in a line
 REVERSE_LINES: two cursors in a line
 
-[two cursors of lines that go away end in the line that is left]
+[two cursors of lines that go away end in the line that is left, in the column of the one given first if they share one]
+DELETE_LINES: a cursor goes away
+DELETE_LINES: the order of the cursors
 DELETE_LINES: a far cursor goes away
 
 [the lines of several cursors are one group, which has one cursor after it, as in Monaco]
@@ -140,22 +145,31 @@ JOIN_LINES: a cursor goes away
 
 [cursors that are close end in one place, or in a selection, and Monaco joins those]
 INDENT: a cursor goes away
+OUTDENT: a cursor goes away
+LINE_COMMENT: a cursor goes away
 COMPOSE: a cursor goes away
 CARET_LEFT: a cursor goes away
 
 [of two edits that are one over the other only one is written, and its cursor stays, as in Monaco]
+type a close brace: a cursor goes away
+type Enter: a cursor goes away
+type Enter: the order of the cursors
 DELETE_LEFT: a cursor goes away
 DELETE_LEFT: the order of the cursors
+DELETE_RIGHT: a cursor goes away
 DELETE_RIGHT: the order of the cursors
-paste a line that was whole: the order of the cursors
 CUT: a cursor goes away
+TAB: a cursor goes away
+TAB: the order of the cursors
 WORD_DELETE_LEFT: a cursor goes away
 WORD_DELETE_LEFT: the order of the cursors
 WORD_DELETE_LEFT by parts: a cursor goes away
 WORD_DELETE_LEFT by parts: the order of the cursors
 WORD_DELETE_LEFT with its spaces: a cursor goes away
 WORD_DELETE_LEFT with its spaces: the order of the cursors
+WORD_DELETE_RIGHT: a cursor goes away
 WORD_DELETE_RIGHT: the order of the cursors
+WORD_DELETE_RIGHT by parts: a cursor goes away
 WORD_DELETE_RIGHT by parts: the order of the cursors
 WORD_DELETE_RIGHT with its spaces: a cursor goes away
 WORD_DELETE_RIGHT with its spaces: the order of the cursors
@@ -165,11 +179,33 @@ MOVE_LINES: a cursor goes away
 MOVE_LINES: the order of the cursors
 MOVE_LINES down: a cursor goes away
 MOVE_LINES down: the order of the cursors
-DELETE_LINES: a cursor goes away
-DELETE_LINES: the order of the cursors
+SORT_LINES: a cursor goes away
+SORT_LINES down: a cursor goes away
 TRANSPOSE: a cursor goes away
 TRANSPOSE: the order of the cursors
 TRANSPOSE_LETTERS: a cursor goes away
 TRANSPOSE_LETTERS: the order of the cursors
-INDENTATION_TO_SPACES: a cursor goes away
+BLOCK_COMMENT: a cursor goes away
+BLOCK_COMMENT: the order of the cursors
+LINE_BREAK: a cursor goes away
 LINE_BREAK: the order of the cursors
+
+[two texts go in one place, in the order of the cursors]
+DUPLICATE: the order of the cursors
+
+[a line goes before the line of a cursor only while all the ones given before it have nothing selected, as `_simplePaste`]
+paste a line that was whole: the order of the cursors
+paste a line that was whole: the order of far cursors
+
+[the commands go in the order of the text, and one that takes nothing out leaves the cursor with its number where it was]
+CUT: the order of the cursors
+
+[a line that two selections share is of the one added first, and each one aligns its own marks: `ignoreFirstLine`]
+LINE_COMMENT: the order of the cursors
+
+[one after the other, and each cursor looks where it was before the first pair went]
+BRACKET_REMOVE: the order of the cursors
+
+[one command writes in all the text, and the other cursors keep the places that they had]
+INDENTATION_TO_SPACES: a cursor goes away
+INDENTATION_TO_TABS: a cursor goes away
