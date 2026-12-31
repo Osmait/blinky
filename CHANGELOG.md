@@ -95,6 +95,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: CTRL-A and CTRL-X in an empty line do nothing and are no error, as in Vim. They **ended the macro**, the mapping or the
   `:normal` that they were in, so `qa<C-a>jq9@a` stopped at the first empty line. In a line with letters and no number they
   end it, also as in Vim.
+- **Vim**: `H` and `L` with a count go over a closed fold as over one line, as `j` and `k` do, also after an operator: `d3L`
+  **deleted other lines** than in Vim. If something is folded they stay on the screen. `L` alone goes to the first line of a
+  fold that is the last thing on the screen, and not inside of it, where an app opened it.
 - **Vim**: `BLK_SETTING_READ_ONLY` is for the keys of Vim too. They **wrote in an editor that was read-only**: `dd`, `:s`, `u`, and
   all the others. Now a command that would change the text changes nothing, no register either, and fails with `E21: Cannot make
   changes, 'modifiable' is off`, so it ends a macro, a mapping or a `:g`. No insert starts. With a snippet open, the keys wrote

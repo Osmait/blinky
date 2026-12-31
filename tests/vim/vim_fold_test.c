@@ -213,6 +213,28 @@ static const fold_case cases_of_vim[] = {
     {"qaox<Esc>q@a", 5, 1, "int a() {~  one;~  two;~x~x~}~int b() {~  two;~}~end", "1-3 7-8"},
     {"ox<C-u>y<Esc>", 4, 1, "int a() {~  one;~  two;~y~}~int b() {~  two;~}~end", "1-3 6-7"},
     {"o<BS><Esc>", 3, 6, "int a() {~  one;~  two;~}~int b() {~  two;~}~end", NULL},
+    // The cursor is at the first line of a fold, as Neovim leaves it when it paints.
+    {"2H", 4, 1, "int a() {~  one;~  two;~}~int b() {~  two;~}~end", "1-3 5-6"},
+    {"3H", 5, 1, "int a() {~  one;~  two;~}~int b() {~  two;~}~end", "1-3 5-6"},
+    {"4H", 7, 1, "int a() {~  one;~  two;~}~int b() {~  two;~}~end", "1-3 5-6"},
+    {"9H", 8, 1, "int a() {~  one;~  two;~}~int b() {~  two;~}~end", "1-3 5-6"},
+    {"2L", 7, 1, "int a() {~  one;~  two;~}~int b() {~  two;~}~end", "1-3 5-6"},
+    {"3L", 5, 1, "int a() {~  one;~  two;~}~int b() {~  two;~}~end", "1-3 5-6"},
+    {"4L", 4, 1, "int a() {~  one;~  two;~}~int b() {~  two;~}~end", "1-3 5-6"},
+    {"5L", 1, 1, "int a() {~  one;~  two;~}~int b() {~  two;~}~end", "1-3 5-6"},
+    {"9L", 1, 1, "int a() {~  one;~  two;~}~int b() {~  two;~}~end", "1-3 5-6"},
+    {"Gd2H", 1, 1, "int a() {~  one;~  two;", "1-3"},
+    {"Gd3H", 4, 1, "int a() {~  one;~  two;~}", "1-3"},
+    {"Gd9H", 7, 1, "int a() {~  one;~  two;~}~int b() {~  two;~}", "1-3 5-6"},
+    {"d2L", 1, 1, "end", ""},
+    {"d3L", 1, 1, "}~end", ""},
+    {"d9L", 1, 1, "}~int b() {~  two;~}~end", "2-3"},
+    {"jd2L", 4, 1, "int a() {~  one;~  two;~end", "1-3"},
+    {"jjd2H", 4, 1, "int a() {~  one;~  two;~}~end", "1-3"},
+    {"jjy2LGp", 9, 1, "int a() {~  one;~  two;~}~int b() {~  two;~}~end~int b() {~  two;~}",
+        "1-3 5-6"},
+    {"2Hix<Esc>", 4, 1, "int a() {~  one;~  two;~x}~int b() {~  two;~}~end", "1-3 5-6"},
+    {"GV2Hd", 1, 1, "int a() {~  one;~  two;", "1-3"},
 };
 
 typedef struct fold_world {
@@ -382,6 +404,106 @@ static void a_fold_made_by_hand_is_one_line(void) {
     check_all(FOLD_MADE);
 }
 
+#define SHOWN_MAX 12U // Lines that are seen, in a screen of 14.
+#define HIDDEN_MAX 3U // After each one of them.
+
+/// The same keys over a text with folds, and over one that has only the lines that are seen.
+typedef struct both_texts {
+    vim_world folded;
+    vim_world plain;
+    char texts[2][256];
+    uint32_t hidden[SHOWN_MAX]; // After each line that is seen.
+    uint32_t shown;
+} both_texts;
+
+/// The lines that are left of the text with folds have to be the ones of the other one, each one
+/// with what is hidden after it.
+static void both_check(both_texts *self, const char *keys) {
+    char left[256];
+    char wanted[256] = "";
+    size_t size = 0;
+    const uint32_t bytes = vim_world_text(&self->plain, left, sizeof(left));
+    const uint64_t cursor = vim_world_state(&self->plain).cursor;
+    uint64_t wanted_cursor = 0;
+    for (uint32_t at = 0; at < bytes;) {
+        const uint32_t line = (uint32_t)(left[at] - 'a');
+        TEST_CHECK(line < self->shown);
+        if (at <= cursor) wanted_cursor = size;
+        for (uint32_t one = 0; one <= self->hidden[line]; one += 1) {
+            size += (size_t)snprintf(&wanted[size], sizeof(wanted) - size, "%s%c%u",
+                size == 0 ? "" : "\n", left[at], one);
+            if (one == 0 && at <= cursor) wanted_cursor = size - 2U;
+        }
+        while (at < bytes && left[at] != '\n') at += 1;
+        at += 1;
+    }
+    char text[256];
+    (void)vim_world_text(&self->folded, text, sizeof(text));
+    const uint64_t place = vim_world_state(&self->folded).cursor;
+    const bool is_same = strcmp(text, wanted) == 0 && place == wanted_cursor;
+    if (!is_same) {
+        (void)printf("%s over [%s]: [%s] at %llu, and not [%s] at %llu\n", keys, self->texts[0],
+            text, (unsigned long long)place, wanted, (unsigned long long)wanted_cursor);
+    }
+    TEST_CHECK(is_same);
+}
+
+/// Lines of one letter and a number, some of them with others that are hidden after them.
+static void both_open(both_texts *self, test_random *random) {
+    size_t sizes[2] = {0};
+    *self = (both_texts){.shown = 2U + (test_random_next(random) % (SHOWN_MAX - 1U))};
+    for (uint32_t line = 0; line < self->shown; line += 1) {
+        const bool has_fold = test_random_next(random) % 3U == 0;
+        if (has_fold) self->hidden[line] = 1U + (test_random_next(random) % HIDDEN_MAX);
+        for (uint32_t one = 0; one <= self->hidden[line]; one += 1) {
+            for (uint32_t text = 0; text < (one == 0 ? 2U : 1U); text += 1) {
+                sizes[text] += (size_t)snprintf(&self->texts[text][sizes[text]],
+                    sizeof(self->texts[text]) - sizes[text], "%s%c%u", sizes[text] == 0 ? "" : "\n",
+                    (char)('a' + (char)line), one);
+            }
+        }
+    }
+    const vim_world_size size = {.columns = 40, .rows = SHOWN_MAX + 2U};
+    vim_world_open(&self->folded, vim_piece(self->texts[0]), 0, size);
+    vim_world_open(&self->plain, vim_piece(self->texts[1]), 0, size);
+    uint32_t first = 0;
+    for (uint32_t line = 0; line < self->shown; line += 1) {
+        const uint32_t hidden = self->hidden[line];
+        if (hidden > 0) {
+            TEST_CHECK(blk_view_lines_hide(self->folded.view, first + 1U, hidden) == BLK_OK);
+        }
+        first += 1U + hidden;
+    }
+}
+
+/// What goes by lines counts each closed fold as one, whatever the motion is (#827).
+static void a_count_goes_over_folds_as_over_lines(void) {
+    static const char *const moves[] = {
+        "H", "L", "H", "L", "j", "k", "+", "-", "_", "<CR>", "<C-n>", "<C-p>"};
+    static const char *const before[] = {"", "d", "", "d", "dV", "V", "yyd"};
+    test_random random = {.state = 827};
+    for (uint32_t run = 0; run < 600; run += 1) {
+        static both_texts self;
+        both_open(&self, &random);
+        // It goes there once the folds are made, so that both screens start at the first line.
+        const uint32_t start = test_random_next(&random) % self.shown;
+        for (uint32_t line = 0; line < start; line += 1) {
+            TEST_CHECK(vim_world_keys(&self.plain, "j") == BLK_OK);
+            TEST_CHECK(vim_world_keys(&self.folded, "j") == BLK_OK);
+        }
+        char keys[32];
+        const char *op = before[test_random_next(&random) % (sizeof(before) / sizeof(before[0]))];
+        const char *move = moves[test_random_next(&random) % (sizeof(moves) / sizeof(moves[0]))];
+        const uint32_t count = 1U + (test_random_next(&random) % (SHOWN_MAX + 2U));
+        (void)snprintf(keys, sizeof(keys), "%s%u%s%s", op, count, move, op[0] == 'V' ? "d" : "");
+        const blk_result done = vim_world_keys(&self.plain, keys);
+        TEST_CHECK(vim_world_keys(&self.folded, keys) == done);
+        both_check(&self, keys);
+        vim_world_close(&self.folded);
+        vim_world_close(&self.plain);
+    }
+}
+
 /// Until the app says how wide a letter is, nobody knows which lines have a row. Then each one is
 /// alone: `dd` takes one line, and `j` goes to the next one.
 static void what_is_not_known_is_not_folded(void) {
@@ -500,6 +622,7 @@ static void a_scroll_goes_over_a_fold(void) {
 int main(void) {
     static const test_case cases[] = {TEST_CASE(what_the_app_hides_is_one_line),
         TEST_CASE(a_fold_is_one_line), TEST_CASE(a_fold_made_by_hand_is_one_line),
+        TEST_CASE(a_count_goes_over_folds_as_over_lines),
         TEST_CASE(what_is_not_known_is_not_folded), TEST_CASE(a_scroll_goes_over_a_fold),
         TEST_CASE(a_command_of_the_app_has_all_of_the_fold)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

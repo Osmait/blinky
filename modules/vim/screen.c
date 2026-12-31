@@ -139,6 +139,31 @@ static uint32_t screen_middle(const bk_vim_screen *screen, bk_vim_screen_end end
     return line;
 }
 
+/// `H` and `L` with a count: `more` lines from an end of the screen, whose lines that are seen
+/// whole end before `end`. What is folded is one line, as in Vim, and then it goes to no line that
+/// is not on the screen. Without folds it goes on by lines out of it.
+static uint32_t screen_counted(
+    const bk_vim_screen *screen, uint32_t end, uint32_t more, bool is_down) {
+    const uint32_t before = bk_vim_screen_before(screen, end);
+    const uint32_t last = before > screen->top ? before : screen->top;
+    const uint32_t other = is_down ? last : screen->top;
+    bool has_folds = end > last + 1U;
+    uint32_t row = is_down ? screen->top : last;
+    uint32_t left = more;
+    BK_ASSERT(more > 0);
+    while (left > 0 && row != other) { // Each one has a row on the screen.
+        const uint32_t next = is_down ? bk_vim_screen_next(screen, row)
+                                      : bk_vim_screen_before(screen, row);
+        has_folds = has_folds || next != (is_down ? row + 1U : row - 1U);
+        row = next;
+        left -= 1;
+    }
+    BK_ASSERT(row >= screen->top);
+    if (left == 0 || has_folds) return row;
+    if (is_down) return left < screen->lines - 1U - row ? row + left : screen->lines - 1U;
+    return left < row ? row - left : 0U;
+}
+
 /// `H`, `M` and `L`.
 static bool screen_find_line(
     bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
@@ -149,11 +174,11 @@ static bool screen_find_line(
     uint32_t row = screen.top;
     if (move->motion == BK_VIM_MOTION_SCREEN_MIDDLE) {
         row = screen_middle(&screen, end);
-    } else if (move->motion == BK_VIM_MOTION_SCREEN_TOP) {
-        row = more < screen.lines - 1U - row ? row + more : screen.lines - 1U;
-    } else {
-        const uint32_t last = end.line > 0 ? end.line - 1U : 0U;
-        row = more < last ? last - more : 0U;
+    } else if (more > 0) {
+        row = screen_counted(&screen, end.line, more, move->motion == BK_VIM_MOTION_SCREEN_TOP);
+    } else if (move->motion != BK_VIM_MOTION_SCREEN_TOP) {
+        // Of a closed fold, its first line, as with a count: the others are not seen.
+        row = end.line > 0 ? bk_vim_screen_before(&screen, end.line) : 0U;
     }
     BK_ASSERT(row < screen.lines);
     if (move->op == BK_VIM_OP_NONE) row = bk_vim_screen_correct(&screen, row);
