@@ -35,8 +35,7 @@ static const struct {
         "xe36e910dc3a70af3 edit:127f03628cb416a0 snapshot:0 type:0 accept:0 vim_click:0 command:0 "
         "paste:392b12bdf1 screen:e30ef"},
     {"proposals for an editor that did not follow another window yet",
-        "xbb723447516892c7 window:d vim_insert:0 window:b command:0 window:fba7c94416 edits:0 "
-        "click:0 edit:6 command:0 vim_click:0 vim_insert:d4d vim_half:c18f17b404 type_apart:3aaff"},
+        "x9cd707 select:5947 edit:e type_apart:7e70"},
     {"a letter over two linked ranges was lost", "x0 vim_click:406 link:857632 type:ef68dc2d695"},
     {"what to format after a paste started inside of a letter",
         "x7ec1b8aad7dc6d69 paste:ad history:0 vim_question:0 vim_line:0 vim_line:f window:0 "
@@ -45,29 +44,20 @@ static const struct {
         "vim_line:6237960b type:0 format:a format:0 vim_question:0 format:0 vim_line:f6 "
         "paste:6ec312b94f8b5 type:0"},
     {"a click while the count of an insert waits for room",
-        "x2387fdde57d8d6c type:8f9c0716 find_go:0 vim_keys:0 link:0 type:65 vim_keys:0 edit:0 "
-        "command:0 window:52 vim_keys:0 vim_keys:0 next_edit:0 paste:0 vim_keys:d88391eb5ac15b73 "
-        "find:0 room:0 fold:0 sequence:0 vim_keys:0 open:0 sequence:0 command:0 vim_keys:0 "
-        "vim_keys:0 vim_click:d05"},
+        "xd66 vim_keys:6fc vim_keys:0 vim_click:53f"},
     {"the first text of two edits was the one of the second", "x0 edits:2933067f7623"},
     {"the indentation of a paste had no room",
         "x56 close:7830c57d5ddb4699 sequence:ac sequence:eed"},
     {"a command said nothing of a paste that waits",
         "x3145b sequence:17e command:14712c16c7677f9c history:7"},
     {"a rename for a file that was closed and opened again",
-        "xfa89d9813de4b58e type:74076 vim_half:0 history:5 find:1 find_go:0 compose:3acf7 "
-        "vim_app:0 edit:0 vim_keys:0 vim_keys:0 hide:0 vim_keys:0 command:0 click:0 "
-        "vim_question:0 vim_question:0 vim_time:0 newline:0 setting:0 vim_line:9 vim_keys:a "
-        "find_go:40 close:0 find_go:0 next_edit:0 sequence:d6 snapshot:0 ask:0 sequence:0 "
-        "find_go:0 ask:a3761 sequence:543f type:0 server:e089 fold:0 history:0 vim_keys:0 "
-        "server:0 next_edit:0"},
+        "x7 wait:5 ask:b server:e68a8f577107 edit:0 server:0 wait:8"},
     {"Vim read letters that the document had moved",
         "x9c53e7fcf74f7d45 room:0 suggest:d6a470 suggest:a9d2d69c6216766 vim_keys:22 format:0 "
         "suggest:8b4180 vim_keys:3b719c2a5fb1788b vim_keys:8b11c20ff2de edit:5e03d0 edit:0 "
         "vim_keys:7cee2831e7d891fe promise:8b44e00f8bb22136 room:e934"},
     {"a key between two rounds of replacing all ended their step of undo",
-        "xf5d716b22e749ea4 sequence:0 paste:67479edd7c3 snippet:863e6998d6f1fbb1 replace_all:fc "
-        "command:0 occurrences:0 edits:0 vim_keys:0 command:0 command:0 command:0"},
+        "xf replace_all:0 command:0 command:0 wait:0"},
     {"the arguments went away while the app typed a letter for the format", "x0 type_apart:10d"},
     {"a proposal was accepted in an editor that had become read-only", "xe accept:b6"},
     {"a composition that wrote nothing deleted text when it ended",
