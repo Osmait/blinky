@@ -120,6 +120,8 @@ static void check_editor(sim_editor *editor) {
     const uint32_t linked = blk_editor_linked(editor->editor, ranges, 8);
     for (uint32_t index = 0; index < linked && index < 8U; index += 1) {
         sim_range_check(editor->of, ranges[index].start, ranges[index].end);
+        // What a sequence wrote in the first one goes to the others when it ends.
+        if (editor->is_open) continue;
         // Or what is typed next would write the name of the first one where the other one was.
         const uint64_t bytes = ranges[0].end - ranges[0].start;
         TEST_CHECK(ranges[index].end - ranges[index].start == bytes);

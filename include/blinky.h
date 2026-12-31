@@ -854,6 +854,7 @@ blk_result blk_editor_link(blk_editor *editor, const blk_range *ranges, uint32_t
     blk_first_word first_word, void *context);
 
 // Copies as many linked ranges as fit, the one of the cursor first, and answers how many there are.
+// While a sequence is open the others may still have the text of before it.
 uint32_t blk_editor_linked(blk_editor *editor, blk_range *ranges, uint32_t ranges_max);
 
 // `getWordAtPosition`: the word at a place, or that ends there, as the language of the place says

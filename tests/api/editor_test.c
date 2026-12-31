@@ -555,6 +555,27 @@ static void a_paste_waits_open(void) {
     coloured_close(&self);
 }
 
+// What a paste that waits wrote in a linked range is not in the other ones until it ends. Two lines
+// are no word, so they end then, and nobody writes them in the other one.
+static void a_paste_waits_in_a_linked_range(void) {
+    coloured self;
+    const uint64_t at = pasting_ready(&self);
+    const blk_range ranges[] = {{.start = self.end, .end = self.end}, {.start = 0, .end = 0}};
+    TEST_CHECK(blk_editor_link(self.world.editor, ranges, 2, NULL, NULL) == BLK_OK);
+    TEST_CHECK(
+        run_with(&self.world, BLK_DO_PASTE, BLK_HOW_KEYBOARD, "b\n  end") == BLK_NEEDS_TOKENS);
+    blk_range linked[2] = {{.start = 99}, {.start = 99}};
+    TEST_CHECK(blk_editor_linked(self.world.editor, linked, 2) == 2);
+    TEST_CHECK(linked[0].start == self.end && linked[0].end == self.end + 7U);
+    TEST_CHECK(linked[1].start == 0 && linked[1].end == 0);
+    TEST_CHECK(blk_document_colours_run(self.colours, 1000) == 1);
+    const blk_editor_command go = {.size = sizeof(go), .kind = BLK_DO_SEQUENCE_CONTINUE};
+    TEST_CHECK(blk_editor_do(self.world.editor, &go, NULL) == BLK_OK);
+    tail_is(&self.world, at, "def a\n    b\nend");
+    TEST_CHECK(blk_editor_linked(self.world.editor, linked, 2) == 0);
+    coloured_close(&self);
+}
+
 // What was pasted is formatted when it has its indentation, and not at all if it is taken out.
 static void a_paste_that_waits_is_formatted(void) {
     static const uint32_t ends[] = {BLK_DO_SEQUENCE_CONTINUE, BLK_DO_SEQUENCE_CANCEL};
@@ -1805,6 +1826,7 @@ int main(void) {
         TEST_CASE(a_key_goes_on_without_tokens),
         TEST_CASE(colours_of_another_document_are_invalid),
         TEST_CASE(a_paste_waits_open),
+        TEST_CASE(a_paste_waits_in_a_linked_range),
         TEST_CASE(a_paste_that_waits_is_formatted),
         TEST_CASE(who_hears_changes_while_typing),
         TEST_CASE(who_hears_changes_while_a_paste_waits),
