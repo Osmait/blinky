@@ -56,6 +56,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: a letter of control that is written as itself in a mapping, as the `^M` of `nmap Q :w^M` in many a `vimrc`, is its
   key, as in Vim. It was typed as a letter, so the line stayed open. A CTRL-V before a letter takes away what that letter means,
   as in `^V<CR>`.
+- **Vim**: Up in a search gives back all that was typed, as `/foo/e`, as in Vim. It gave `foo`, so the cursor went to another
+  letter. And one that was typed after a `/` comes back after a `?` written for that sign.
 - **Guide**: a new page, [Places, views and files](docs/guide/places.md): going to a line that may be in a closed fold, opening a
   file as it was left, a text that nobody writes, selecting a rectangle, and one file in two parts of the window.
 - **Vim**: with a snippet open, a key that is not for its places, as `<C-k>a:`, and another one after it in the same call wrote the

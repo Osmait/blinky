@@ -99,7 +99,7 @@ static bool line_run(bk_vim_window *window) {
     if (vim->scratch.is_full) return false;
     // As in Vim, a command that is all of a mapping or of a macro is not there, and a search is.
     if (is_typed || kind != ':') {
-        bk_vim_history_add(line_history(window), line, vim->options.history);
+        bk_vim_history_add(line_history(window), line, (uint8_t)kind, vim->options.history);
     }
     line_close(window);
     BK_ASSERT(window->mode != BK_VIM_COMMAND_LINE);
@@ -326,8 +326,13 @@ static bool line_old(bk_vim_window *window, bool is_back, bool by_start) {
         at = is_back ? at - 1U : at + 1U;
         const bk_vim_text found = at == history->count ? start : bk_vim_history_line(history, at);
         if (at == history->count || !by_start || bk_vim_text_starts(found, start)) {
-            line->history_at = at < history->count ? at : BK_VIM_NOWHERE;
-            return line_change(window, 0, line->text.size, found);
+            const bool is_old = at < history->count;
+            line->history_at = is_old ? at : BK_VIM_NOWHERE;
+            // One that was typed after a `/` may come back after a `?`.
+            const bk_vim_text text = is_old ? bk_vim_history_line_after(history, at,
+                                                  (uint8_t)line->kind, &window->vim->scratch)
+                                            : found;
+            return line_change(window, 0, line->text.size, text);
         }
     }
     BK_ASSERT(line->cursor <= line->text.size);

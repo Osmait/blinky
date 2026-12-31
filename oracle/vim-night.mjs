@@ -244,6 +244,11 @@ const kinds = [
 		return `:imap Q ${one(['a', 'ab ', ''])}${key()}${one(['x', 'x ', ''])}${maybe(2, key)}b<CR>${one(['i', 'A', 'o'])}${one(['', 'é ', 'one'])}Q<Esc>`;
 	}],
 	[1, () => `:nmap Q ${one([':d<C-v><CR>', 'iZ<C-v><Esc>', '<C-v><C-a>', ':s/o/x/e<C-v><CR>', 'A;<C-v><Esc>:-1t.<C-v><CR>', 'm\`<C-v><C-o>'])}${one(['', 'x', '~'])}<CR>Q`],
+	// A search that Up gives back, with its offset, after the same sign or after the other one.
+	[2, () => {
+		const sign = one(['/', '?']);
+		return `${sign}${one(['a', 'o', 'e', '"', '[/]', '\\w\\+'])}${one(['', `${sign}e`, `${sign}+1`, `${sign}-1`, `${sign}b+1`])}<CR>${one(['', 'gg', 'G', '0'])}${one(['/', '?'])}<C-p>${one(['', '', '<C-p>'])}<CR>`;
+	}],
 	// The list of the jumps, from its end and from its middle, with more of them than there are, and with nothing in it.
 	[3, () => `${many(4, () => one(['jm\`', 'jm\`', 'm\`', 'G', 'gg', 'j', 'k', '2j', '<C-o>', 'dd']))}<C-o>${many(4, () => one(['jm\`', 'm\`', 'G', 'j', 'k', '<C-o>', '<C-o>', '2<C-o>', '5<C-o>', '<C-i>', '2<C-i>', '\`\`']))}x`],
 	[2, () => `:${one(['', '$', '2', '.,$', 'g/a/'])}${one(['k', 'mark ', 'k ', 'ma '])}a<CR>${maybe(2, () => one(['gg', 'G']))}${maybe(2, () => one(['d', 'y']))}\`a${maybe(2, () => 'x')}<Esc>`],

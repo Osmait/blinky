@@ -688,7 +688,7 @@ typedef struct bk_vim_mappings {
 } bk_vim_mappings;
 
 typedef struct bk_vim_history {
-    bk_vim_kept text; // One after another, each one with its size before.
+    bk_vim_kept text; // One after another, each one with its size and its sign before.
     uint32_t count;
 } bk_vim_history;
 

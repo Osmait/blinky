@@ -118,9 +118,49 @@ static void a_mapping_may_have_letters_of_control(void) {
     vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
 }
 
+/// Up in a `/` gives back all that was typed, with its offset, and in a `?` it is written for that
+/// sign. A pattern of `:s` or of `*` has none. The answers are of Neovim 0.13.
+static void the_history_of_a_search_has_its_offset(void) {
+    static const vim_row rows[] = {
+        {"ab\nab\ncd\nab\nef", "/ab/+1<CR>gg/<C-p><CR>", "ab\nab\ncd\nab\nef", 6},
+        {"ab\nab\ncd\nab\nef", "/ab/e<CR>gg/<C-p><CR>", "ab\nab\ncd\nab\nef", 4},
+        {"ab\nab\ncd\nab\nef", "/ab/e<CR>gg?<C-p><CR>", "ab\nab\ncd\nab\nef", 10},
+        {"ab\nab\ncd\nab\nef", "?ab?+1<CR>gg?<C-p><CR>", "ab\nab\ncd\nab\nef", 12},
+        {"ab\nab\ncd\nab\nef", "?ab?+1<CR>gg/<C-p><CR>", "ab\nab\ncd\nab\nef", 6},
+        {"ab\nab\ncd\nab\nef", "?ab?+1<CR>gg/<CR>", "ab\nab\ncd\nab\nef", 6},
+        {"ab\nab\ncd\nab\nef", "?ab?+1<CR>:let @/='d'<CR>/<C-p><CR>", "ab\nab\ncd\nab\nef", 3},
+        {"ab\nab\ncd\nab\nef", "?ab?+1<CR>:let @/='d'<CR>/<CR>", "ab\nab\ncd\nab\nef", 7},
+        {"ab\nab\ncd\nab\nef", "?ab?+1<CR>:s/d/x/e<CR>/<C-p><C-p><CR>", "ab\nab\ncd\nab\nef", 3},
+        {"ab\nab\ncd\nab\nef", "?ab?+1<CR>*gg/<C-p><CR>", "ab\nab\ncd\nab\nef", 12},
+        {"a/b\nab\na?b\nab\nef", "/a\\/b<CR>gg/<C-p><CR>", "a/b\nab\na?b\nab\nef", 0},
+        {"a/b\nab\na?b\nab\nef", "/a\\/b<CR>gg?<C-p><CR>", "a/b\nab\na?b\nab\nef", 0},
+        {"a/b\nab\na?b\nab\nef", "?a\\?b<CR>gg/<C-p><CR>", "a/b\nab\na?b\nab\nef", 2},
+        {"a/b\nab\na?b\nab\nef", "/ab/;/ef<CR>gg/<C-p><CR>", "a/b\nab\na?b\nab\nef", 14},
+        {"a/b\nab\na?b\nab\nef", ":s/ab/x/e<CR>/<C-p>/+1<CR>", "a/b\nab\na?b\nab\nef", 7},
+        {"a/b\nab\na?b\nab\nef", ":/ab/<CR>gg/<C-p>/+1<CR>", "a/b\nab\na?b\nab\nef", 7},
+        {"a/b\nab\na?b\nab\nef", "/ab/e<CR>/a<C-p><CR>", "a/b\nab\na?b\nab\nef", 12},
+        {"a/b\nab\na?b\nab\nef", ":s/a\\/b/&/e<CR>/<C-p><CR>", "a/b\nab\na?b\nab\nef", 0},
+        {"a/b\nab\na?b\nab\nef", ":s#a/b#&#e<CR>/<C-p><CR>", "a/b\nab\na?b\nab\nef", 0},
+        {"a/b\nab\na?b\nab\nef", ":s#a/b#&#e<CR>j?<C-p><CR>", "a/b\nab\na?b\nab\nef", 0},
+        {"a/b\nab\na?b\nab\nef", "/ab<CR>?ab<CR>gg/<C-p><C-p><CR>", "a/b\nab\na?b\nab\nef", 4},
+        {"a/b\nab\na?b\nab\nef", "/ef<CR>/ab<CR>?ab<CR>gg/<C-p><C-p><C-p><CR>",
+            "a/b\nab\na?b\nab\nef", 14},
+        {"a/b\nab\na?b\nab\nef", "/ef<CR>/ab<CR>/ef<CR>gg/<C-p><C-p><CR>", "a/b\nab\na?b\nab\nef",
+            4},
+        {"a/b\nab\na?b\nab\nef", "/[/]b/e<CR>gg?<C-p><CR>", "a/b\nab\na?b\nab\nef", 9},
+        {"a/b\nab\na?b\nab\nef", "/ab/e<CR>gg/a<C-p><C-p><CR>", "a/b\nab\na?b\nab\nef", 5},
+        {"a/b\nab\na?b\nab\nef", "/ab/;?a<CR>G?<C-p><CR>", "a/b\nab\na?b\nab\nef", 14},
+        {"a/b\nab\na?b\nab\nef", ":%s/ab/x/e<CR>u:<C-p><CR>", "a/b\nx\na?b\nx\nef", 10},
+        {"a/b\nab\na?b\nab\nef", "/zz<CR>/<C-p><C-u>ab<CR>", "a/b\nab\na?b\nab\nef", 4},
+        {"a/b\nab\na?b\nab\nef", "j*gg?<C-p><CR>", "a/b\nab\na?b\nab\nef", 11},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(an_escape_that_nobody_types_runs_the_line),
         TEST_CASE(a_let_of_the_search_goes_forward),
-        TEST_CASE(a_mapping_may_have_letters_of_control)};
+        TEST_CASE(a_mapping_may_have_letters_of_control),
+        TEST_CASE(the_history_of_a_search_has_its_offset)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

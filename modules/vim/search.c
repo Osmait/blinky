@@ -68,17 +68,24 @@ bool bk_vim_search_keep_sub(bk_vim_window *window, bk_vim_text pattern, bool is_
     const bk_vim_text own = bk_vim_text_keep(&vim->scratch, pattern);
     BK_ASSERT(pattern.bytes != NULL || pattern.size == 0);
     if (own.size < pattern.size || !search_set(vim, own, is_forward)) return false;
-    bk_vim_history_add(&vim->searches_done, own, vim->options.history);
+    bk_vim_history_add(&vim->searches_done, own, 0, vim->options.history);
     return true;
 }
 
-bool bk_vim_search_let(bk_vim_window *window, bk_vim_text pattern) {
+/// One that is not for the history: nobody typed it, or all of its line is there already.
+static bool search_keep_only(bk_vim_window *window, bk_vim_text pattern, bool is_forward) {
     struct blk_vim *vim = window->vim;
     const bk_vim_text own = bk_vim_text_keep(&vim->scratch, pattern);
     BK_ASSERT(pattern.bytes != NULL || pattern.size == 0);
-    if (own.size < pattern.size || !search_set(vim, own, true)) return false;
-    vim->search.offset = (bk_vim_search_offset){0};
+    if (own.size < pattern.size || !search_set(vim, own, is_forward)) return false;
     return search_keep_slash(&vim->search);
+}
+
+bool bk_vim_search_let(bk_vim_window *window, bk_vim_text pattern) {
+    BK_ASSERT(window->vim != NULL);
+    if (!search_keep_only(window, pattern, true)) return false;
+    window->vim->search.offset = (bk_vim_search_offset){0};
+    return true;
 }
 
 /// Makes the last pattern ready.
@@ -418,7 +425,7 @@ static bool search_part(bk_vim_window *window, bk_vim_text line, bool is_forward
         bk_vim_fail(window, NONE_BEFORE, (bk_vim_text){0});
         return false;
     }
-    if (!bk_vim_search_keep(window, pattern, is_forward)) return false;
+    if (!search_keep_only(window, pattern, is_forward)) return false;
     search->offset = offset;
     pattern = bk_vim_kept_text(&search->pattern);
     if (!bk_vim_match_set(window, pattern, BK_VIM_CASE_USUAL)) return false;
