@@ -1058,7 +1058,7 @@ blk_result blk_editor_select(
 // By the indentation rules of the language, in one group of undo. BLK_NEEDS_TOKENS as typing.
 #define BLK_DO_REINDENT 79U          // `editor.action.reindentlines`: all the lines.
 #define BLK_DO_REINDENT_SELECTED 80U // `editor.action.reindentselectedlines`.
-// The end of a sequence that answered BLK_NEEDS_TOKENS with `is_open` (D15): the rest of it, now
+// The end of a sequence that answered BLK_NEEDS_TOKENS with `is_open`: the rest of it, now
 // that the tokens are ready or with BLK_HOW_WITHOUT_TOKENS, or undo of all of it. Until then the
 // editor answers BLK_BUSY to any other command, and its document to whatever would change it. So
 // does what works for that editor and has to read its cursors or to write: links, proposals,
