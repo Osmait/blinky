@@ -4,6 +4,10 @@
 edits it as always, and never waits for the others. What each one does goes to the others in messages, and all the
 copies end with the same text, whatever comes late, repeated or in another order.
 
+```cmake
+target_link_libraries(app PRIVATE blinky::blinky blinky::blinky_together)
+```
+
 It has no network. It gives bytes and takes bytes, so the app chooses: a server that only passes them on, or two
 computers alone. Nobody has to put the messages in order, and nobody has to be always there.
 

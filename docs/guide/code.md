@@ -243,3 +243,13 @@ on the screen: 1 2 4 5 6 7
 
 An app keeps the folds of a file from one day to the next with `blk_folds_save` and `blk_folds_restore`: a fold comes back
 only if its lines are still the same.
+
+## Finer colours, with tree-sitter
+
+The colours of this page know words and signs, as the ones of Monaco do: they do not say whether a name is a function or a
+type. A language server says it ([servers.md](servers.md)). For small files without one there is another library,
+`blinky_treesitter`, for C, C++, Go, JavaScript, JSON, Python, Rust, TypeScript and Zig. What it finds goes over these colours,
+through a `blk_given`, and its header is `include/blinky_treesitter.h`.
+
+It is not in what `cmake --install` leaves nor in the package for Zig: an app gets it with this repository inside of its own
+and `BLK_TREE_SITTER` on, and [its page of design](../budgets/tree-sitter.md) says how to link it and what it costs.

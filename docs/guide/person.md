@@ -1,7 +1,8 @@
 # What a person does
 
 The first day of any editor: typing, copying, undoing, turning the wheel, selecting with the mouse, and writing an accent.
-All of it is a command of `blk_editor_do`, or one call of the view. Which key does each one is of the app.
+All of it is a command of `blk_editor_do`, or one call of the view. Which key does each one is of the app, and
+[Which key does what](keys.md) has the usual ones.
 
 ```c
 #define BLK_UNSTABLE
@@ -29,7 +30,7 @@ static void command_do(const app *self, uint32_t kind, uint32_t flags, const cha
 }
 ```
 
-`memory.md` says what to do with `BLK_LIMIT_REACHED`: the document may have to grow.
+[Memory and limits](memory.md) says what to do with `BLK_LIMIT_REACHED`: the document may have to grow.
 
 ## Typing, undo and redo
 
@@ -93,6 +94,11 @@ words and lines, with `BLK_HOW_SELECTING`. The commands without `LAST` leave onl
 movement after an Alt and a click selects all the text between the two cursors, and the next letter deletes it. How to
 select a rectangle is in [Places, views and files](places.md).
 
+**Dragging text.** If the button goes down over what is selected (`blk_editor_selections`), the app does nothing yet. If it goes up
+in the same place it was a click, and `BLK_DO_DROP_NOTHING` leaves a cursor there. If the mouse moved, `BLK_DO_DROP` takes the
+selection where the button went down, which is its `from`, to `place`. With `BLK_HOW_COPYING` it also stays where it was: it is
+for Ctrl, or Alt on a Mac. A text that comes from another app is a `BLK_DO_PASTE`, after `blk_editor_select` at that place.
+
 The wheel asks the view for a scroll. Any place past the end is the end, but the view keeps what was asked and goes there
 when more text comes, so an app that adds turns stays inside by itself:
 
@@ -106,6 +112,17 @@ static void mouse_do(const app *self, uint32_t kind, int32_t x, int32_t y) {
         .place = hit.place,
         .aside = hit.aside};
     check(blk_editor_do(self->editor, &command, NULL), "move there");
+}
+
+static void text_drag(const app *self, uint64_t from, uint64_t place, bool is_copying) {
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = BLK_DO_DROP,
+        .flags = is_copying ? BLK_HOW_COPYING : 0,
+        .place = place,
+        .from = from};
+    const blk_result result = blk_editor_do(self->editor, &command, NULL);
+    // Inside of itself, or where nothing is selected.
+    if (result != BLK_NOTHING_TO_DO) check(result, "drop");
 }
 
 static void wheel_turn(const app *self, int64_t pixels) {
@@ -208,6 +225,13 @@ int main(void) {
     command_do(&self, BLK_DO_COMPOSE_END, BLK_HOW_KEYBOARD, "");
     show(&self, "with an accent");
 
+    // "one" goes to the end of the text: the button goes down in the middle of it.
+    mouse_do(&self, BLK_DO_MOVE_TO, 0, 10);
+    mouse_do(&self, BLK_DO_LAST_MOVE_TO, 30, 10);
+    text_drag(&self, 1, 16, false);
+    show(&self, "dragged");
+
+    command_do(&self, BLK_DO_BOTTOM, 0, "");
     for (uint32_t line = 0; line < 10; line += 1) command_do(&self, BLK_DO_TYPE, 0, "\n");
     wheel_turn(&self, 30);
     wheel_turn(&self, 10000);
@@ -239,5 +263,9 @@ with an accent:
 one 
 three
 twoé
+dragged:
+ 
+three
+twoéone
 340 pixels, from 210
 ```

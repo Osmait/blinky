@@ -3,6 +3,10 @@
 `blinky_large` is a library of its own, with its header `blinky_large.h`. It opens files that are larger than
 the memory, and an app that does not link it pays nothing.
 
+```cmake
+target_link_libraries(app PRIVATE blinky::blinky blinky::blinky_large)
+```
+
 With the usual limits, a file of 10 GB asks the allocator for 81 MiB: 43 for the file, 20 for the editor and 18 for the view.
 With 1 TiB they are 182. An app with a fixed pool of memory needs all of it at the start, and 8 MiB more to find, or 51 with
 1 TiB. Much less is touched: some 32 MiB after the first frame in a Linux with pages of 2 MiB, and 4 with pages of 4 KiB.

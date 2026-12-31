@@ -6,7 +6,7 @@ for the marks beside the lines that are not as they were saved. The answer is th
 ## Two texts
 
 The texts come from two snapshots, so the document may change meanwhile, and another thread may do the work
-([Snapshots and threads](threads.md)). Here one was taken when the file was saved:
+([Threads and snapshots](threads.md)). Here one was taken when the file was saved:
 
 ```c
 #define BLK_UNSTABLE

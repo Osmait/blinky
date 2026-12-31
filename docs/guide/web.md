@@ -8,6 +8,9 @@ cmake --workflow --preset wasm      # The smallest one, in build/wasm/web.
 cmake --workflow --preset wasm-fast # The fastest one, in build/wasm-fast/web.
 ```
 
+They need CMake, Ninja, and a `clang` with its `wasm-ld`, which many systems have in another package, `lld`; the one of Apple
+does not write WebAssembly. `node` is for the tests, and without it they are skipped.
+
 Copy that folder beside your page. `examples/web/` is an editor in one page and one script, with everything that is in this
 page, and `build/wasm/page` has it ready to be served:
 

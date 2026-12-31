@@ -21,6 +21,10 @@ things need care there:
 `build.zig` is a package for Zig. An app imports one of its modules: `blinky`, with what is stable, or `blinky_all`, with all
 the headers together. With two of them, the document of one is another type for the other.
 
+From another language, the target `blinky_shared` of CMake is one library that a program loads while it runs, as Python does with
+`ctypes`. `blk_layout_json` gives the size of each struct of `blinky.h` and the place of each field, so that nobody copies them by
+hand; the ones of the modules are only in their headers. For JavaScript there is a package already ([In a web page](web.md)).
+
 This page is a whole program. It opens a text, changes it, draws it and saves it.
 
 ## Memory

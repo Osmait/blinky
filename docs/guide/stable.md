@@ -7,7 +7,8 @@
   [CHANGELOG.md](../../CHANGELOG.md) that says how to move.
 - **After it**: editors, views, frames, decorations, find, folds, completion and all the rest. Any version may change it. It
   is there only if the app says `#define BLK_UNSTABLE` before it includes the header, so nobody uses it without knowing. All
-  of `blinky_lsp.h` and the package for the web are of this part.
+  of `blinky_large.h`, `blinky_lsp.h`, `blinky_together.h`, `blinky_treesitter.h`, `blinky_vim.h` and the package for the web
+  are of this part.
 
 "Unstable" is about the names and the structs. What a command does is what Monaco does, with thousands of recorded tests,
 and what differs is in [DIVERGENCES.md](../DIVERGENCES.md).

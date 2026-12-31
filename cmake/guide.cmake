@@ -31,8 +31,8 @@ function(blinky_guide_test name page)
   set_tests_properties(${name} PROPERTIES TIMEOUT 60 ENVIRONMENT "${sanitizer_environment}")
 endfunction()
 
-foreach(page IN ITEMS start memory threads frame person places direction code marks find snippets diff servers typing
-    together vim large)
+foreach(page IN ITEMS start memory threads frame person keys places direction code marks around find snippets diff
+    servers typing together vim large)
   blinky_guide_test(guide_${page} "docs/guide/${page}.md")
 endforeach()
 blinky_guide_test(guide_readme README.md)
