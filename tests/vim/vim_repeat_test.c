@@ -266,6 +266,41 @@ static void an_operator_of_a_repeat_that_waits_has_its_count(void) {
     check_rows(waiting_rows, sizeof(waiting_rows) / sizeof(waiting_rows[0]));
 }
 
+/// A `*` that finds no word, or another place of it, ends in an error, and `.` types it again:
+/// there may be a word where it is typed then. The answers are of Neovim 0.13.
+static void a_star_that_fails_is_typed_again(void) {
+    static const repeat_row rows[] = {
+        {"\nab cd ab\nz", "v*d.", "b\nz", 0},
+        {"\nab cd ab\nz", "v#d.", "b\nz", 0},
+        {"\nab cd ab\nz", "vg*d.", "b\nz", 0},
+        {"\nab cd ab\nz", "v*jd.", "", 0},
+        {"\nab cd ab\nz", "vf\"d.", "b cd ab\nz", 0},
+        {"\nab cd ab\nz", "v9kd.", "b cd ab\nz", 0},
+        {"\nab cd ab\nz", "vi(d.", "b cd ab\nz", 0},
+        {"\nab cd ab\nz", "v%d.", "b cd ab\nz", 0},
+        {"\nab cd ab\nz", "v'qd", "ab cd ab\nz", 0},
+        {"\nab cd ab\nz", "v/QQ<CR>d.", "b cd ab\nz", 0},
+        {"\nab cd ab\nz", "vnd", "ab cd ab\nz", 0},
+        {"\nab cd ab\nz", "vhd.", "b cd ab\nz", 0},
+        {"\nab cd ab\nz", "v2*d.", "b cd ab\nz", 0},
+        {"\nab cd ab\nz", "v*d.", "b\nz", 0},
+        {"\nab cd ab\nab z", "v*dj.", "b z", 0},
+        {"\nab cd ab\nab z", "V*d.", "ab z", 3},
+        {"\nab cd ab\nab z", "*vd.", "b cd ab\nab z", 0},
+        {"ab cd ab\nx\ny\nab", "jjj:set nows<CR>v*dgg.", "b\nx\ny\nb", 0},
+        {"ab cd ab\nx\ny\nab", "jjj:set nows<CR>v*dgg..", "", 0},
+        {"ab cd ab\nx\ny\nab", "jjj:set nows<CR>vnd", "ab cd ab\nx\ny\nb", 13},
+        {"ab cd ab\nx\ny\nab", "jjjv*dgg.", "", 0},
+        {"\nab cd ab\nz", "v*djj.", "ab cd ab\n", 9},
+        {"\nab cd ab\n\nz\nx", "v*d", "ab cd ab\n\nz\nx", 0},
+        {"\nab cd ab\n\nz\nx", "v*jd", "b cd ab\n\nz\nx", 0},
+        {"\nab cd ab\n\nz\nx", "v*jdjj.", "b cd ab\n\n", 9},
+        {"\nab cd ab\n\nz\nx", "v:<C-u>normal! gv*<CR>d.", "b\n\nz\nx", 0},
+        {"\nab cd ab\n\nz\nx", "v*:<C-u>normal! gv<CR>d.", "b\n\nz\nx", 0},
+    };
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
 /// `.` types that line again, with its range, and not the keys that it did.
 static void an_area_that_a_line_left_is_of_the_line(void) {
     static const repeat_row rows[] = {
@@ -583,6 +618,7 @@ int main(void) {
         TEST_CASE(after_a_jump_only_the_last_part),
         TEST_CASE(what_is_another_way_on_purpose),
         TEST_CASE(an_area_that_a_line_left_is_of_the_line),
+        TEST_CASE(a_star_that_fails_is_typed_again),
         TEST_CASE(an_operator_of_a_repeat_that_waits_has_its_count),
         TEST_CASE(another_window_has_its_own_area),
         TEST_CASE(an_area_of_the_mouse_has_its_size),

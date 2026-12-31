@@ -231,6 +231,8 @@ const kinds = [
 	}],
 	// The line of such an area leaves none when `.` types it, so the operator waits, with the count of the `.`.
 	[1, () => `:normal! ${one(['v', 'v', 'V', 'wv', 'vl'])}<CR>${one(['d', 'y', '>', '~', 'gU', 'd'])}${one(['', '', 'j0', 'w'])}${one(['2', '3', '2', ''])}.${one(['j', 'w', 'l', 'G'])}<Esc>`],
+	// `*` over an area, also where there is no word, and all of it again.
+	[1, () => `${one(['', 'w', '0', 'gg0'])}v${one(['*', '#', 'g*', 'g#', '2*'])}${one(['d', '~', 'gU', '>'])}${one(['', 'j', 'gg', 'w'])}.`],
 	// The list of the jumps, from its end and from its middle, with more of them than there are, and with nothing in it.
 	[3, () => `${many(4, () => one(['jm\`', 'jm\`', 'm\`', 'G', 'gg', 'j', 'k', '2j', '<C-o>', 'dd']))}<C-o>${many(4, () => one(['jm\`', 'm\`', 'G', 'j', 'k', '<C-o>', '<C-o>', '2<C-o>', '5<C-o>', '<C-i>', '2<C-i>', '\`\`']))}x`],
 	[2, () => `:${one(['', '$', '2', '.,$', 'g/a/'])}${one(['k', 'mark ', 'k ', 'ma '])}a<CR>${maybe(2, () => one(['gg', 'G']))}${maybe(2, () => one(['d', 'y']))}\`a${maybe(2, () => 'x')}<Esc>`],

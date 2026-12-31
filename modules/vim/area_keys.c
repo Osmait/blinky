@@ -122,6 +122,17 @@ static bool area_is_lost(const bk_vim_repeat *record, uint32_t command) {
            code == BK_VIM_KEY_DOWN || code == BK_VIM_KEY_HOME || code == BK_VIM_KEY_END;
 }
 
+/// Whether the last keys are a `*`, a `#` or one of them after a `g`. As in Neovim, `.` types it
+/// again also if it found nothing: where it is typed then there may be a word.
+static bool area_is_star(const bk_vim_area_keys *area) {
+    const bk_vim_repeat *record = &area->record;
+    BK_ASSERT(area->kept <= record->count);
+    if (record->count == area->kept) return false;
+    uint32_t at = area_command(record, area->kept);
+    if (record->keys[at] == 'g' && at + 1U < record->count) at += 1;
+    return record->keys[at] == '*' || record->keys[at] == '#';
+}
+
 /// The command of the last keys is done, and the area is of them too.
 static void area_keep(bk_vim_window *window) {
     bk_vim_area_keys *area = &window->vim->area_keys;
@@ -168,7 +179,8 @@ void bk_vim_area_done(bk_vim_window *window, bool is_done) {
     // A command that waits for the clipboard comes again, with all of its keys.
     const bool is_again = window->vim->blocked.keys_again > 0;
     const bool is_left = area->is_line && !area->is_line_done;
-    if (is_done && !is_again && !is_left && !window->is_unhandled) {
+    const bool stays = is_done || (bk_vim_is_visual(window->mode) && area_is_star(area));
+    if (stays && !is_again && !is_left && !window->is_unhandled) {
         area_keep(window);
     } else {
         area->record.count = area->kept;
