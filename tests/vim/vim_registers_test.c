@@ -625,7 +625,7 @@ static void the_last_insert_is_whole_or_it_is_not_there(void) {
             }
             const blk_piece says = vim_world_state(&worlds[0]).message;
             const bool is_lost = says.text_bytes == sizeof(last_is_lost) - 1U &&
-                                 memcmp(says.text, last_is_lost, says.text_bytes) == 0;
+                                 memcmp(says.text, last_is_lost, sizeof(last_is_lost) - 1U) == 0;
             const char *wanted = texts[is_lost ? 2 : 1];
             lost += is_lost ? 1U : 0U;
             kept += is_lost ? 0U : 1U;
