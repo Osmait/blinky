@@ -88,7 +88,7 @@ async function evaluate(expression) {
     return result.value;
 }
 
-const ROWS = `[...document.querySelectorAll("#rows .row")].map((row) => row.textContent)`;
+const ROWS = `[...document.querySelectorAll(".bk-row")].map((row) => row.textContent)`;
 
 // Asks until it is so, for ten seconds: a page paints some time after a key.
 async function until(expression, expected, seconds = 10) {
@@ -130,7 +130,7 @@ async function write(text) {
 // The pixel of a letter of a row, in its left half, where the browser painted it.
 async function pixel(row, column) {
     return evaluate(`(() => {
-        const texts = document.createTreeWalker(document.querySelectorAll("#rows .row")[${row}],
+        const texts = document.createTreeWalker(document.querySelectorAll(".bk-row")[${row}],
             NodeFilter.SHOW_TEXT);
         let left = ${column};
         while (texts.nextNode() && left >= texts.currentNode.length) {
@@ -153,14 +153,14 @@ async function mouse(type, at, clickCount = 1, { alt = false } = {}) {
 
 async function edits() {
     await until(`${ROWS}[1]`, "function greet(name) {");
-    await until(`document.querySelector("#rows .keyword")?.textContent`, "function");
+    await until(`document.querySelector(".bk-type-keyword")?.textContent`, "function");
     await key("End", { ctrl: true });
     await write("if (a) {");
     await key("Enter");
     await write("b");
     await until(`${ROWS}.slice(7)`, ["if (a) {", "    b", "}"]);
     await key("a", { ctrl: true });
-    await until(`document.querySelectorAll(".selection").length`, 10);
+    await until(`document.querySelectorAll(".bk-selection").length`, 10);
     await write("x");
     await until(ROWS, ["x"]);
     await key("z", { ctrl: true });
@@ -192,10 +192,10 @@ async function clicks() {
     await mouse("mousePressed", start);
     await mouse("mouseMoved", end);
     await mouse("mouseReleased", end);
-    await until(`document.querySelectorAll(".selection").length`, 2);
-    await evaluate(`document.querySelector("#margin .fold").click()`);
+    await until(`document.querySelectorAll(".bk-selection").length`, 2);
+    await evaluate(`document.querySelector(".bk-fold").click()`);
     await until(`${ROWS}.length`, 6);
-    await evaluate(`document.querySelector("#margin .fold").click()`);
+    await evaluate(`document.querySelector(".bk-fold").click()`);
     await until(`${ROWS}.length`, 10);
 }
 
@@ -256,9 +256,9 @@ async function holdsShift() {
     await until(`document.getElementById("state").textContent`, "Line 2, column 2");
     await key("ArrowUp", { alt: true });
     await key("ArrowRight", { shift: true });
-    await until(`document.querySelectorAll(".selection").length`, 1);
+    await until(`document.querySelectorAll(".bk-selection").length`, 1);
     await key("Escape", { shift: true });
-    await until(`document.querySelectorAll(".selection").length`, 0);
+    await until(`document.querySelectorAll(".bk-selection").length`, 0);
     await write("A");
     // The browser writes this one, so it needs its letter.
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", text: "\r", modifiers: 8,
@@ -269,22 +269,22 @@ async function holdsShift() {
 async function finds() {
     await key("Home", { ctrl: true });
     await key("f", { ctrl: true });
-    await evaluate(`document.getElementById("wanted").value = ""`);
+    await evaluate(`document.querySelector(".bk-wanted").value = ""`);
     await write("name");
-    await until(`document.getElementById("found").textContent`, "1 of 3");
+    await until(`document.querySelector(".bk-found").textContent`, "1 of 3");
     await key("Enter");
-    await until(`document.getElementById("found").textContent`, "2 of 3");
-    assert.ok(await evaluate(`document.querySelectorAll(".match").length > 0`));
+    await until(`document.querySelector(".bk-found").textContent`, "2 of 3");
+    assert.ok(await evaluate(`document.querySelectorAll(".bk-look-match").length > 0`));
     await key("Escape");
-    await until(`document.getElementById("find").hidden`, true);
+    await until(`document.querySelector(".bk-find").hidden`, true);
 }
 
 // Where the browser painted each letter of a row, from the left: the letter and its pixel.
 async function lettersOf(row) {
     return evaluate(`(() => {
-        const texts = document.createTreeWalker(document.querySelectorAll("#rows .row")[${row}],
+        const texts = document.createTreeWalker(document.querySelectorAll(".bk-row")[${row}],
             NodeFilter.SHOW_TEXT);
-        const start = document.getElementById("code").getBoundingClientRect().left;
+        const start = document.querySelector(".bk-code").getBoundingClientRect().left;
         const range = document.createRange();
         const all = [];
         while (texts.nextNode()) {
@@ -308,7 +308,7 @@ async function tabs() {
     await key("ArrowDown");
     await key("End");
     await until(`document.getElementById("state").textContent`, "Line 2, column 3");
-    const cursor = await evaluate(`parseFloat(document.querySelector(".cursor").style.left)`);
+    const cursor = await evaluate(`parseFloat(document.querySelector(".bk-cursor").style.left)`);
     const [, [, , width]] = await lettersOf(1);
     assert.equal(letter, "b");
     assert.ok(Math.abs(cursor - left - width) < 1, `${letter} is at ${left}, not at ${cursor}`);
@@ -332,13 +332,13 @@ async function tabsByChance() {
     await until(`${ROWS}.length > ${lines.length + 3}`, true);
     await key("f", { ctrl: true });
     await evaluate(`(() => {
-        document.getElementById("regex").checked = true;
-        const wanted = document.getElementById("wanted");
+        document.querySelector(".bk-regex").click();
+        const wanted = document.querySelector(".bk-wanted");
         wanted.value = "[^\\\\t]"; // A match in each letter that can be seen.
         wanted.dispatchEvent(new Event("input", { bubbles: true }));
     })()`);
-    const boxesOf = (row) => `[...new Set([...document.querySelectorAll("#rows .row")[${row}]
-        .querySelectorAll(".match, .matchCurrent")].map(({ style }) => parseFloat(style.left)))]
+    const boxesOf = (row) => `[...new Set([...document.querySelectorAll(".bk-row")[${row}]
+        .querySelectorAll(".bk-look-match, .bk-look-matchCurrent")].map(({ style }) => parseFloat(style.left)))]
         .sort((one, other) => one - other)`;
     await until(`${boxesOf(0)}.length`, lines[0].length - 1);
     const rows = await evaluate(`${ROWS}.length`); // Now that the bar of find took some of them.
@@ -352,7 +352,7 @@ async function tabsByChance() {
         seen += letters.length;
     }
     assert.ok(seen > 300, `${seen} letters`);
-    await evaluate(`document.getElementById("regex").checked = false`);
+    await evaluate(`document.querySelector(".bk-regex").click()`);
     await key("Escape");
     await evaluate(`document.getElementById("wrap").click()`);
 }
@@ -363,15 +363,15 @@ async function ordered() {
     await until(`${ROWS}.length`, 3);
     const letters = await lettersOf(0);
     assert.equal(letters.map(([letter]) => letter).join(""), "say )3( םולש now");
-    assert.equal(await evaluate(`document.querySelectorAll("#rows .run").length`), 6);
-    const places = await evaluate(`[...document.querySelectorAll("#rows .row")[0].children].map(
+    assert.equal(await evaluate(`document.querySelectorAll(".bk-run").length`), 6);
+    const places = await evaluate(`[...document.querySelectorAll(".bk-row")[0].children].map(
         (run) => [parseFloat(run.style.left), parseFloat(run.style.width)])`);
     const letterWidth = places[0][1] / 4;
     // Each one goes after the ones at its left. Few fonts for code have Hebrew, and then it comes
     // from another one, whose letters may each have a width of their own.
     const widths = await evaluate(`(() => {
         const pen = document.createElement("canvas").getContext("2d");
-        const { fontSize, fontFamily } = getComputedStyle(document.getElementById("screen"));
+        const { fontSize, fontFamily } = getComputedStyle(document.querySelector(".blinky"));
         pen.font = fontSize + " " + fontFamily;
         return [..."say )3( םולש now"].map((letter) => pen.measureText(letter).width);
     })()`);
@@ -383,21 +383,21 @@ async function ordered() {
     });
     // The third line goes from right to left, against its side.
     const [, [, last, one]] = await lettersOf(2);
-    const right = await evaluate(`document.getElementById("code").clientWidth`);
+    const right = await evaluate(`document.querySelector(".bk-code").clientWidth`);
     assert.ok(right - last - one < 2 * letterWidth, `${last} of ${right}`);
 
     // The cursor at its start is still inside of the page.
     await key("End", { ctrl: true });
     await key("Home");
     await until(`(() => {
-        const cursor = document.querySelector(".cursor").getBoundingClientRect();
-        const code = document.getElementById("code").getBoundingClientRect();
+        const cursor = document.querySelector(".bk-cursor").getBoundingClientRect();
+        const code = document.querySelector(".bk-code").getBoundingClientRect();
         return Math.round(code.right - cursor.right);
     })()`, 0);
 
     // A click in the right half of the first letter of the word is the place before it.
     const at = await evaluate(`(() => {
-        const box = document.querySelectorAll("#rows .run")[3].getBoundingClientRect();
+        const box = document.querySelectorAll(".bk-run")[3].getBoundingClientRect();
         return { x: box.right - 2, y: box.top + 10 };
     })()`);
     await mouse("mousePressed", at);
@@ -405,7 +405,7 @@ async function ordered() {
     await until(`document.getElementById("state").textContent`, "Line 1, column 5");
     await key("ArrowRight");
     await key("ArrowRight", { shift: true });
-    await until(`document.querySelectorAll(".selection").length`, 1);
+    await until(`document.querySelectorAll(".bk-selection").length`, 1);
     await write("x");
     // The runs from the left, and the letters of each one as they are in the text.
     await until(`${ROWS}[0]`, "say שx)3ום ( now");
@@ -466,22 +466,22 @@ async function waits() {
     assert.equal(await evaluate(NOTICE), "");
     await key("f", { ctrl: true });
     await evaluate(`(() => {
-        document.getElementById("wanted").value = "x";
-        document.getElementById("instead").value = "yy";
-        document.getElementById("wanted").dispatchEvent(new Event("input", { bubbles: true }));
+        document.querySelector(".bk-wanted").value = "x";
+        document.querySelector(".bk-instead").value = "yy";
+        document.querySelector(".bk-wanted").dispatchEvent(new Event("input", { bubbles: true }));
     })()`);
-    await until(`document.getElementById("found").textContent.endsWith("of 19999")`, true);
+    await until(`document.querySelector(".bk-found").textContent.endsWith("of 19999")`, true);
     await evaluate(`(() => {
-        document.getElementById("replaceAll").click();
-        const keys = document.getElementById("keys");
+        document.querySelector(".bk-replaceAll").click();
+        const keys = document.querySelector(".bk-keys");
         for (const letter of "MY WORK") {
-            keys.value = letter;
+            keys.value += letter; // As a keyboard, which adds to what is there.
             keys.dispatchEvent(new Event("input"));
         }
         keys.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     })()`);
     await until(`${ROWS}.slice(0, 3).join("|").includes("MY WORK|")`, true);
-    await until(`document.getElementById("found").textContent`, "No results");
+    await until(`document.querySelector(".bk-found").textContent`, "No results");
     assert.equal(await evaluate(`${ROWS}.some((row) => row === "x")`), false);
 }
 
@@ -491,20 +491,20 @@ async function full() {
     await until(`${ROWS}[0]`, "ax");
     await key("f", { ctrl: true });
     await evaluate(`(() => {
-        document.getElementById("wanted").value = "x";
-        document.getElementById("instead").value = "y".repeat(16000);
-        document.getElementById("wanted").dispatchEvent(new Event("input", { bubbles: true }));
+        document.querySelector(".bk-wanted").value = "x";
+        document.querySelector(".bk-instead").value = "y".repeat(16000);
+        document.querySelector(".bk-wanted").dispatchEvent(new Event("input", { bubbles: true }));
     })()`);
-    await until(`document.getElementById("found").textContent.endsWith("of 19999")`, true);
+    await until(`document.querySelector(".bk-found").textContent.endsWith("of 19999")`, true);
     // With a clock that is stopped, each `rest` goes on until there is nothing left to do. Without
     // it, that only happens if the last step ends in time. A command of find waits as always.
     await evaluate(`(() => {
         const { now } = Performance.prototype;
         performance.now = () => (new Error().stack.includes("findDo") ? now.call(performance) : 0);
-        for (let time = 0; time < 3; time += 1) document.getElementById("replaceAll").click();
-        const keys = document.getElementById("keys");
+        for (let time = 0; time < 3; time += 1) document.querySelector(".bk-replaceAll").click();
+        const keys = document.querySelector(".bk-keys");
         for (const letter of "MY WORK") {
-            keys.value = letter;
+            keys.value += letter; // As a keyboard, which adds to what is there.
             keys.dispatchEvent(new Event("input"));
         }
     })()`);
@@ -518,8 +518,11 @@ async function full() {
 async function saves() {
     await evaluate(`(() => {
         HTMLAnchorElement.prototype.click = function () { window.savedAs = this.download; };
-        const error = Object.assign(new Error("a test"), { code: "failure" });
-        window.dispatchEvent(new ErrorEvent("error", { error }));
+        // As if the module had failed, in the middle of what a key does.
+        performance.now = () => { throw Object.assign(new Error("a test"), { code: "failure" }); };
+        const keys = document.querySelector(".bk-keys");
+        keys.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+        delete performance.now;
     })()`);
     await until(`${NOTICE}.includes("Save")`, true);
     await evaluate(`document.getElementById("save").click()`);
@@ -537,20 +540,17 @@ async function opens() {
     await until(`${ROWS}[0]`, "int a100;");
     await key("End", { ctrl: true });
     await until(`${ROWS}.at(-1)`, "int a99999;");
-    await until(`document.querySelector("#rows .row:last-child .keyword, #rows .row:last-child .type") !== null`, true);
-    await evaluate(`document.getElementById("bar").scrollTop = 0`);
+    await until(`document.querySelector(".bk-row:last-child .bk-type-keyword, .bk-row:last-child .bk-type-type") !== null`, true);
+    await evaluate(`document.querySelector(".bk-scroll").scrollTop = 0`);
     await until(`${ROWS}[0]`, "int a0;");
 }
 
 let failure = null;
 try {
-    let page;
-    for (let turn = 0; turn < 100 && !page; turn += 1) {
-        const { targetInfos } = await send("Target.getTargets", {}, undefined);
-        page = targetInfos.find(({ type }) => type === "page");
-        if (!page) await new Promise((resolve) => { setTimeout(resolve, 50); });
-    }
-    const { targetId } = page;
+    // One of its own: the first one of some browsers is a page of theirs.
+    const { browserContextId } = await send("Target.createBrowserContext", {}, undefined);
+    const { targetId } = await send("Target.createTarget",
+        { url: "about:blank", browserContextId }, undefined);
     session = (await send("Target.attachToTarget", { targetId, flatten: true })).sessionId;
     await send("Runtime.enable");
     await send("Page.enable");
