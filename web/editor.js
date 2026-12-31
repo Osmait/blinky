@@ -111,6 +111,11 @@ class Editor {
     #spokenCursors = 1;
     #failure = null;
     #isOver = false;
+    // What `frame` says: how many commands there were, of how many letters the core asked the width, and
+    // how long it took in the last ones.
+    #commands = 0;
+    #letters = 0;
+    #spent = 0;
 
     constructor(element, blinky, options, forget) {
         this.#blinky = blinky;
@@ -299,8 +304,11 @@ class Editor {
     act(action) {
         if (this.#failure !== null) throw this.#failure;
         const { core } = this;
+        this.#commands += 1;
         return this.#guard(() => {
+            const start = performance.now();
             const result = this.#queue.length > 0 ? "busy" : action(core);
+            this.#spent += performance.now() - start;
             if (result === "busy") this.#queue.push(action);
             else if (NO_ROOM.has(result)) this.#tell("refused", { result });
             this.changed();
@@ -432,6 +440,7 @@ class Editor {
 
     // The core asks once for each letter, and this is all that it knows of a font.
     #widthOf = (letter, font = 0) => {
+        this.#letters += 1;
         if (font !== this.#penFont) this.#penSet(font);
         return this.#pen.measureText(letter).width;
     };
@@ -559,7 +568,10 @@ class Editor {
     #paintNow() {
         const { scroll, tall, margin, code, backs, rows, fronts, keys } = this.#parts;
         const core = this.#core;
+        const start = performance.now();
         const frame = core.frame();
+        const ms = this.#spent + performance.now() - start;
+        this.#spent = 0;
         const height = this.#row;
         const topOf = (index) => frame.rows[index].top - frame.scrollTop;
         const elements = frame.rows.map((row, index) => {
@@ -611,7 +623,7 @@ class Editor {
         this.#scrolled = [scroll.scrollTop, scroll.scrollLeft];
         this.#find?.paint(core);
         this.#sayCursors(core.selections.length);
-        this.#tell("frame", { frame });
+        this.#tell("frame", { frame, ms, commands: this.#commands, letters: this.#letters });
         if (this.#core !== core) return;
         // More digits, or the bar below came.
         if (this.#digitsOf(core.document) !== this.#digits ||

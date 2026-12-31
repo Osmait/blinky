@@ -133,6 +133,8 @@ foreach(part RANGE 3)
 endforeach()
 blinky_web_test(web_guide "${PROJECT_SOURCE_DIR}/tests/web/guide.mjs"
   "${PROJECT_SOURCE_DIR}/docs/guide/web.md" "${web_folder}")
+blinky_web_test(web_guide_page "${PROJECT_SOURCE_DIR}/tests/web/guide_page.mjs"
+  "${PROJECT_SOURCE_DIR}/docs/guide/page.md" "${web_folder}")
 # `npm` comes with node.
 blinky_web_test(web_package "${PROJECT_SOURCE_DIR}/tests/web/package.mjs" "${web_folder}"
   "${PROJECT_BINARY_DIR}/web-package" "${PROJECT_SOURCE_DIR}/include/blinky.h")
@@ -153,7 +155,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
       DEPENDS blinky_web_site VERBATIM)
   endif()
   blinky_web_test(site_files "${PROJECT_SOURCE_DIR}/site/tests/files.mjs" "${site}")
-  foreach(part editor reading)
+  foreach(part editor light dark reading)
     blinky_web_test(site_${part} "${PROJECT_SOURCE_DIR}/site/tests/page.mjs" "${site}" ${part})
   endforeach()
 endif()

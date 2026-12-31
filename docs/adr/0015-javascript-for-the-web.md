@@ -39,6 +39,7 @@ nothing of why.
 ## What was left out
 
 - **The words of the DOM.** The package paints nothing and reads no keys: an app does, and `examples/web/` shows how.
+  [ADR 0021](0021-an-editor-in-the-package-for-the-web.md) changed this: there is an entry that does.
 - **Proposals and the client of language servers.** A page that needs them writes its own functions in C beside these
   ones, as the layer is made of the same calls as any app. They come here when somebody needs them.
 - **Threads.** A page that wants the core in another thread loads the package in a worker, whole.

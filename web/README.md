@@ -31,12 +31,11 @@ The element needs a height. The colours follow the `color-scheme` of the page, a
 
 ## The module
 
-A page loads one file of WebAssembly, of some 720 KB if the server compresses it. Browsers, node, Vite and webpack find it by
-themselves. With a tool that does not, say where it is:
+A page loads one file of WebAssembly, of some 720 KB if the server compresses it. A browser, node and Vite find it by
+themselves. With a tool that does not, copy `blinky.wasm` from the package and say where it is:
 
 ```js
-import address from "blinky/blinky.wasm?url"; // As the tool gives the address of a file.
-const editor = await create(element, { source: address });
+const editor = await create(element, { source: "/files/blinky.wasm" });
 ```
 
 The API may still change before 1.0. MIT license; what others made is in `THIRD_PARTY_NOTICES.md`, which an app that carries this has

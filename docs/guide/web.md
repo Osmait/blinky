@@ -1,6 +1,9 @@
 # In a web page
 
-The package for the web is a module of WebAssembly with the core and its grammars, and two files of JavaScript that a page
+This is the core alone, for who paints by itself. **An editor that is ready is in [An editor in a page](page.md)**, in the same
+package.
+
+The package for the web is a module of WebAssembly with the core and its grammars, and some files of JavaScript that a page
 loads as they are, with their types. It has no dependencies, and needs no bundler.
 
 ```sh
@@ -11,8 +14,8 @@ cmake --workflow --preset wasm-fast # The fastest one, in build/wasm-fast/web.
 They need CMake, Ninja, and a `clang` with its `wasm-ld`, which many systems have in another package, `lld`; the one of Apple
 does not write WebAssembly. `node` is for the tests, and without it they are skipped.
 
-Copy that folder beside your page. `examples/web/` is an editor in one page and one script, with everything that is in this
-page, and `build/wasm/page` has it ready to be served:
+Copy that folder beside your page, or install it ([how](page.md)). `examples/web/` opens and saves files with the editor of the package, and
+`build/wasm/page` has it ready to be served:
 
 ```sh
 python3 -m http.server --directory build/wasm/page
@@ -122,7 +125,7 @@ paint();
 - `selections`, `cursors` and `guides` of the frame have their pixels too. `looks` of a piece are the names of your marks,
   and `bracket1` to `bracket6` for the brackets by how deep they are.
 - The keyboard is a `textarea` that nobody sees, and what comes from an input method are `composeStart`, `compose` and
-  `composeEnd`. The end of `examples/web/page.js` has it.
+  `composeEnd`. `web/editor.js` has it.
 
 ## Text from right to left
 
@@ -166,7 +169,7 @@ restNow();
 ```
 
 Find goes on there too. `findState` says how many matches there are. While all is replaced nobody else edits: a command is
-`busy`, and nothing of it is done, so do it again later, as `examples/web/page.js` does with what is typed:
+`busy`, and nothing of it is done, so do it again later, as `web/editor.js` does with what is typed:
 
 ```js
 editor.find({ text: "NAME", replacement: "who", looping: true });

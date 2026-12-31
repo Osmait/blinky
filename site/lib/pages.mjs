@@ -32,6 +32,7 @@ export const files = [
     ["include/blinky_treesitter.h", "Colours by tree-sitter"],
     ["include/blinky_vim.h", "The keys of Vim"],
     ["web/blinky.d.ts", "The types of the package for the web"],
+    ["web/editor.d.ts", "The types of its editor, for an element of a page"],
     ["docs/guide/app.h", "The allocator and the small helpers that the code of the guide starts with"],
     ["LICENSE", "MIT"],
 ];

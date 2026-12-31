@@ -34,7 +34,8 @@ check(blk_view_frame(view, &frame));
         title: "Who it is for",
         yes: "You write an app with a code editor inside, in C or in a language that calls C, and you paint with " +
             "something of your own: a window, a terminal, a game, a web page.",
-        no: "If you want an editor that is ready to use, or a widget to drop in a page, there are VS Code and Monaco.",
+        no: "If you want an editor that is ready to use, there is VS Code. For a page there is also [an editor to put in " +
+            "it](docs/guide/page.md), as the one above, which paints by itself.",
     },
 
     parts: {

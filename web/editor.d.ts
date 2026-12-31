@@ -115,7 +115,14 @@ export interface Events {
     /** The text changed. `core.document.changes()` says where. */
     change: Record<string, never>;
     /** It was painted: the cursors, the selection or the place may be others. */
-    frame: { frame: Frame };
+    frame: {
+        frame: Frame;
+        /** How long the core took for it, and for the commands since the one before. */
+        ms: number;
+        /** Since the start: the commands, and the letters whose width the core asked for. */
+        commands: number;
+        letters: number;
+    };
     focus: Record<string, never>;
     blur: Record<string, never>;
     /** A command could not be done. */
