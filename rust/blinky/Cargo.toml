@@ -1,0 +1,214 @@
+[package]
+name = "blinky"
+description = "The core of a code editor that behaves like Monaco, the one of VS Code. It draws nothing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["editor", "code-editor", "text-editor", "syntax-highlighting"]
+categories = ["text-editors"]
+readme = "README.md"
+publish = false
+include = ["/src", "/tests", "/examples", "/README.md", "/LICENSE", "/THIRD_PARTY_NOTICES.md"]
+
+[package.metadata.docs.rs]
+features = ["all-languages", "vim", "lsp", "together", "large"]
+
+[dependencies]
+blinky-sys = { version = "0.8.0", path = "../blinky-sys" }
+
+[features]
+default = []
+vim = ["blinky-sys/vim"]
+lsp = ["blinky-sys/lsp"]
+together = ["blinky-sys/together"]
+large = ["blinky-sys/large"]
+# The languages, written by `tools/rust`.
+all-languages = [
+    "lang-abap",
+    "lang-apex",
+    "lang-azcli",
+    "lang-bat",
+    "lang-bicep",
+    "lang-cameligo",
+    "lang-clojure",
+    "lang-coffeescript",
+    "lang-c",
+    "lang-cpp",
+    "lang-csharp",
+    "lang-csp",
+    "lang-css",
+    "lang-cypher",
+    "lang-dart",
+    "lang-dockerfile",
+    "lang-ecl",
+    "lang-elixir",
+    "lang-flow9",
+    "lang-freemarker2",
+    "lang-fsharp",
+    "lang-go",
+    "lang-graphql",
+    "lang-handlebars",
+    "lang-hcl",
+    "lang-html",
+    "lang-ini",
+    "lang-java",
+    "lang-javascript",
+    "lang-julia",
+    "lang-kotlin",
+    "lang-less",
+    "lang-lexon",
+    "lang-liquid",
+    "lang-lua",
+    "lang-m3",
+    "lang-markdown",
+    "lang-mdx",
+    "lang-mips",
+    "lang-msdax",
+    "lang-mysql",
+    "lang-objective_c",
+    "lang-pascal",
+    "lang-pascaligo",
+    "lang-perl",
+    "lang-pgsql",
+    "lang-php",
+    "lang-pla",
+    "lang-postiats",
+    "lang-powerquery",
+    "lang-powershell",
+    "lang-proto",
+    "lang-pug",
+    "lang-python",
+    "lang-qsharp",
+    "lang-r",
+    "lang-razor",
+    "lang-redis",
+    "lang-redshift",
+    "lang-restructuredtext",
+    "lang-ruby",
+    "lang-rust",
+    "lang-sb",
+    "lang-scala",
+    "lang-scheme",
+    "lang-scss",
+    "lang-shell",
+    "lang-sol",
+    "lang-aes",
+    "lang-sparql",
+    "lang-sql",
+    "lang-st",
+    "lang-swift",
+    "lang-systemverilog",
+    "lang-verilog",
+    "lang-tcl",
+    "lang-twig",
+    "lang-typescript",
+    "lang-typespec",
+    "lang-vb",
+    "lang-wgsl",
+    "lang-xml",
+    "lang-yaml",
+    "lang-cmake",
+    "lang-json",
+    "lang-makefile",
+    "lang-plaintext",
+    "lang-toml",
+    "lang-zig",
+]
+lang-abap = ["blinky-sys/lang-abap"]
+lang-apex = ["blinky-sys/lang-apex"]
+lang-azcli = ["blinky-sys/lang-azcli"]
+lang-bat = ["blinky-sys/lang-bat"]
+lang-bicep = ["blinky-sys/lang-bicep"]
+lang-cameligo = ["blinky-sys/lang-cameligo"]
+lang-clojure = ["blinky-sys/lang-clojure"]
+lang-coffeescript = ["blinky-sys/lang-coffeescript"]
+lang-c = ["blinky-sys/lang-c"]
+lang-cpp = ["blinky-sys/lang-cpp"]
+lang-csharp = ["blinky-sys/lang-csharp"]
+lang-csp = ["blinky-sys/lang-csp"]
+lang-css = ["blinky-sys/lang-css"]
+lang-cypher = ["blinky-sys/lang-cypher"]
+lang-dart = ["blinky-sys/lang-dart"]
+lang-dockerfile = ["blinky-sys/lang-dockerfile"]
+lang-ecl = ["blinky-sys/lang-ecl"]
+lang-elixir = ["blinky-sys/lang-elixir"]
+lang-flow9 = ["blinky-sys/lang-flow9"]
+lang-freemarker2 = ["blinky-sys/lang-freemarker2"]
+lang-fsharp = ["blinky-sys/lang-fsharp"]
+lang-go = ["blinky-sys/lang-go"]
+lang-graphql = ["blinky-sys/lang-graphql"]
+lang-handlebars = ["blinky-sys/lang-handlebars"]
+lang-hcl = ["blinky-sys/lang-hcl"]
+lang-html = ["blinky-sys/lang-html"]
+lang-ini = ["blinky-sys/lang-ini"]
+lang-java = ["blinky-sys/lang-java"]
+lang-javascript = ["blinky-sys/lang-javascript"]
+lang-julia = ["blinky-sys/lang-julia"]
+lang-kotlin = ["blinky-sys/lang-kotlin"]
+lang-less = ["blinky-sys/lang-less"]
+lang-lexon = ["blinky-sys/lang-lexon"]
+lang-liquid = ["blinky-sys/lang-liquid"]
+lang-lua = ["blinky-sys/lang-lua"]
+lang-m3 = ["blinky-sys/lang-m3"]
+lang-markdown = ["blinky-sys/lang-markdown"]
+lang-mdx = ["blinky-sys/lang-mdx"]
+lang-mips = ["blinky-sys/lang-mips"]
+lang-msdax = ["blinky-sys/lang-msdax"]
+lang-mysql = ["blinky-sys/lang-mysql"]
+lang-objective_c = ["blinky-sys/lang-objective_c"]
+lang-pascal = ["blinky-sys/lang-pascal"]
+lang-pascaligo = ["blinky-sys/lang-pascaligo"]
+lang-perl = ["blinky-sys/lang-perl"]
+lang-pgsql = ["blinky-sys/lang-pgsql"]
+lang-php = ["blinky-sys/lang-php"]
+lang-pla = ["blinky-sys/lang-pla"]
+lang-postiats = ["blinky-sys/lang-postiats"]
+lang-powerquery = ["blinky-sys/lang-powerquery"]
+lang-powershell = ["blinky-sys/lang-powershell"]
+lang-proto = ["blinky-sys/lang-proto"]
+lang-pug = ["blinky-sys/lang-pug"]
+lang-python = ["blinky-sys/lang-python"]
+lang-qsharp = ["blinky-sys/lang-qsharp"]
+lang-r = ["blinky-sys/lang-r"]
+lang-razor = ["blinky-sys/lang-razor"]
+lang-redis = ["blinky-sys/lang-redis"]
+lang-redshift = ["blinky-sys/lang-redshift"]
+lang-restructuredtext = ["blinky-sys/lang-restructuredtext"]
+lang-ruby = ["blinky-sys/lang-ruby"]
+lang-rust = ["blinky-sys/lang-rust"]
+lang-sb = ["blinky-sys/lang-sb"]
+lang-scala = ["blinky-sys/lang-scala"]
+lang-scheme = ["blinky-sys/lang-scheme"]
+lang-scss = ["blinky-sys/lang-scss"]
+lang-shell = ["blinky-sys/lang-shell"]
+lang-sol = ["blinky-sys/lang-sol"]
+lang-aes = ["blinky-sys/lang-aes"]
+lang-sparql = ["blinky-sys/lang-sparql"]
+lang-sql = ["blinky-sys/lang-sql"]
+lang-st = ["blinky-sys/lang-st"]
+lang-swift = ["blinky-sys/lang-swift"]
+lang-systemverilog = ["blinky-sys/lang-systemverilog"]
+lang-verilog = ["blinky-sys/lang-verilog"]
+lang-tcl = ["blinky-sys/lang-tcl"]
+lang-twig = ["blinky-sys/lang-twig"]
+lang-typescript = ["blinky-sys/lang-typescript"]
+lang-typespec = ["blinky-sys/lang-typespec"]
+lang-vb = ["blinky-sys/lang-vb"]
+lang-wgsl = ["blinky-sys/lang-wgsl"]
+lang-xml = ["blinky-sys/lang-xml"]
+lang-yaml = ["blinky-sys/lang-yaml"]
+lang-cmake = ["blinky-sys/lang-cmake"]
+lang-json = ["blinky-sys/lang-json"]
+lang-makefile = ["blinky-sys/lang-makefile"]
+lang-plaintext = ["blinky-sys/lang-plaintext"]
+lang-toml = ["blinky-sys/lang-toml"]
+lang-zig = ["blinky-sys/lang-zig"]
+# The end of the languages.
+
+[[example]]
+name = "terminal"
+required-features = ["all-languages"]

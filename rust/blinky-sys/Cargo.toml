@@ -1,0 +1,214 @@
+[package]
+name = "blinky-sys"
+description = "The raw declarations of Blinky, the core of a code editor, and its library in C"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["editor", "code-editor", "text-editor", "ffi"]
+categories = ["external-ffi-bindings", "text-editors"]
+readme = "README.md"
+links = "blinky"
+build = "build.rs"
+# The names and the day are of the owner: ADR 0022.
+publish = false
+# `c/` has links to the folders of the repository, and the package has their files.
+include = ["/src", "/tests", "/build.rs", "/README.md", "/LICENSE", "/THIRD_PARTY_NOTICES.md",
+    "/c/include/*.h", "/c/src/**/*.[ch]", "/c/grammars/*.[ch]", "/c/modules/vim/*.[ch]",
+    "/c/modules/lsp/*.[ch]", "/c/modules/together/*.[ch]", "/c/modules/large/*.[ch]"]
+
+# The only one, and only for building: ADR 0022.
+[build-dependencies]
+cc = "1.2"
+
+[features]
+default = []
+vim = []
+lsp = []
+together = []
+large = []
+# The languages, written by `tools/rust`.
+all-languages = [
+    "lang-abap",
+    "lang-apex",
+    "lang-azcli",
+    "lang-bat",
+    "lang-bicep",
+    "lang-cameligo",
+    "lang-clojure",
+    "lang-coffeescript",
+    "lang-c",
+    "lang-cpp",
+    "lang-csharp",
+    "lang-csp",
+    "lang-css",
+    "lang-cypher",
+    "lang-dart",
+    "lang-dockerfile",
+    "lang-ecl",
+    "lang-elixir",
+    "lang-flow9",
+    "lang-freemarker2",
+    "lang-fsharp",
+    "lang-go",
+    "lang-graphql",
+    "lang-handlebars",
+    "lang-hcl",
+    "lang-html",
+    "lang-ini",
+    "lang-java",
+    "lang-javascript",
+    "lang-julia",
+    "lang-kotlin",
+    "lang-less",
+    "lang-lexon",
+    "lang-liquid",
+    "lang-lua",
+    "lang-m3",
+    "lang-markdown",
+    "lang-mdx",
+    "lang-mips",
+    "lang-msdax",
+    "lang-mysql",
+    "lang-objective_c",
+    "lang-pascal",
+    "lang-pascaligo",
+    "lang-perl",
+    "lang-pgsql",
+    "lang-php",
+    "lang-pla",
+    "lang-postiats",
+    "lang-powerquery",
+    "lang-powershell",
+    "lang-proto",
+    "lang-pug",
+    "lang-python",
+    "lang-qsharp",
+    "lang-r",
+    "lang-razor",
+    "lang-redis",
+    "lang-redshift",
+    "lang-restructuredtext",
+    "lang-ruby",
+    "lang-rust",
+    "lang-sb",
+    "lang-scala",
+    "lang-scheme",
+    "lang-scss",
+    "lang-shell",
+    "lang-sol",
+    "lang-aes",
+    "lang-sparql",
+    "lang-sql",
+    "lang-st",
+    "lang-swift",
+    "lang-systemverilog",
+    "lang-verilog",
+    "lang-tcl",
+    "lang-twig",
+    "lang-typescript",
+    "lang-typespec",
+    "lang-vb",
+    "lang-wgsl",
+    "lang-xml",
+    "lang-yaml",
+    "lang-cmake",
+    "lang-json",
+    "lang-makefile",
+    "lang-plaintext",
+    "lang-toml",
+    "lang-zig",
+]
+lang-abap = []
+lang-apex = []
+lang-azcli = []
+lang-bat = []
+lang-bicep = []
+lang-cameligo = []
+lang-clojure = []
+lang-coffeescript = []
+lang-c = []
+lang-cpp = []
+lang-csharp = []
+lang-csp = []
+lang-css = []
+lang-cypher = []
+lang-dart = []
+lang-dockerfile = []
+lang-ecl = []
+lang-elixir = []
+lang-flow9 = []
+lang-freemarker2 = []
+lang-fsharp = []
+lang-go = []
+lang-graphql = []
+lang-handlebars = []
+lang-hcl = []
+lang-html = []
+lang-ini = []
+lang-java = []
+lang-javascript = []
+lang-julia = []
+lang-kotlin = []
+lang-less = []
+lang-lexon = []
+lang-liquid = []
+lang-lua = []
+lang-m3 = []
+lang-markdown = []
+lang-mdx = []
+lang-mips = []
+lang-msdax = []
+lang-mysql = []
+lang-objective_c = []
+lang-pascal = []
+lang-pascaligo = []
+lang-perl = []
+lang-pgsql = []
+lang-php = []
+lang-pla = []
+lang-postiats = []
+lang-powerquery = []
+lang-powershell = []
+lang-proto = []
+lang-pug = []
+lang-python = []
+lang-qsharp = []
+lang-r = []
+lang-razor = []
+lang-redis = []
+lang-redshift = []
+lang-restructuredtext = []
+lang-ruby = []
+lang-rust = []
+lang-sb = []
+lang-scala = []
+lang-scheme = []
+lang-scss = []
+lang-shell = []
+lang-sol = []
+lang-aes = []
+lang-sparql = []
+lang-sql = []
+lang-st = []
+lang-swift = []
+lang-systemverilog = []
+lang-verilog = []
+lang-tcl = []
+lang-twig = []
+lang-typescript = []
+lang-typespec = []
+lang-vb = []
+lang-wgsl = []
+lang-xml = []
+lang-yaml = []
+lang-cmake = []
+lang-json = []
+lang-makefile = []
+lang-plaintext = []
+lang-toml = []
+lang-zig = []
+# The end of the languages.
