@@ -415,6 +415,60 @@ static void asking_changes_nothing(void) {
     }
 }
 
+// The rows of now --------------------------------------------------------------------------------
+
+typedef struct moved_case {
+    const char *text;
+    uint32_t top;     // The row at the top of the screen.
+    uint32_t columns; // After it was painted with 2.
+    uint32_t removed; // Bytes that the app takes out from the start.
+    uint32_t start;   // Of the edit.
+    uint32_t end;
+} moved_case;
+
+static void moved_open(go_world *self, const moved_case *one) {
+    blk_view_settings settings = view_world_settings();
+    settings.wrap = BLK_WRAP_ON;
+    settings.width = 2U * (uint32_t)WORLD_COLUMN;
+    view_world_open(&self->world, one->text, &settings);
+    const blk_next_edit_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&self->world.memory),
+        .editor = self->world.editor,
+        .boxes_max = 64};
+    TEST_CHECK(blk_next_edit_create(&options, &self->next_edit) == BLK_OK);
+    (void)view_world_frame(&self->world);
+    TEST_CHECK(blk_view_scroll_set(self->world.view, one->top * WORLD_ROW, 0) == BLK_OK);
+    (void)view_world_frame(&self->world);
+    settings.width = one->columns * (uint32_t)WORLD_COLUMN;
+    TEST_CHECK(blk_view_settings_set(self->world.view, &settings) == BLK_OK);
+    const blk_edit out = {.start = 0, .end = one->removed};
+    const blk_command command = {.size = sizeof(command), .edits = &out, .count = 1};
+    if (one->removed == 0) return;
+    TEST_CHECK(blk_document_edit(self->world.document, &command, NULL) == BLK_OK);
+}
+
+// The lines wrap in another way, or there is less text above, and nobody painted it yet. The rows
+// that were counted before are of nothing now (#788).
+static void before_the_next_frame(void) {
+    static const moved_case cases[] = {
+        {.text = "aaa\naaa", .top = 1, .columns = 26, .start = 7, .end = 7},
+        {.text = "aaaa\n\n aaaa", .top = 1, .columns = 20, .start = 8, .end = 8},
+        {.text = "aaaaa\n\na", .top = 2, .columns = 2, .removed = 4, .start = 3, .end = 4},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        uint32_t keys[2];
+        for (uint32_t is_painted = 0; is_painted < 2; is_painted += 1) {
+            static go_world self;
+            moved_open(&self, &cases[index]);
+            if (is_painted == 1) (void)view_world_frame(&self.world);
+            offer(&self, 1, cases[index].start, cases[index].end, "b", BLK_OFFER_ASKED);
+            keys[is_painted] = key(&self);
+            go_close(&self);
+        }
+        TEST_CHECK(keys[0] == BLK_KEY_ACCEPT && keys[1] == BLK_KEY_ACCEPT);
+    }
+}
+
 // A slow and simple one -------------------------------------------------------------------------
 
 #define MODEL_LINES 40U
@@ -654,6 +708,7 @@ int main(void) {
         TEST_CASE(a_label_far_from_its_edit),
         TEST_CASE(a_label_beside_its_edit),
         TEST_CASE(asking_changes_nothing),
+        TEST_CASE(before_the_next_frame),
         TEST_CASE(by_chance),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

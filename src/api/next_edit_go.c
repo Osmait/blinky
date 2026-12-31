@@ -16,7 +16,6 @@
 #include "edit/editor.h"
 #include "edit/moves.h"
 #include "edit/reveals.h"
-#include "edit/rows.h"
 #include "edit/spots.h"
 #include "features/edit_boxes.h"
 #include "features/edit_life.h"
@@ -70,15 +69,24 @@ bool bk_api_next_is_seen(blk_view *view, const api_next_target *target) {
     if (!bk_projection_is_seen(projection, (bk_line){target->line_first})) return false;
     if (!bk_projection_is_seen(projection, (bk_line){target->line_last})) return false;
     const uint32_t space = inside->settings.space_top;
-    const uint32_t first = bk_projection_place_of(projection, target->start, BK_AFFINITY_NONE).row;
-    const uint32_t last = bk_projection_place_of(projection, target->end, BK_AFFINITY_NONE).row;
-    // By pixels: the rows of the window are not on the screen if a zone takes all of it. After
-    // measuring both lines, which may move what is on it.
-    const bk_edit_screen screen = bk_api_next_screen(view);
-    const bk_box top = bk_vertical_row(projection, first);
-    if (first == last) return bk_edit_screen_has_row(&screen, top.top + space, top.height);
-    const bk_box bottom = bk_vertical_row(projection, last);
-    return bk_edit_screen_has_all(&screen, top.top + space, bottom.top + bottom.height + space);
+    const bk_vertical_asked start = {.place = target->start};
+    const bk_vertical_asked end = {.place = target->end};
+    bool is_seen = false;
+    // Each of them may count lines that were a guess, and then the rows of the others are of
+    // nothing: it asks by their places again.
+    bk_settling settling = {.turns = 0};
+    while (bk_projection_is_moving(projection, &settling)) {
+        bk_box top = {.height = 0};
+        bk_box bottom = {.height = 0};
+        const uint32_t first = bk_vertical_place(projection, &start, &top).row;
+        const uint32_t last = bk_vertical_place(projection, &end, &bottom).row;
+        // By pixels: the rows of the window are not on the screen if a zone takes all of it.
+        const bk_edit_screen screen = bk_api_next_screen(view);
+        is_seen = first == last ? bk_edit_screen_has_row(&screen, top.top + space, top.height)
+                                : bk_edit_screen_has_all(
+                                      &screen, top.top + space, bottom.top + bottom.height + space);
+    }
+    return is_seen;
 }
 
 bool bk_api_next_is_seen_now(const api_next_edit *self) {
