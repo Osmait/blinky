@@ -112,9 +112,16 @@ static void with_control_they_go_to_the_ends_of_the_text(void) {
 }
 
 /// CTRL-G with `j` and `k` goes to the column where the insert started, also if the text before the
-/// cursor was taken out since then. Neovim's answers.
+/// cursor was taken out since then, or a longer letter was replaced in Replace mode after the
+/// insert of a block (#782). Neovim's answers.
 static void where_it_started_may_be_no_more(void) {
     static const vim_row rows[] = {
+        {"abé", "$<C-v>I<C-u><Insert><C-v>065c<Esc>", "Ac", 1},
+        {"abé", "$<C-v>I<C-u><Insert>A<C-g>uB<Esc>", "AB", 1},
+        {"abé", "$<C-v>I<C-u><Insert><C-v>065<C-g>jc<Esc>", "Ac", 1},
+        {"abéé\nxyzw", "$<C-v>I<C-u><Insert>A<Esc>`[iQ<Esc>", "QA\nxyzw", 0},
+        {"abé\nxyzw", "$<C-v>I<C-u><Insert><C-v>065<Esc>`[iQ<Esc>", "QA\nxyzw", 0},
+        {"A\nabé\nxyzw", "yljj$<C-v>I<C-u><Insert><C-r>0<C-r>0<C-g>jc<Esc>", "A\nabé\nAAc", 9},
         {"abcdef\nabcdefgh", "1lA<Left><BS><C-g>jX<Esc>", "abcdf\nabcdeXfgh", 11},
         {"abcdef\nabcdefgh", "1lA<Left><BS><BS><C-g>jX<Esc>", "abcf\nabcdXefgh", 9},
         {"abcdef\nabcdefgh", "1l$i<Left><Left><BS><BS><C-g>jX<Esc>", "adef\nabcXdefgh", 8},
@@ -132,9 +139,33 @@ static void where_it_started_may_be_no_more(void) {
     CHECK_ROWS(rows);
 }
 
+/// An arrow takes away the indentation that nobody typed, and where the insert started goes with it
+/// (#781). Neovim's answers.
+static void where_it_started_goes_with_the_indentation(void) {
+    static const vim_row rows[] = {
+        {"a\n  b", "jcc<Up><C-g>jX<Esc>", "a\nX", 2},
+        {"a\n  b\ncccccc", "jcc<Up><C-g>j<C-g>jX<Esc>", "a\n\nXcccccc", 3},
+        {"a\n  b\ncccccc", "jo<Up><C-g>jX<Esc>", "a\n  b\nX\ncccccc", 6},
+        {"a\n  b\ncccccc", "jo<Down><C-g>kX<Esc>", "a\n  b\nX\ncccccc", 6},
+        {"a\n    b\ncccccc", "jA<CR><Down><C-g>kX<Esc>", "a\n    b\nX\ncccccc", 8},
+        {"a\n    b\ncccccc", "jS<Down><C-g>k<C-g>kX<Esc>", "Xa\n\ncccccc", 0},
+        {"dddddd\n    b\ncccccc", "jcc<Down><C-g>k<C-g>kX<Esc>", "Xdddddd\n\ncccccc", 0},
+        {"dddddd\n    b\ncccccc", "jcc<Down>Z<C-g>k<C-g>kX<Esc>", "ddddXdd\n\nccccZcc", 4},
+        {"dddddd\n    b\ncccccc", "jcc<Up>Z<C-w><C-g>j<C-g>jX<Esc>", "dddddd\n\nccccXcc", 12},
+        {"dddddd\n    b\ncccccc", "jcc<Up><C-u>X<Esc>", "Xdd\n\ncccccc", 0},
+        {"dddddd\n    b\ncccccc", "jcc<Up><C-g>j<C-u>X<Esc>", "ddddddX\ncccccc", 6},
+        {"dddddd\n    b\ncccccc", "jcc<Up><C-g>jX<C-w><C-w>Y<Esc>", "ddddddY\ncccccc", 6},
+        {"dddddd\n    b\ncccccc", "jcc<End><C-g>jX<Esc>", "dddddd\n    \nccccXcc", 16},
+        {"dddddd\n    b\ncccccc", "jcc<C-Home><C-g>j<C-g>jX<Esc>", "dddddd\n\nXcccccc", 8},
+        {"dddddd\n    b\ncccccc", "jcc<C-End><C-g>k<C-g>kX<Esc>", "Xdddddd\n\ncccccc", 0},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_line_goes_to_the_column_of_the_start),
         TEST_CASE(with_control_they_go_to_the_ends_of_the_text),
-        TEST_CASE(where_it_started_may_be_no_more)};
+        TEST_CASE(where_it_started_may_be_no_more),
+        TEST_CASE(where_it_started_goes_with_the_indentation)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

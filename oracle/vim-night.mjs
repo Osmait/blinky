@@ -236,6 +236,9 @@ const kinds = [
 	// Where the insert goes on after a command of CTRL-O, and what CTRL-W and CTRL-U take there.
 	[2, () => `${one(['i', 'a', 'A', 'I', '$i', 'maA', 'A;<Esc>max0i'])}x<C-o>${one(['$', '$', '~', 'rZ', 'x', 'D', 'zz', ':<CR>', 'yl', 'h', '"ap', '"agp', '"aP', '"agP', '"bgp', '0', 'dd', '5~', '\`a'])}` +
 		`${one(['<C-w>', '<C-u>', 'Z', 'Z<C-w>', '<C-w><C-w>', '<BS>', ';<C-y>', '<C-r>z', ''])}<Esc>${one(['', '', '".P'])}`],
+	// Where the insert started, after an arrow that takes away the indentation of its line: to its column with CTRL-G `j` and `k`.
+	[1, () => `${one(['', 'j', 'G'])}${one(['>>', '>>', '2>>', ''])}${one(['cc', 'S', 'o', 'O', 'A<CR>'])}${one(['', '', '', 'Z', 'é<BS>'])}${one(['<Up>', '<Down>', '<C-Home>', '<C-End>', '<End>'])}` +
+		`${one(['', '', '', 'Z', '<C-u>', '<C-w>'])}${many(3, () => one(['<C-g>j', '<C-g>k']))}X<Esc>`],
 	// The pattern that somebody writes in `@/`, after a search to any side.
 	[1, () => `:s/^/ab /<CR>${one(['/a<CR>', '/b/e<CR>', '?a<CR>', '?b?e<CR>', '?a?+1<CR>', '#', '*'])}:let @/${one(['=', '=', ' = ', '.='])}'${one(['a', 'b', 'b ', 'o'])}'<CR>${one(['n', 'N', '2n', 'dn', 'dgn', '/<CR>', '?<CR>', '/<C-p><CR>'])}`],
 	// Letters of control that are written as themselves in a mapping, as many a `vimrc` has them.

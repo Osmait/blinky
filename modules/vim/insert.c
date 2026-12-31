@@ -250,6 +250,20 @@ static uint32_t insert_drop_blanks(bk_vim_window *window, uint32_t row) {
     return start;
 }
 
+/// The blanks from there on went away: where the cursor is, and where the insert started, go with
+/// their letters.
+static void insert_places_gone(bk_vim_window *window, uint32_t start, uint32_t gone) {
+    bk_vim_insert *insert = &window->insert;
+    uint32_t *const places[] = {
+        &window->cursor, &insert->start, &insert->start_typed, &insert->start_first};
+    BK_ASSERT(start <= bk_vim_size(window));
+    for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
+        const uint32_t place = *places[index];
+        if (place > start) *places[index] = place - start > gone ? place - gone : start;
+    }
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+}
+
 /// Whether nothing is after the blanks of a line that nobody typed, before the cursor.
 static bool insert_has_none(const bk_vim_window *window, bk_vim_place at) {
     const uint32_t size = bk_vim_line_size(window, at.row);
@@ -268,10 +282,10 @@ static void insert_drop_indent(bk_vim_window *window) {
     // Nobody typed it, so `U` does not give it back.
     const bool has_kept_line = window->insert.has_kept_line;
     window->insert.has_kept_line = true;
+    const uint32_t end = bk_vim_line_end(window, row);
     const uint32_t start = insert_drop_blanks(window, row);
     window->insert.has_kept_line = has_kept_line;
-    if (window->cursor > start) window->cursor = start;
-    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    insert_places_gone(window, start, end - start);
 }
 
 void bk_vim_insert_indent_goes(bk_vim_window *window) {
@@ -302,12 +316,9 @@ static bool insert_drop_left(bk_vim_window *window, uint32_t bytes) {
     const uint32_t gone = end - start;
     window->change_tag = tag;
     window->change_has_edits = has_edits;
-    uint32_t *const places[] = {&window->cursor, &window->change_cursor, &insert->start,
-        &insert->start_typed, &insert->start_first};
-    for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
-        const uint32_t place = *places[index];
-        if (place > start) *places[index] = place - start > gone ? place - gone : start;
-    }
+    insert_places_gone(window, start, gone);
+    uint32_t *cursor = &window->change_cursor;
+    if (*cursor > start) *cursor = *cursor - start > gone ? *cursor - gone : start;
     return !window->vim->scratch.is_full;
 }
 

@@ -99,10 +99,11 @@ void bk_vim_insert_paste(bk_vim_window *window, bool starts) {
 
 /// One letter over another one, which Backspace gives back.
 static bool insert_type_over(bk_vim_window *window, bk_vim_text letter) {
-    const bk_vim_insert *insert = &window->insert;
+    bk_vim_insert *insert = &window->insert;
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     const uint32_t size = bk_vim_line_size(window, at.row);
     BK_ASSERT(at.column <= size);
+    const uint32_t end = window->cursor - at.column + size;
     const bool is_break = letter.bytes[0] == '\n';
     const uint32_t old_bytes = at.column < size && !is_break
                                    ? bk_vim_letter_after(window, at) - at.column
@@ -113,6 +114,14 @@ static bool insert_type_over(bk_vim_window *window, bk_vim_text letter) {
     if (!bk_vim_change(window, window->cursor, window->cursor + old_bytes, letter)) return false;
     window->cursor += letter.size;
     bk_vim_replaced_add(window, letter.size, old);
+    // The insert of a block may have started after it. That is a column of this line, or, if it had
+    // been joined, a letter of one below.
+    const uint32_t end_now = end - old_bytes + letter.size;
+    if (insert->start > end) {
+        insert->start = insert->start - old_bytes + letter.size;
+    } else if (insert->start > end_now) {
+        insert->start = end_now;
+    }
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
 }

@@ -1086,6 +1086,10 @@ static const random_session random_sessions[] = {
     {{6, 20, 0}, {"2", "i", SESSION_PASTES, SESSION_PASTES, SESSION_PASTES, "<Esc>", "u", "."}},
     {{6, 20, 0},
         {"2", "i", SESSION_PASTES, SESSION_PASTES, SESSION_PASTES, SESSION_PASTES, "<Esc>", "u"}},
+    // The place where an insert started is after the text that is left. #781 and #782
+    {{4, 20, 0}, {"G", ">", ">", "cc", "<Up>", "<C-g>j", "one ", "<Esc>"}},
+    {{4, 20, 0}, {"G", "cc", "one ", "\xF0\x9F\x98\x80", "<Esc>", "<C-v>", "I", "<C-u>", "<Insert>",
+                     "<C-v>u00e9", "one ", "<Esc>"}},
     // A snippet while the line of CTRL-O is open. #783
     {{0, 20, 0}, {"j", "cc", "<C-o>:", SESSION_SNIPPET, "normal ccq<CR>", "<Esc>"}},
     // A snippet while the count of an insert waits for the clipboard. #779
