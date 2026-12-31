@@ -96,11 +96,15 @@ void blk_ts_parse_destroy(blk_ts_parse *parse);
 // zero.
 void blk_ts_parse_edited(blk_ts_parse *parse, blk_document *document, const blk_text *before);
 
-#define BLK_TS_ASKED 1U // The app wants it, also if the text did not fit before.
+// For `blk_ts_parse_begin`: the app wants it, also if the text did not fit before. It starts again
+// also when nothing changed, so it is for when somebody asks, and not for a loop that goes on until
+// there is nothing to do.
+#define BLK_TS_ASKED 1U
 
 // Starts with the text of now. The thread of the writer, also while another one runs. BLK_BUSY if
-// the last one did not end, BLK_NOTHING_TO_DO if nothing changed since then, and BLK_LIMIT_REACHED
-// if the text did not fit because of its size and it is not much smaller.
+// the last one did not end. Without BLK_TS_ASKED in `flags`, BLK_NOTHING_TO_DO if nothing changed
+// since then, and BLK_LIMIT_REACHED if the text did not fit because of its size and it is not much
+// smaller.
 blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint32_t flags);
 
 #define BLK_TS_MORE 0U   // Call it again.
