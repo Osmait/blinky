@@ -260,6 +260,7 @@ static blk_result undo_one(bk_vim_window *window, bool is_redo) {
     bk_vim_follow_others(window, before);
     bk_vim_marks_undo_done(window, &marks, answer.tag);
     if (step.has_followers) bk_vim_followers_go(window, &step.followers);
+    bk_vim_marks_undo_area(window, &marks);
     undo_marks(window, &changes);
     // After the others went with the text: it takes the place of the last one.
     bk_vim_changes_add(

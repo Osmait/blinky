@@ -10,6 +10,7 @@
 #include "vim/lines.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
+#include "vim/visual.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -153,6 +154,7 @@ bk_vim_undo_marks bk_vim_marks_now(const bk_vim_window *window) {
         marks.places[index] = bk_vim_mark_place(window, &window->buffer->marks[index]);
         marks.stamps[index] = window->buffer->mark_stamps[index];
     }
+    marks.visual.is_set = bk_vim_visual_last(window, &marks.visual);
     BK_ASSERT(marks.tag == 0);
     return marks;
 }
@@ -408,8 +410,19 @@ void bk_vim_marks_undo_done(bk_vim_window *window, bk_vim_marks_undo *undo, uint
     const bool is_near = info.version - kept->version <= UINT32_MAX;
     if (kept->tag == tag && kept->content == info.content && is_near) {
         line_marks_give_back(window, kept, undo);
+        // The area changes places with the one of now, whoever set it. If there was none before the
+        // step, the one of now stays, and the step goes on without one.
+        undo->area = kept->visual;
+        if (!kept->visual.is_set) undo->before.visual.is_set = false;
     }
     *kept = undo->before;
     kept->tag = tag;
     BK_ASSERT(kept->tag >= BLK_VIM_TAG_FIRST);
+}
+
+void bk_vim_marks_undo_area(bk_vim_window *window, const bk_vim_marks_undo *undo) {
+    if (!undo->area.is_set) return;
+    BK_ASSERT(undo->area.start <= bk_vim_size(window));
+    BK_ASSERT(undo->area.end <= bk_vim_size(window));
+    bk_vim_visual_keep(window, &undo->area);
 }

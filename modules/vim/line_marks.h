@@ -52,6 +52,7 @@ typedef struct bk_vim_marks_undo {
     bk_vim_mark_other *others; // In the room of the key. Without room there are none.
     uint32_t others_count;
     bool has_any;
+    bk_vim_visual area; // What `gv` selects after the step, if it is set.
 } bk_vim_marks_undo;
 
 /// Around an undo or a redo. The letters go where they were on the other side of the step. The ones
@@ -60,3 +61,7 @@ typedef struct bk_vim_marks_undo {
 /// keep their column if only letters of their line changed, as `` `^ `` and the jumps do.
 void bk_vim_marks_undo_open(bk_vim_window *window, bk_vim_marks_undo *undo);
 void bk_vim_marks_undo_done(bk_vim_window *window, bk_vim_marks_undo *undo, uint32_t tag);
+
+/// The area of `gv` is the one of the other side too, also if somebody selected another one since
+/// then. It goes after the marks that follow lines that were moved, for it follows none.
+void bk_vim_marks_undo_area(bk_vim_window *window, const bk_vim_marks_undo *undo);

@@ -210,14 +210,15 @@ typedef struct bk_vim_undo_moved {
 #define BK_VIM_MARKS 52U       // Of a document: the small ones, and then the others.
 #define BK_VIM_FILE_BYTES 1024U
 
-/// Where the marks of letters were on the other side of a step of undo: before it while it is done,
-/// and after it while it is undone.
+/// Where the marks of letters, and the area of `gv`, were on the other side of a step of undo:
+/// before it while it is done, and after it while it is undone.
 typedef struct bk_vim_undo_marks {
     uint32_t tag;     // Zero is no one.
     uint32_t content; // The number of that text. If others wrote, it does not come back.
     uint64_t version; // Of the document then: long after it, the same number is of another text.
     uint32_t places[BK_VIM_MARKS];
     uint32_t stamps[BK_VIM_MARKS];
+    bk_vim_visual visual;
 } bk_vim_undo_marks;
 
 /// Where the last line that was looked for is. A command asks for the same one several times, and

@@ -6,7 +6,9 @@
 
 #include "test.h"
 #include "vim/jumps.h"
+#include "vim/operators.h"
 #include "vim/structs.h"
+#include "vim/visual.h"
 #include "vim_world.h"
 
 #include <stdbool.h>
@@ -17,6 +19,9 @@
 
 #define KEYS_MAX 64U
 #define TEXT_MAX 4096U
+#define AREA_RUNS 1500U
+#define AREA_ACTS 24U
+#define AREA_STEPS AREA_ACTS // Fewer than what the module remembers.
 
 /// Some keys over six lines, from `a1` to `f6`. They end with a letter that is taken away where the
 /// mark is, or where the cursor was if there is no mark.
@@ -136,6 +141,50 @@ static const marks_row far_rows[] = {
     {"wmAddu<C-r>iabcdefgh<Esc>`Aix<Esc>", "abcdxefgh", false},
 };
 
+/// `gv` after an undo and a redo, over six lines of `ab cd ef g1`. As Neovim 0.13.0 does them
+/// (#799).
+static const marks_row area_rows[] = {
+    {"jVjjdugvd", "ab cd ef g1\nab cd ef g5\nab cd ef g6", false},
+    {"jVjj:d<CR>ugvd", "ab cd ef g1\nab cd ef g5\nab cd ef g6", false},
+    {"jVjjdu<C-r>ugvd", "ab cd ef g1\nab cd ef g5\nab cd ef g6", false},
+    {"jVjjdu<C-r>gvd", "ab cd ef g1\nab cd ef g6", false},
+    {"jVjjc<Esc>ugvd", "ab cd ef g1\nab cd ef g5\nab cd ef g6", false},
+    {"yyjVjjpugvd", "ab cd ef g1\nab cd ef g5\nab cd ef g6", false},
+    {"yyjVjjpu<C-r>gvd", "ab cd ef g1\nab cd ef g5\nab cd ef g6", false},
+    {"jwvjwdugvd", "ab cd ef g1\nab f g3\nab cd ef g4\nab cd ef g5\nab cd ef g6", false},
+    {"yyjviwpugvd", "ab cd ef g1\n cd ef g2\nab cd ef g3\nab cd ef g4\nab cd ef g5\nab cd ef g6",
+        false},
+    {"jw<C-v>jldugvd", "ab cd ef g1\nab  ef g2\nab  ef g3\nab cd ef g4\nab cd ef g5\nab cd ef g6",
+        false},
+    {"j<C-v>jj$dugvd", "ab cd ef g1\n\n\n\nab cd ef g5\nab cd ef g6", false},
+    {"j<C-v>jj$dugvAZ<Esc>",
+        "ab cd ef g1\nab cd ef g2Z\nab cd ef g3Z\nab cd ef g4Z\nab cd ef g5\nab cd ef g6", false},
+    {"jVjrZugvd", "ab cd ef g1\nab cd ef g4\nab cd ef g5\nab cd ef g6", false},
+    {"jVj>ugvd", "ab cd ef g1\nab cd ef g4\nab cd ef g5\nab cd ef g6", false},
+    {"jvjUugvd", "ab cd ef g1\nb cd ef g3\nab cd ef g4\nab cd ef g5\nab cd ef g6", false},
+    {"jvl<Esc>ddGVk<Esc>ugvd",
+        "ab cd ef g1\n cd ef g2\nab cd ef g3\nab cd ef g4\nab cd ef g5\nab cd ef g6", false},
+    {"jvl<Esc>ddGVk<Esc>u<C-r>gvd", "ab cd ef g1\nab cd ef g3\nab cd ef g4", false},
+    {"jvl<Esc>ddGVk<Esc>u<C-r>ugvd",
+        "ab cd ef g1\n cd ef g2\nab cd ef g3\nab cd ef g4\nab cd ef g5\nab cd ef g6", false},
+    {"xGVk<Esc>ugvd", "ab cd ef g1\nab cd ef g2\nab cd ef g3\nab cd ef g4", false},
+    {"xGVk<Esc>uggvl<Esc><C-r>gvd",
+        "cd ef g1\nab cd ef g2\nab cd ef g3\nab cd ef g4\nab cd ef g5\nab cd ef g6", false},
+    {"j<C-v>jldGVkxugvd", "ab cd ef g1\n cd ef g2\n cd ef g3\nab cd ef g4", false},
+    {"j<C-v>jldGVkxuugvd",
+        "ab cd ef g1\n cd ef g2\n cd ef g3\nab cd ef g4\nab cd ef g5\nab cd ef g6", false},
+    {"j<C-v>jldGVkxuu<C-r>gvd", "ab cd ef g1\n cd ef g2\n cd ef g3\nab cd ef g4", false},
+    {"j<C-v>jldggVjxuu<C-r><C-r>gvd", "ab cd ef g4\nab cd ef g5\nab cd ef g6", false},
+    {"j<C-v>jldGVkx2ugvd",
+        "ab cd ef g1\n cd ef g2\n cd ef g3\nab cd ef g4\nab cd ef g5\nab cd ef g6", false},
+    {"jVjjdu:'<lt>,'>s/a/Z/<CR>",
+        "ab cd ef g1\nZb cd ef g2\nZb cd ef g3\nZb cd ef g4\nab cd ef g5\nab cd ef g6", false},
+    {"jVjjdu`>rZ", "ab cd ef g1\nab cd ef g2\nab cd ef g3\nab cd ef gZ\nab cd ef g5\nab cd ef g6",
+        false},
+    {"jVjjdGvh<Esc>:undo<CR>gvd", "ab cd ef g1\nab cd ef g5\nab cd ef g6", false},
+    {"jVjdddu:earlier 1<CR>gvd", "ab cd ef g1\nab cd ef g4\nab cd ef g5\nab cd ef g6", false},
+};
+
 static uint32_t marks_check(const char *text, const marks_row *row) {
     static char after[TEXT_MAX];
     vim_world world;
@@ -172,6 +221,16 @@ static void a_mark_of_a_file_keeps_its_column(void) {
     uint32_t wrong = 0;
     for (size_t index = 0; index < sizeof(far_rows) / sizeof(far_rows[0]); index += 1) {
         wrong += marks_check("one two", &far_rows[index]);
+    }
+    TEST_CHECK(wrong == 0);
+}
+
+static void an_undo_gives_the_area_back(void) {
+    uint32_t wrong = 0;
+    for (size_t index = 0; index < sizeof(area_rows) / sizeof(area_rows[0]); index += 1) {
+        wrong += marks_check(
+            "ab cd ef g1\nab cd ef g2\nab cd ef g3\nab cd ef g4\nab cd ef g5\nab cd ef g6",
+            &area_rows[index]);
     }
     TEST_CHECK(wrong == 0);
 }
@@ -481,6 +540,118 @@ static void each_mark_is_as_in_a_list_of_lines(void) {
     }
 }
 
+/// Where the area was before each step that is done, and after each one that is undone.
+typedef struct area_steps {
+    bk_vim_visual kept[AREA_STEPS];
+    uint32_t done;
+    uint32_t count;
+} area_steps;
+
+static bk_vim_visual area_now(const vim_world *world) {
+    bk_vim_visual now = {.mode = BK_VIM_NORMAL};
+    now.is_set = bk_vim_visual_last(&world->vim->windows[world->window - 1U], &now);
+    return now;
+}
+
+static uint32_t area_content(const vim_world *world) {
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(world->document, &info) == BLK_OK);
+    return info.content;
+}
+
+/// The column that `j` wants is of the area too: with `$`, a block takes each line up to its end.
+static bool area_same(const bk_vim_visual *one, const bk_vim_visual *other) {
+    if (!one->is_set || !other->is_set) return one->is_set == other->is_set;
+    return one->mode == other->mode && one->start == other->start && one->end == other->end &&
+           one->want == other->want;
+}
+
+/// A command over an area that is selected for it, or one with no area. It is a step or nothing.
+/// `D` is not here: over a block it takes the area to the end of its lines first.
+static void area_change(vim_world *world, area_steps *steps, test_random *random, char *all) {
+    static const char *const starts[] = {"gg", "G", "j", "k", "w", "b", "0", "$"};
+    static const char *const kinds[] = {"v", "V", "<C-v>"};
+    static const char *const ends[] = {"", "j", "jj", "k", "w", "e", "$", "j$", "G", "iw"};
+    static const char *const does[] = {"d", "x", "c<Esc>", "cZ<Esc>", "p", "P", "J", "U", "~", ">",
+        "rZ", "y", "<Esc>", ":d<CR>", ":t.<CR>", ":s/o/ZZ/e<CR>", ":m0<CR>", "gJ"};
+    static const char *const alone[] = {
+        "dd", "x", "o-<Esc>", "I-<Esc>", "yyp", ":1d<CR>", ":$t0<CR>", "J", "cwab c<Esc>"};
+    char keys[KEYS_MAX] = "";
+    const uint32_t before = area_content(world);
+    const bool has_area = test_random_next(random) % 3U != 0;
+    test_text_add(keys, sizeof(keys), starts[test_random_next(random) % 8U]);
+    if (has_area) {
+        test_text_add(keys, sizeof(keys), kinds[test_random_next(random) % 3U]);
+        test_text_add(keys, sizeof(keys), ends[test_random_next(random) % 10U]);
+        test_text_add(all, TEXT_MAX, keys);
+        TEST_CHECK(vim_world_keys(world, keys) == BLK_OK);
+        keys[0] = 0;
+    }
+    // What the next key finds: the area that is open, as `gv` would know it after an Escape.
+    bk_vim_window *window = &world->vim->windows[world->window - 1U];
+    bk_vim_visual area = area_now(world);
+    if (has_area) {
+        area = (bk_vim_visual){.is_set = true,
+            .mode = window->mode,
+            .start = window->anchor,
+            .end = window->cursor,
+            .want = bk_vim_want(window)};
+    }
+    test_text_add(keys, sizeof(keys),
+        has_area ? does[test_random_next(random) % 18U] : alone[test_random_next(random) % 9U]);
+    test_text_add(all, TEXT_MAX, keys);
+    test_text_add(all, TEXT_MAX, " ");
+    (void)vim_world_keys(world, keys);
+    if (area_content(world) == before) return;
+    steps->kept[steps->done] = area;
+    steps->done += 1;
+    steps->count = steps->done;
+}
+
+/// The area changes places with the one of the step. If the step had none, it stays where the text
+/// leaves it.
+static void area_undo(vim_world *world, area_steps *steps, bool is_redo, char *all) {
+    if (is_redo ? steps->done == steps->count : steps->done == 0) return;
+    bk_vim_visual *kept = &steps->kept[is_redo ? steps->done : steps->done - 1U];
+    const bk_vim_visual before = area_now(world);
+    test_text_add(all, TEXT_MAX, is_redo ? "<C-r> " : "u ");
+    TEST_CHECK(vim_world_keys(world, is_redo ? "<C-r>" : "u") == BLK_OK);
+    steps->done = is_redo ? steps->done + 1U : steps->done - 1U;
+    if (!kept->is_set) return;
+    const bk_vim_visual now = area_now(world);
+    if (!area_same(&now, kept)) {
+        (void)fprintf(stderr, "%s: mode %d from %u to %u, and not mode %d from %u to %u\n", all,
+            (int)now.mode, now.start, now.end, (int)kept->mode, kept->start, kept->end);
+    }
+    TEST_CHECK(area_same(&now, kept));
+    *kept = before;
+}
+
+/// Whatever the command, and with any room: each step of undo has the area of its other side, and
+/// not where its letters went (#799).
+static void each_step_gives_its_area_back(void) {
+    const blk_piece text = vim_piece("one two (a b)\n\tfoo bar\n\nx\n  two one two\nend of it "
+                                     "all\n\xC3\xB1o \xE6\x97\xA5 o\nlast o");
+    test_random random = {.state = 799};
+    for (uint32_t run = 0; run < AREA_RUNS; run += 1) {
+        static char all[TEXT_MAX]; // The keys of this run.
+        area_steps steps = {.done = 0};
+        vim_world world;
+        const uint32_t more = test_random_next(&random) % 600U;
+        const bool is_little = test_random_next(&random) % 2U == 0;
+        all[0] = 0;
+        vim_world_open(&world, text, 0,
+            (vim_world_size){.document_bytes = is_little ? (uint32_t)text.text_bytes + more : 0U});
+        world.gives_room = true;
+        for (uint32_t step = 0; step < AREA_ACTS; step += 1) {
+            const uint32_t what = test_random_next(&random) % 5U;
+            if (what < 2U) area_change(&world, &steps, &random, all);
+            if (what >= 2U) area_undo(&world, &steps, what == 4U, all);
+        }
+        vim_world_close(&world);
+    }
+}
+
 /// The marks of a step that is too old to be known are as the text leaves them.
 static void an_old_step_leaves_the_marks(void) {
     vim_world world;
@@ -707,7 +878,8 @@ int main(void) {
         TEST_CASE(ctrl_o_leaves_no_place_of_its_line),
         TEST_CASE(a_mark_of_a_line_is_in_its_first_letter),
         TEST_CASE(a_mark_goes_away_with_its_line), TEST_CASE(a_mark_keeps_its_column),
-        TEST_CASE(a_mark_of_a_file_keeps_its_column), TEST_CASE(each_mark_is_as_in_a_list_of_lines),
+        TEST_CASE(a_mark_of_a_file_keeps_its_column), TEST_CASE(an_undo_gives_the_area_back),
+        TEST_CASE(each_mark_is_as_in_a_list_of_lines), TEST_CASE(each_step_gives_its_area_back),
         TEST_CASE(an_old_step_leaves_the_marks)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

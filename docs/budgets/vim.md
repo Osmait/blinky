@@ -43,7 +43,7 @@ usual ones are in parentheses.
 | Its undo cursors, with the second of each step | 1,024 × 16 bytes, of those | Undo that is older leaves the cursor in the first line that changed, and `:earlier 10s` stops before it |
 | Its last line that changed, for `U` | 4,096 bytes, of those | `U` says that the line is too long, and does nothing |
 | Its steps that only moved lines | 64 × 16 bytes, of those | Undo of one that is older leaves the marks where the lines were |
-| Where its 52 marks of letters were on the other side of a step | 32 steps × 424 bytes, of those | Undo of a step that is older gives back no mark whose line had gone away. The others go with their lines |
+| Where its 52 marks of letters, and the area of `gv`, were on the other side of a step | 32 steps × 456 bytes, of those | Undo of a step that is older gives back no mark whose line had gone away. The others go with their lines |
 | Rows of a block that is inserted | `block_rows_max` (1,000,000) × 4 bytes | The insert is refused |
 | The pattern that runs | One `blk_pattern`, of the core | A pattern that does not fit in it is refused as one that is wrong |
 

@@ -300,6 +300,13 @@ const kinds = [
 	[2, () => `:${one(['%', '1,2', '2,3', '.,$', 'g/./', 'g/o/', 'v/\\w/'])}normal ${one(['vl', 'v', 'V', 'lv', 'vlo', 'vd', 'vj', 'Vj', 'V<C-v><Esc>', 'v$'])}<CR>${one(['', 'd<Esc>', 'x', 'y<Esc>'])}`],
 	// The last area again, with the column that it wanted, and over the one that is there.
 	[2, () => `${one(['', '$', 'w', '3l'])}${one(['v', 'V', '<C-v>'])}${one(['j', 'jj', 'k', '$', '$j', 'jl', 'w'])}${one(['<Esc>', '<Esc>gg', '<Esc>j$', 'y', '~', '>', '<Esc>vl'])}gv${one(['', 'j', 'k', 'jj', 'gvj', 'oj', 'Vj'])}${one(['d', '~', 'rZ', 'y', '<Esc>rZ', 'AZ'])}<Esc>`],
+	// And with each step of undo: the one of before comes back, also if another one was selected since then (#799).
+	[2, () => {
+		const area = `${one(['', 'w', 'j', '3l'])}${one(['v', 'V', '<C-v>'])}${one(['j', 'jj', 'jw', 'iw', '$', 'j$', 'e'])}`;
+		const change = one(['d', 'd', 'c<Esc>', 'cZ<Esc>', '"ap', '"bp', 'J', '>', 'rZ', ':d<CR>', ':t.<CR>', ':s/o/ZZ/<CR>']);
+		const undo = one([() => `${one(['', '', 'Gvh<Esc>', 'ggVj<Esc>'])}${one(['u', 'u', 'u<C-r>u', ':undo<CR>'])}`, () => `${one(['dd', 'Gvhx', 'yyp'])}${one(['uu', '2u', 'uu<C-r>u', 'uu2<C-r>uu'])}`])();
+		return `${area}${change}${undo}gv${one(['d', 'rZ', '~', 'y', 'jd', '<Esc>`>x', '<Esc>:\'<lt>,\'>s/a/Z/<CR>'])}<Esc>`;
+	}],
 	// An area that a line left: `.` types the line again, with its range or its count.
 	[2, () => `${one(['', '', '', '2'])}:${one(['', '', '<C-u>'])}normal! ${one(['wv', '2lv', 'viw', '\`[v\`]', 'gg0v', 'wviwywv', 'V', 'Vj', 'wvl'])}<CR>${one(['', '', 'e', 'l', 'j'])}${one(['d', '~', 'rZ', 'cZ<Esc>', '>'])}${one(['', 'j0', 'w', 'gg', '$'])}${one(['.', '.', '..', '2.', '4.'])}<Esc>`],
 	// The column after an operator over whole lines is the one of before the line that selects them.
@@ -338,7 +345,7 @@ const cases = Array.from({ length: Number(count) }, () => {
 	const placed = (one, index) => !/^\d*g[;,]$|[`']A/.test(one) ? one : firstUndo >= 0 && firstUndo < index ? '' : /A/.test(one) ? one : types >= 0 && types < index ? `${one}0` : one;
 	const dotted = (one, index) => has < 0 || index <= has ? one : one.replace(/^\d+\.$/, '.');
 	const moments = keys.some(one => /g[-+]|:(earlier|later)/.test(one)); // Also in the middle of a line or a mapping.
-	const undoes = moments || keys.some(one => /^\d*U?(u|<C-r>)|\.u$/.test(one));
+	const undoes = moments || keys.some(one => /^\d*U?(u|<C-r>)|\.u$|(u|:undo<CR>)gv/.test(one));
 	return { lines, row, col, undoes, moments, person: person !== undefined, keys: [first, ...keys.map(placed).map(dotted).filter(one => one !== '')] };
 });
 

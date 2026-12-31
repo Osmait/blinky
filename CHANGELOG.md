@@ -75,6 +75,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   command**, and with an insert with a count they stopped the program. They go after it, and before what was typed later.
 - **Vim**: `p` and `P` over an area, as `<C-v>jly` and then `jlvp`, in a document with little room left. The area **went away and
   nothing took its place**, and the app was not asked for room. Now it is asked for all that both need, before anything goes.
+- **Vim**: `gv`, `` `< `` and `` `> `` after an undo are the ones of before the step that it takes back, as in Vim, and a redo gives the
+  other ones. After `Vjjd` and `u`, `gv` selected **the line after the area**, or a part of it, so one more command changed a line that
+  nobody had selected. How much room the document had changed it too.
 - **Vim**: a put over an area, and other commands that take something away and write in its place, are done whole or not at all also
   when the memory that lacks is of a snapshot, as the one that `blk_lsp` keeps of each document. If the app said that there was no
   more, the area **went away** and nothing was written. In the package for the web, replacing all asks for more memory then too.
