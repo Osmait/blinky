@@ -314,7 +314,8 @@ static bool room_fits_without(
     if (room_is_typing(window) || window->vim->scratch.is_full) return true;
     blk_answer answer;
     const blk_result result = room_look(window, command, edits, bytes, &answer);
-    if (result != BLK_LIMIT_REACHED || answer.missing_bytes == 0) return true;
+    // BLK_LIMIT_REACHED, or BLK_SNAPSHOT_HOLDS_MEMORY if what lacks is of a snapshot.
+    if (result == BLK_OK || answer.missing_bytes == 0) return true;
     window->missing_bytes = answer.missing_bytes;
     room->lack = BK_VIM_LACK_ROOM;
     window->vim->scratch.is_full = true;

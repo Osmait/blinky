@@ -37,6 +37,10 @@
 #define AREA_LITTLE 3000U
 #define AREA_MORE 40000U
 #define AREA_PLENTY (1U << 22U)
+/// What a snapshot has of the memory of a document.
+#define HELD_BYTES 30000U
+/// The room for it and for the edits that leave it there.
+#define HELD_ROOM (HELD_BYTES + 1024U)
 
 static char lines_text[LITTLE_BYTES];
 static uint32_t lines_bytes;
@@ -423,6 +427,20 @@ static void refuse_all(vim_world *world) {
     }
 }
 
+/// Memory that only a snapshot has now, if `takes`, as the one that `blk_lsp` keeps of each
+/// document. A document that lacks room says BLK_SNAPSHOT_HOLDS_MEMORY then, and not
+/// BLK_LIMIT_REACHED (#798). The text is the same without it.
+static blk_snapshot *memory_hold(vim_world *world, bool takes) {
+    static char held[HELD_BYTES + 1U];
+    blk_snapshot *snapshot = NULL;
+    (void)memset(held, 'h', HELD_BYTES);
+    vim_world_edit(world, 0, 0, held);
+    if (takes) TEST_CHECK(blk_snapshot_take(world->document, &snapshot) == BLK_OK);
+    TEST_CHECK(blk_document_undo(world->document, NULL) == BLK_OK);
+    vim_world_edit(world, 0, 0, "#"); // And no redo has it.
+    return snapshot;
+}
+
 /// With an app that has no more, a command of several edits is done whole, or not at all: neither
 /// its text nor its registers.
 static void a_refused_command_leaves_nothing_half_done(void) {
@@ -436,13 +454,17 @@ static void a_refused_command_leaves_nothing_half_done(void) {
     static char now[NOW_BYTES];
     const uint32_t count = sizeof(keys) / sizeof(keys[0]);
     uint32_t refused = 0;
-    for (uint32_t index = 0; index < count * SIZES; index += 1) {
-        const char *const *one = keys[index / SIZES];
+    for (uint32_t index = 0; index < 2U * count * SIZES; index += 1) {
+        const char *const *one = keys[index / SIZES % count];
+        const bool is_held = index >= count * SIZES;
         vim_world little;
         vim_world large;
         const blk_piece text = lines_make();
-        vim_world_open(&little, text, 0, lines_room(index % SIZES * 320U));
+        const uint32_t more = (index % SIZES * 320U) + (is_held ? HELD_ROOM : 0U);
+        vim_world_open(&little, text, 0, lines_room(more));
         vim_world_open(&large, text, 0, (vim_world_size){.document_bytes = 1U << 26U});
+        blk_snapshot *snapshot = is_held ? memory_hold(&little, true) : NULL;
+        if (is_held) (void)memory_hold(&large, false);
         (void)vim_world_keys(&little, one[0]);
         TEST_CHECK(vim_world_keys(&large, one[0]) == BLK_OK);
         same_registers(&little, &large, "\"0123-ab"); // Not the line of `:` that was refused.
@@ -457,14 +479,15 @@ static void a_refused_command_leaves_nothing_half_done(void) {
             (void)vim_world_keys(&large, one[1]);
             const uint32_t whole = vim_world_text(&large, before, sizeof(before));
             const bool is_whole = left == whole && memcmp(before, now, whole) == 0;
-            if (!is_whole) (void)fprintf(stderr, "%s with %u\n", one[1], index % SIZES * 320U);
+            if (!is_whole) (void)fprintf(stderr, "%s with %u\n", one[1], more);
             TEST_CHECK(is_whole);
         }
         same_registers(&little, &large, "\"0123-ab");
+        if (snapshot != NULL) blk_snapshot_release(snapshot);
         vim_world_close(&little);
         vim_world_close(&large);
     }
-    TEST_CHECK(refused > count && refused < count * (SIZES - 2U));
+    TEST_CHECK(refused > 2U * count && refused < 2U * count * (SIZES - 2U));
 }
 
 /// The app has no more, and it is asked once for all of the command.
@@ -924,9 +947,11 @@ static void area_keys(test_random *random, char *keys, uint32_t size) {
 }
 
 /// The area goes away first, and then nothing may be missing: the text is the one that a document
-/// with plenty of room has. If the app gives no room, all is done or nothing is (#790).
+/// with plenty of room has. If the app gives no room, all is done or nothing is (#790), also while
+/// a snapshot has some of the memory.
 static void a_put_over_an_area_waits_before_it(void) {
     static char text[AREA_BYTES];
+    static char before[NOW_BYTES];
     static char now[NOW_BYTES];
     const test_part part = test_part_asked();
     test_random random = {.state = 790};
@@ -942,25 +967,32 @@ static void a_put_over_an_area_waits_before_it(void) {
                               (test_random_next(&random) % 2U == 0 ? AREA_LITTLE : AREA_MORE);
         if (round % part.count != part.at) continue;
         const blk_piece piece = {.text = (const uint8_t *)text, .text_bytes = bytes};
+        const bool is_held = round % 3U == 2U;
+        const vim_world_size size = {
+            .document_bytes = bytes + 1U + more + (is_held ? HELD_ROOM : 0U)};
         vim_world plenty;
         vim_world little;
         vim_world none;
         vim_world_open(&plenty, piece, 0, (vim_world_size){.document_bytes = AREA_PLENTY});
-        vim_world_open(&little, piece, 0, (vim_world_size){.document_bytes = bytes + 1U + more});
-        vim_world_open(&none, piece, 0, (vim_world_size){.document_bytes = bytes + 1U + more});
+        vim_world_open(&little, piece, 0, size);
+        vim_world_open(&none, piece, 0, size);
         little.gives_room = true;
+        if (is_held) (void)memory_hold(&plenty, false);
+        blk_snapshot *const snapshots[] = {
+            is_held ? memory_hold(&little, true) : NULL, is_held ? memory_hold(&none, true) : NULL};
         (void)vim_world_keys(&plenty, keys);
         (void)vim_world_keys(&plenty, put);
         (void)vim_world_keys(&little, keys);
         (void)vim_world_keys(&little, put);
         (void)vim_world_keys(&none, keys);
+        const uint32_t size_before = vim_world_text(&none, before, sizeof(before));
         (void)vim_world_keys(&none, put);
         refuse_all(&none);
         TEST_CHECK((vim_world_state(&plenty).flags & BLK_VIM_STATE_WAITING) == 0);
         const bool is_same = area_is(&little, &plenty) &&
                              vim_world_state(&little).cursor == vim_world_state(&plenty).cursor;
-        const uint32_t size = vim_world_text(&none, now, sizeof(now));
-        const bool is_as_before = size == bytes && memcmp(now, text, bytes) == 0;
+        const uint32_t size_now = vim_world_text(&none, now, sizeof(now));
+        const bool is_as_before = size_now == size_before && memcmp(now, before, size_now) == 0;
         if (!is_same || (!is_as_before && !area_is(&none, &plenty))) {
             wrong += 1;
             (void)fprintf(stderr, "round %u: %s%s with %u more of %u: %s\n", round, keys, put, more,
@@ -968,6 +1000,8 @@ static void a_put_over_an_area_waits_before_it(void) {
         }
         rooms += little.rooms_given;
         refused += is_as_before ? 1U : 0U;
+        if (snapshots[0] != NULL) blk_snapshot_release(snapshots[0]);
+        if (snapshots[1] != NULL) blk_snapshot_release(snapshots[1]);
         vim_world_close(&plenty);
         vim_world_close(&little);
         vim_world_close(&none);

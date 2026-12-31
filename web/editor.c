@@ -439,7 +439,8 @@ uint32_t WEB_EXPORT(web_find_seed)(web_editor *self, uint32_t flags) {
 // refused, and until that ends the text is free, so what somebody types may not take its place.
 static void find_room(web_editor *self) {
     const blk_finding_state *state = web_find_state(self);
-    if (state == NULL || state->result != BLK_LIMIT_REACHED || state->missing_bytes == 0) return;
+    // Also with BLK_SNAPSHOT_HOLDS_MEMORY, if the page has a snapshot.
+    if (state == NULL || state->result == BLK_OK || state->missing_bytes == 0) return;
     if (self->has_to_repeat || self->find_command == BLK_FINDING_SEARCH) return;
     self->has_to_repeat = web_document_grow(self->owner, state->missing_bytes);
     // Without memory it stays refused, and the page is told.

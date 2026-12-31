@@ -812,7 +812,10 @@ pub const Page = struct {
         if (!page.model_of().find.is_open) page.open_find(context, false);
         const replaces = command == c.BLK_FINDING_REPLACE_ALL or command == c.BLK_FINDING_REPLACE;
         const is_done = page.model_of().find.do(page.model_of(), command);
-        if (is_done and replaces and page.model_of().find.state().result == c.BLK_LIMIT_REACHED) {
+        const result = page.model_of().find.state().result;
+        // The second one is of the snapshot that the server has of the text.
+        const is_full = result == c.BLK_LIMIT_REACHED or result == c.BLK_SNAPSHOT_HOLDS_MEMORY;
+        if (is_done and replaces and is_full) {
             page.say("Too many matches. Nothing was replaced", .{});
         }
         page.found(context);

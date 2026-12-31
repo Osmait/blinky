@@ -388,6 +388,38 @@ static void find_replaces_all_without_room(void) {
     TEST_CHECK(web_document_close(document) == BLK_OK);
 }
 
+/// The page has a snapshot of a longer text, and what replacing all lacks is the memory of it.
+static void find_replaces_all_while_a_snapshot_has_the_memory(void) {
+    static char held[1500001];
+    memset(held, 'h', sizeof(held) - 1U);
+    const blk_edit longer = {.text = (const uint8_t *)held, .text_bytes = sizeof(held) - 1U};
+    const blk_edit mark = {.text = (const uint8_t *)"#", .text_bytes = 1};
+    web_document *document = document_of("x\nx\nx\nx\nx\nx\nx\nx\n", "c", 1000);
+    web_editor *self = editor_of(document);
+    TEST_CHECK(web_document_edit(document, &longer, 1) == BLK_OK);
+    blk_snapshot *snapshot = web_snapshot_take(document);
+    TEST_CHECK(snapshot != NULL);
+    TEST_CHECK(blk_document_undo(document->document, NULL) == BLK_OK);
+    TEST_CHECK(web_document_edit(document, &mark, 1) == BLK_OK);
+    held[1000] = 0;
+    TEST_CHECK(web_find_open(self) == BLK_OK && find(self, "x", held) == BLK_OK);
+    // The rest of the room goes away, by the way that asks for no more.
+    const blk_edit piece = {.text = longer.text, .text_bytes = 1000};
+    const blk_command fill = {.size = sizeof(fill), .edits = &piece, .count = 1};
+    uint32_t filled = 0;
+    while (blk_document_edit(document->document, &fill, NULL) == BLK_OK) filled += 1;
+    TEST_CHECK(filled > 0);
+    all_is_done(self);
+    TEST_CHECK(web_find_do(self, BLK_FINDING_REPLACE_ALL, 0) == BLK_OK);
+    all_is_done(self);
+    TEST_CHECK(web_find_state(self)->result == BLK_OK);
+    TEST_CHECK(web_find_state(self)->count == 0);
+    web_find_close(self);
+    web_editor_close(self);
+    web_snapshot_release(document, snapshot);
+    TEST_CHECK(web_document_close(document) == BLK_OK);
+}
+
 // 4,000 lines with `x`, and 60 letters for each one: the document has no room for them.
 static web_editor *editor_with_x(void) {
     static char text[8001];
@@ -662,6 +694,7 @@ int main(void) {
         TEST_CASE(folds_survive_more_room),
         TEST_CASE(a_fold_without_its_lines_has_no_arrow),
         TEST_CASE(find_replaces_all_without_room),
+        TEST_CASE(find_replaces_all_while_a_snapshot_has_the_memory),
         TEST_CASE(a_refused_command_changes_nothing),
         TEST_CASE(typing_does_not_stop_a_replacement),
         TEST_CASE(two_editors_share_a_document),
