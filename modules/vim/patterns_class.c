@@ -40,13 +40,33 @@ void bk_vim_reading_class_letter(bk_vim_build *out, uint32_t letter) {
     bk_vim_build_letter(out, '}');
 }
 
-static void patterns_class_range(bk_vim_build *out, uint32_t first, uint32_t last) {
+static void patterns_class_run(bk_vim_build *out, uint32_t first, uint32_t last) {
     BK_ASSERT(first <= last);
     BK_ASSERT(last <= LETTER_LAST);
     bk_vim_reading_class_letter(out, first);
     if (first == last) return;
     bk_vim_build_letter(out, '-');
     bk_vim_reading_class_letter(out, last);
+}
+
+/// Whether the letter 10 is in a range. It is how Vim keeps a zero byte of a line, so there it is
+/// one, and never a line break: only `\n` and `\_` take those.
+static bool patterns_class_has_zero(uint32_t first, uint32_t last) {
+    BK_ASSERT(first <= last);
+    BK_ASSERT(last <= LETTER_LAST);
+    return first <= '\n' && last >= '\n';
+}
+
+static void patterns_class_range(bk_vim_build *out, uint32_t first, uint32_t last) {
+    BK_ASSERT(first <= last);
+    BK_ASSERT(last <= LETTER_LAST);
+    if (!patterns_class_has_zero(first, last)) {
+        patterns_class_run(out, first, last);
+        return;
+    }
+    patterns_class_run(out, 0, 0);
+    if (first < '\n') patterns_class_run(out, first, '\n' - 1U);
+    if (last > '\n') patterns_class_run(out, '\n' + 1U, last);
 }
 
 /// All the letters of a word.
@@ -184,7 +204,7 @@ static const patterns_class_named patterns_class_names[] = {{"alpha", "A-Za-z"},
     // The letters that have a capital one, or a small one. The others of the list are of ASCII.
     {"lower", "\\p{CWU}"}, {"upper", "\\p{CWL}"}, {"punct", "!-\\/:-@\\[-`{-~"},
     {"space", " \\t\\v\\f\\r"}, {"blank", " \\t"}, {"xdigit", "0-9A-Fa-f"},
-    {"cntrl", "\\0-\\x1F\\x7F"}, {"print", " -~\\xA0-\\u{10FFFF}"}, {"graph", "!-~"},
+    {"cntrl", "\\0-\\t\\v-\\x1F\\x7F"}, {"print", " -~\\xA0-\\u{10FFFF}"}, {"graph", "!-~"},
     {"return", "\\r"}, {"tab", "\\t"}, {"escape", "\\x1B"}, {"backspace", "\\x08"}};
 
 /// What a name is: one of the list, or a letter that is a class of its own.
@@ -231,7 +251,9 @@ static bool patterns_class_name(bk_vim_reading *read) {
         bk_vim_text_part(read->source, read->at, read->source.size));
     if (known.size == 0) return false;
     if (known.named != NULL) {
-        patterns_class_add(&read->out, known.named->inside);
+        const char *inside = known.named->inside;
+        patterns_class_add(&read->out, inside);
+        if (inside[0] == '\\' && inside[1] == '0') read->class_has_zero = true; // `cntrl`.
     } else {
         const bool is_written = patterns_class_other(read, known.letter);
         BK_ASSERT(is_written);
@@ -283,6 +305,7 @@ static bool patterns_class_part(bk_vim_reading *read) {
     }
     BK_ASSERT(last <= LETTER_LAST);
     patterns_class_range(&read->out, first, last);
+    if (patterns_class_has_zero(first, last)) read->class_has_zero = true;
     return true;
 }
 
@@ -296,6 +319,7 @@ bool bk_vim_reading_collection(bk_vim_reading *read, bool has_break) {
     bk_vim_build_add(out, is_not ? BK_VIM_TEXT("[^") : BK_VIM_TEXT("["));
     bool takes_break = has_break;
     bool is_closed = false;
+    read->class_has_zero = false;
     for (bool is_first = true; !is_closed && read->at < source.size; is_first = false) {
         const uint8_t byte = source.bytes[read->at];
         const bool is_break = byte == '\\' && read->at + 1U < source.size &&
@@ -319,6 +343,8 @@ bool bk_vim_reading_collection(bk_vim_reading *read, bool has_break) {
         return true;
     }
     BK_ASSERT(read->at <= source.size);
+    // `\_[^\x0a]` leaves the line breaks out too, in the engine that Vim chooses by itself.
+    if (is_not && read->class_has_zero) takes_break = false;
     if (takes_break != is_not) bk_vim_build_add(out, BK_VIM_TEXT("\\n"));
     bk_vim_build_letter(out, ']');
     patterns_class_done(read, first, BK_VIM_ATOM_LETTERS);

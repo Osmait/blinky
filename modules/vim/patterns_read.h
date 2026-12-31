@@ -61,6 +61,7 @@ typedef struct bk_vim_reading {
     bool at_start;         // Of a branch, where `^` is the start of a line, and `*` a letter.
     bool at_break;         // After `\n`, where `^` is that too.
     bool folds;
+    bool class_has_zero; // The letter 10 was in a range of the last `[...]`.
     uint32_t groups;     // Of JavaScript.
     uint32_t groups_vim; // Of Vim.
     bk_vim_pattern_groups found;

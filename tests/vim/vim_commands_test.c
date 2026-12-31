@@ -141,7 +141,8 @@ static void a_global_over_lines_goes_line_by_line(void) {
         {"x\nfoo\nbar\ny", ":g/foo\\nbar/s/foo\\nbar/baz/<CR>", "x\nbaz\ny", ANYWHERE, ""},
         {"aXc\naXbc\nabX", ":s/X/b/<CR>:g/a~/s//y/<CR>", "yc\naXbc\nabX", ANYWHERE, NULL},
         {"a b\nc d\ne", ":g/b\\_sc/s//-/<CR>", "a - d\ne", ANYWHERE, ""},
-        {"a\nb\na\nb", ":g/a\\%x0a/s//-/<CR>", "-b\n-b", ANYWHERE, ""},
+        {"a\nb\na\nb", ":g/a\\_[\\x0a]/s//-/<CR>", "-b\n-b", ANYWHERE, ""},
+        {"a\nb\na\nb", ":g/a\\%x0a/s//-/<CR>", "a\nb\na\nb", ANYWHERE, "Pattern not found"},
         {"a\nb\na\nb", ":g/a[\\n]/s//-/<CR>", "-b\n-b", ANYWHERE, ""},
     };
     CHECK_ROWS(rows);

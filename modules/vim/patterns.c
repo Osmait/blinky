@@ -583,7 +583,8 @@ static bool patterns_percent(bk_vim_reading *read) {
     const uint32_t letter = is_code ? bk_vim_reading_code(read, kind) : BK_VIM_NOWHERE;
     if (letter == BK_VIM_NOWHERE) return bk_vim_reading_fail(read, BAD_SEARCH);
     BK_ASSERT(letter <= 0x10FFFFU);
-    return patterns_letter(read, letter);
+    // Vim keeps a zero byte of a line as the letter 10, so by its number that one is no line break.
+    return patterns_letter(read, letter == '\n' ? 0U : letter);
 }
 
 /// `~`: the text of the last `:s`, letter by letter.

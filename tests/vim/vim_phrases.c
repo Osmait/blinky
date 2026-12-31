@@ -62,7 +62,8 @@ static const char *const phrase_commands[] = {"d", "y a", "m0", "m$", "t.", "t0"
     "g/o/s/\\n/,/", "g/o/.,+1j", "g/a/undo", "s/o/x/|d", "s/o/x/ \"a|d", "d \"a", "%d", ".,$s/o/x/",
     "3>", "%g/o/d", "s/.*/\\U&/", "s/\\w\\+/\\L\\u&/g", "normal vl", "normal! V", "g/./normal vlo",
     "v/\\w/1,$-1normal gJ", "g/^$/normal yyjp", "g/^$/normal jo", "delm! a", "silent! normal! f(x",
-    "silent! g/o/normal! f,xA;", "g/./silent! s/zz/x/|d", "silent! normal @a"};
+    "silent! g/o/normal! f,xA;", "g/./silent! s/zz/x/|d", "silent! normal @a",
+    "g/./s/[[:cntrl:]]/x/", "s/[\\t- ]/y/g"};
 static const char *const phrase_options[] = {"set sts=3 et sw=3", "set sts=0 noet",
     "set sts=-1 sw=4", "set nf=octal,hex,alpha", "set nf=", "set tw=9 fo=tcroqn", "set tw=0",
     "set ts=3", "set sta", "set ve=all", "set ve=", "set sol", "set tildeop", "set notildeop",
