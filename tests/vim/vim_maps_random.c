@@ -100,7 +100,7 @@ static void a_mapping_calls_the_others(void) {
         vim_world world;
         vim_world_open(&world, vim_piece(""), 0, (vim_world_size){0});
         for (uint32_t index = 0; index < count; index += 1) {
-            char line[32];
+            char line[64];
             (void)snprintf(line, sizeof(line), "%s %s %s",
                 maps[index].can_map ? "imap" : "inoremap", maps[index].from, maps[index].to);
             TEST_CHECK(vim_world_command(&world, line) == BLK_OK);

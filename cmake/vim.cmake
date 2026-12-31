@@ -47,7 +47,7 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   target_link_libraries(api_every_order_test PRIVATE blinky_large blinky_lsp blinky_together
     blinky_grammars)
   blinky_test_split(api_every_order_test 8 REPEATS)
-  blinky_vim_test_parts(vim_pairs_test 4 tests/vim/vim_pairs_test.c tests/vim/vim_world.c
+  blinky_vim_test_parts(vim_pairs_test 8 tests/vim/vim_pairs_test.c tests/vim/vim_world.c
     tests/text/app.c)
   target_link_libraries(vim_pairs_test PRIVATE blinky_grammars)
   blinky_vim_test(vim_find_lines_test tests/vim/vim_find_lines_test.c tests/vim/vim_world.c
@@ -129,7 +129,7 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     set_tests_properties(vim_random_test_${part} PROPERTIES TIMEOUT 60
       ENVIRONMENT "${sanitizer_environment}")
   endforeach()
-  blinky_vim_test_parts(vim_room_test 8 tests/vim/vim_room_test.c tests/vim/vim_writers.c
+  blinky_vim_test_parts(vim_room_test 16 tests/vim/vim_room_test.c tests/vim/vim_writers.c
     tests/vim/vim_world.c tests/text/app.c)
   blinky_vim_test_parts(vim_cut_test 4 tests/vim/vim_cut_test.c tests/vim/vim_world.c
     tests/text/app.c)

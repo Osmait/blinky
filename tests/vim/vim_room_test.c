@@ -499,7 +499,8 @@ static void a_command_asks_no_more_after_a_refusal(void) {
     const blk_vim_reply reply = {.size = sizeof(reply), .is_failed = 1};
     for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
         vim_world world;
-        vim_world_open(&world, lines_make(), 0, lines_room(4096));
+        const blk_piece lines = lines_make(); // Before its size is asked.
+        vim_world_open(&world, lines, 0, lines_room(4096));
         (void)vim_world_keys(&world, keys[index]);
         uint32_t asked = 0;
         while ((vim_world_state(&world).flags & BLK_VIM_STATE_WAITING) != 0) {
@@ -541,7 +542,8 @@ static void letters_that_nobody_typed_ask_once(void) {
     for (uint32_t index = 0; index < sizes * (sizeof(cases) / sizeof(cases[0])); index += 1) {
         const uint32_t row = index / sizes;
         vim_world world;
-        vim_world_open(&world, lines_make(), 0, lines_room(free_bytes[index % sizes]));
+        const blk_piece lines = lines_make(); // Before its size is asked.
+        vim_world_open(&world, lines, 0, lines_room(free_bytes[index % sizes]));
         (void)vim_world_keys(&world, cases[row].first);
         refuse_all(&world);
         (void)vim_world_keys(&world, cases[row].keys);
@@ -626,7 +628,8 @@ static void a_count_without_end_ends(void) {
     const blk_vim_reply reply = {.size = sizeof(reply), .is_failed = 1};
     for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
         vim_world world;
-        vim_world_open(&world, lines_make(), 0, lines_room(4096));
+        const blk_piece lines = lines_make(); // Before its size is asked.
+        vim_world_open(&world, lines, 0, lines_room(4096));
         (void)vim_world_keys(&world, keys[index]);
         while ((vim_world_state(&world).flags & BLK_VIM_STATE_WAITING) != 0) {
             const uint32_t number = room_asked(&world).request_number;
