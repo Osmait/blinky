@@ -2,7 +2,7 @@
 
 Measured on December 24, 2026, at the commit `7811eab` (the commands at `4153f1b`): a Ryzen 5 5600X, Linux 7.3, gcc,
 assertions on, and Neovim 0.13.0 with `--clean`. Other programs were open, with a load of 2 to 7 on 12 threads, so
-differences of a fifth say nothing.
+differences of a fifth say nothing. The program that gave the keys to both and took the times was never in this repository.
 
 ## Commands
 

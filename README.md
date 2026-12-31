@@ -171,11 +171,13 @@ most of the ways it was measured, wrapped or not, new or with 50,000 edits.
 
 **Monaco also writes its page in that time, and Blinky ends when the app has the rows**, which the app still has to paint. It is
 one text and one computer, in December 2026. In a new file both use the same memory, 29 MiB, but Blinky reserves 160 MiB from the
-start, and Monaco 34: [all the figures, and what to know to read them](docs/benchmarks/phase-4-monaco.md).
+start, and Monaco 34: [all the figures, and what to know to read them](docs/benchmarks/phase-4-monaco.md), and
+[how to measure it again](oracle/speed/README.md).
 
 Beside Neovim, the example for the terminal opens 3 MB in 6 ms, and Neovim in 21. A letter takes less in Neovim: 0.22 ms at
 the median, and 0.33 here. Of the commands of Vim over 100,000 lines most are faster here, and some are slower, as `:sort!`,
-`:%s` and `}`: [the tables](docs/benchmarks/neovim.md).
+`:%s` and `}`: [the tables](docs/benchmarks/neovim.md). What ran both programs is not in this repository, so these figures cannot be
+repeated with it yet.
 
 **How it is known that it does what Monaco does:** Monaco itself was recorded, with its own tests and with random sessions, and C
 plays them again. Of 116,571 random sessions of editing two were different, for [a reason that is written](docs/DIVERGENCES.md), as
