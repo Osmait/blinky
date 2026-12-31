@@ -15,7 +15,7 @@ it. The simple way is to copy [LICENSE](LICENSE) and this file, whole. What each
 | `blinky_treesitter` | The `LICENSE` files of each package of `modules/treesitter/sources/` that it links, and `modules/treesitter/queries/NOTICE` |
 | The package for the web | The ones of the core and of its grammars. The package has both files inside |
 
-What is only in `parity/`, `data/unicode/` and `tests/` never goes in an app.
+What is only in `parity/`, `data/unicode/`, `tests/` and `site/` never goes in an app.
 
 ## What there is
 
@@ -43,6 +43,7 @@ What is only in `parity/`, `data/unicode/` and `tests/` never goes in an app.
 | Keys and texts of the tests of the Vim mode of CodeMirror 5, without what they expect | `parity/recorded/vim-codemirror.tsv` | 5 | MIT, below |
 | The logarithm of FDLIBM | `table_logarithm` in `src/features/diff_table.c` | 5.3 | The notice below |
 | The letters that look like one of ASCII in each language, and the ones that are not seen, as VS Code has them | `src/language/lookalike_tables.h` | the commit below | MIT |
+| The fonts of the web site, cut to the letters that it uses: Archivo, Cantarell, Roboto Flex, Adwaita Mono, JetBrains Mono and Maple Mono | `site/fonts/` | 2.001, 0.311, 3.100, 34.8.0, 2.304 and 7.900 | SIL Open Font License 1.1, in `site/fonts/OFL.txt` |
 | What the tests of VS Code about text do and expect | `parity/recorded/` | `efda38e70c05a91a89e6d8261990aa2463b935bd` | MIT |
 
 ## Unicode License V3
