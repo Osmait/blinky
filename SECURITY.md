@@ -2,12 +2,8 @@
 
 ## Telling a hole
 
-**Do not open an issue for it.** Everybody reads those.
-
-<!-- OWNER: choose one before this is public, and take the other one and this comment out. -->
-
-> **To be chosen by the owner:** the button "Report a vulnerability" of the Security page of this repository, or an address
-> that is only for this.
+**Do not open an issue for it.** Everybody reads those. Press "Report a vulnerability" in the
+[Security page](https://github.com/Osmait/blinky/security) of this repository: only who keeps the project reads what goes there.
 
 Say what somebody could do with it, the version or the commit, and the smallest text, file or message that shows it. You will
 be told when it is corrected, and your name goes in the change log if you want it there.

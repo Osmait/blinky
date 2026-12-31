@@ -17,11 +17,9 @@ This is for everybody who takes part here: in issues, in pull requests and in an
 - Showing the private data of somebody without their permission.
 - Going on when somebody asked to stop.
 
-**If something happens**, tell who keeps the project, in private:
-
-<!-- OWNER: choose how, before this is public. -->
-
-> **To be chosen by the owner:** an address for this.
+**If something happens**, tell who keeps the project, in private: press "Report a vulnerability" in the
+[Security page](https://github.com/Osmait/blinky/security), and begin with "Conduct". It is the only way here that nobody else
+reads. If it is about who keeps the project, tell GitHub, with "Report content" beside what was written.
 
 What you tell stays between you and them. They may ask for an apology, delete what was written, or leave somebody out, for some
 time or for good. Who keeps the project follows the same rules.

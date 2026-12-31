@@ -9,7 +9,7 @@ the check of each night does too. It was made with gpuzi 0.4.0,
 `0da6b6e`, which has to be in `build/gpuzi`:
 
 ```sh
-mkdir -p build/gpuzi && git -C ../gpuzi archive 0da6b6e | tar -x -C build/gpuzi
+git clone https://github.com/Osmait/gpuzi build/gpuzi && git -C build/gpuzi checkout 0da6b6e
 cd examples/window
 zig build test
 zig build -Doptimize=safe --prefix ../../build/window
