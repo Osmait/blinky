@@ -264,6 +264,66 @@ static void test_another_one_deletes_what_went_out(void) {
     }
 }
 
+// One that has no room, after another person did something that is not seen in this text: the text
+// of before has another number then, and it is the same text (#786).
+static void test_a_refused_one_after_others(void) {
+    static const char *const accepted[] = {"\nx\nfoo", "foo\nx\nfoo"};
+    static const char *const others[] = {"\nx\nfour", "four\nx\nfour"};
+    static const blk_selection cursors[] = {{.anchor = 3, .cursor = 3}, {.anchor = 0, .cursor = 0}};
+    const blk_piece foo = {.text = (const uint8_t *)"foo", .text_bytes = 3};
+    const blk_piece four = {.text = (const uint8_t *)"four", .text_bytes = 4};
+    for (uint32_t moments = 0; moments < 8U; moments += 1) {
+        const uint32_t moment = moments % 4U;
+        const uint32_t more = moments / 4U;
+        steps self;
+        steps_open(&self, "\nx\n");
+        TEST_CHECK(blk_editor_select(self.mine.editor, cursors, 1U + more, NULL) == BLK_OK);
+        desk_types(&self.mine, "f");
+        steps_theirs_out(&self);
+        if (moment == 1U) steps_theirs_out_too(&self);
+        const blk_proposal words[] = {{.label = foo, .insert = foo, .id = 1},
+            {.label = four, .insert = four, .id = 2}, steps_too_long("fox")};
+        TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+        TEST_CHECK(steps_answer(&self, words, 3) == BLK_OK);
+        const uint32_t too_long = steps_proposal_at(&self, STEPS_TOO_LONG);
+        const uint32_t second = steps_proposal_at(&self, 2);
+        TEST_CHECK(too_long != BLK_COMPLETION_NONE && second != BLK_COMPLETION_NONE);
+        steps_refused(&self, too_long, false);
+        // It can be done again, and one that fits goes in.
+        if (moment == 2U) steps_theirs_out_too(&self);
+        steps_refused(&self, too_long, false);
+        blk_completion_accept accept = {.size = sizeof(accept), .flags = BLK_ACCEPT_WITH_OTHERS};
+        TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+        desk_text_is(&self.mine, accepted[more]);
+        if (moment == 3U) steps_theirs_out_too(&self);
+        accept.flags = BLK_ACCEPT_INSTEAD;
+        steps_refused(&self, too_long, true);
+        steps_refused(&self, too_long, true);
+        while (accept.at != second) {
+            TEST_CHECK(blk_completion_other(self.completion, 1, &accept.at) == BLK_OK);
+        }
+        TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+        desk_text_is(&self.mine, others[more]);
+        steps_close(&self);
+    }
+}
+
+// The same mistake was where a replacement of all goes back in the middle.
+static void test_a_stopped_replacement_after_others(void) {
+    uint32_t stopped = 0;
+    for (uint32_t short_steps = 0; short_steps < 64U; short_steps += 1) {
+        steps self;
+        steps_open(&self, "e e e e");
+        const blk_selection second = {.anchor = 2, .cursor = 3};
+        TEST_CHECK(blk_editor_select(self.mine.editor, &second, 1, NULL) == BLK_OK);
+        steps_theirs_out(&self);
+        steps_theirs_out_too(&self);
+        stopped += steps_replace_stops(&self, short_steps) ? 1U : 0U;
+        steps_close(&self);
+    }
+    TEST_CHECK(stopped > 1U && stopped < 64U);
+}
+
 // What another person wrote before the proposals were asked goes out with the word, as any other
 // text, also when they are asked again by the one that was accepted.
 static void test_others_wrote_before_asking(void) {
@@ -312,6 +372,8 @@ int main(void) {
         TEST_CASE(test_another_one_writes_among_the_letters),
         TEST_CASE(test_another_one_changes_the_word_first),
         TEST_CASE(test_another_one_deletes_what_went_out),
+        TEST_CASE(test_a_refused_one_after_others),
+        TEST_CASE(test_a_stopped_replacement_after_others),
         TEST_CASE(test_others_wrote_before_asking),
         TEST_CASE(test_accepting_beside_others_without_places),
     };

@@ -24,6 +24,8 @@ typedef struct desk {
 
 /// `person` is zero without the module. Who has a text is the one who starts the session.
 void desk_open(desk *self, const char *text, uint64_t person);
+/// The same, and the text may not have more bytes than those.
+void desk_open_with(desk *self, const char *text, uint64_t person, uint64_t text_bytes_max);
 void desk_close(desk *self);
 
 uint32_t desk_text(const desk *self, uint8_t *text);

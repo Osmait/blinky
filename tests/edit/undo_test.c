@@ -55,6 +55,40 @@ static void a_group_is_found_both_ways(void) {
     free(memory);
 }
 
+// Who knows that a text came back asks by the number that the group ended with, whatever number the
+// text has now. And after redo gave it another one, the group is found by it.
+static void a_group_is_found_by_its_end(void) {
+    void *memory = NULL;
+    bk_undo undo = undo_make(&memory, 4, 16);
+    const bk_cursor before[2] = {at(1), at(5)};
+    const bk_cursor after[1] = {at(3)};
+    uint32_t count = 0;
+    TEST_CHECK(bk_undo_side(&undo, 10, true, &count) == NULL);
+    for (uint32_t group = 0; group < 2U; group += 1) {
+        bk_undo_open(&undo, 10 + group, before, 2);
+        bk_undo_close(&undo, 11 + group, after, 1);
+    }
+    for (uint32_t turn = 0; turn < 2U; turn += 1) {
+        const uint64_t end = turn == 0 ? 12 : 15;
+        const bk_selection *found = bk_undo_side(&undo, end, true, &count);
+        TEST_CHECK(found != NULL && count == 2);
+        TEST_CHECK(found[1].place.column == 5);
+        found = bk_undo_side(&undo, end, false, &count);
+        TEST_CHECK(found != NULL && count == 1);
+        TEST_CHECK(found[0].place.column == 3);
+        TEST_CHECK(bk_undo_side(&undo, 13, true, &count) == NULL && count == 0);
+        if (turn == 1U) break;
+        // A command that changed nothing left a group after it.
+        bk_undo_open(&undo, 13, before, 2);
+        bk_undo_renumber(&undo, 11, 14); // Not the last one, so it stays.
+        TEST_CHECK(bk_undo_side(&undo, 11, true, &count) != NULL);
+        bk_undo_renumber(&undo, 12, 15);
+        TEST_CHECK(bk_undo_side(&undo, 12, true, &count) == NULL);
+    }
+    bk_memory_allow(memory, undo_bytes);
+    free(memory);
+}
+
 // Old groups go when their room is needed, and so do the ones that do not fit.
 static void old_groups_are_forgotten(void) {
     void *memory = NULL;
@@ -235,6 +269,7 @@ static void any_group_is_the_one_of_the_slow_way(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_group_is_found_both_ways),
+        TEST_CASE(a_group_is_found_by_its_end),
         TEST_CASE(old_groups_are_forgotten),
         TEST_CASE(a_long_group_keeps_what_was_before),
         TEST_CASE(too_many_after_an_edit_bring_nothing_back),

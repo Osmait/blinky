@@ -21,6 +21,7 @@
 #include "rules/grammar.h"
 #include "rules/names.h"
 #include "text/anchors.h"
+#include "text/author.h"
 #include "text/blocks.h"
 #include "text/change.h"
 #include "text/document.h"
@@ -270,18 +271,29 @@ bool bk_completion_will_type(bk_completion *self, bk_name text, bk_name commits)
 // Accepting --------------------------------------------------------------------------------------
 
 // The text of a proposal was refused after its edits went in: they go back, as if nobody had
-// accepted it.
-static void accept_back(bk_completion *self, uint64_t content) {
+// accepted it. False if there is no room even for that: they stay, and the person may still undo
+// them.
+static bool accept_back(bk_completion *self, uint64_t content) {
     bk_document *document = self->editor->document;
-    BK_ASSERT(document->content != content);
+    const uint64_t edited = document->content;
+    BK_ASSERT(edited != content);
     const bk_done undone = bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_UNDO});
-    // Without nodes even for that, they stay, and the person may still undo them.
-    BK_ASSERT((undone.result == BK_OK) == (document->content == content));
-    if (undone.result == BK_OK) bk_document_redo_forget(document);
+    // The text of before may have another number now: `bk_author_others_unseen`.
+    const bool is_same = document->content == content;
+    if (undone.result != BK_OK) {
+        BK_ASSERT(!is_same);
+        return false;
+    }
+    BK_ASSERT(is_same || bk_author_forgets(document, content));
+    bk_document_redo_forget(document);
+    bk_editor_group_undone(self->editor, edited);
+    return true;
 }
 
-// The edits and the text of the proposal. If the text does not fit, the edits go back.
-static bk_done accept_run(bk_completion *self, const bk_completion_accept *accept, uint32_t item) {
+// The edits and the text of the proposal. If the text does not fit, the edits go back, and if that
+// does not fit either, they stay.
+static bk_done accept_run(
+    bk_completion *self, const bk_completion_accept *accept, uint32_t item, bool *stays) {
     const bk_completion_item *one = &self->list.items[item];
     bk_snippet_values values = *accept->values;
     bk_snippet_insert insert = {.is_keeping_blanks = (one->flags & BK_COMPLETION_KEEPS_BLANKS) != 0,
@@ -290,6 +302,7 @@ static bk_done accept_run(bk_completion *self, const bk_completion_accept *accep
         .values = &values};
     BK_ASSERT(item < self->list.count);
     BK_ASSERT(accept->edits_count <= self->edits_max);
+    *stays = false;
     accept_range(self, accept, one, &insert);
     bk_document *document = self->editor->document;
     const uint64_t content = document->content;
@@ -309,7 +322,7 @@ static bk_done accept_run(bk_completion *self, const bk_completion_accept *accep
     if (has_edits) bk_document_keep(document, false);
     accept->values->random[0] = values.random[0];
     accept->values->random[1] = values.random[1];
-    if (!accept_is_in(&done) && has_edits) accept_back(self, content);
+    if (!accept_is_in(&done) && has_edits) *stays = !accept_back(self, content);
     return done;
 }
 
@@ -393,54 +406,82 @@ bk_result bk_completion_preview(bk_completion *self, const bk_completion_accept 
     return bk_snippet_preview(self->editor, &insert, range, text, text_bytes_max, bytes);
 }
 
-// It was refused, and it is as if nobody had accepted it. `suffix` is where the anchors of the text
-// after the cursor were, if it had them.
-static void accept_refused(bk_completion *self, const bk_completion *before, uint64_t content,
-    bk_completion_suffix_place suffix) {
-    bk_document *document = self->editor->document;
-    BK_ASSERT(self->editor == before->editor);
+// What there was before accepting one.
+typedef struct accept_before {
+    const bk_completion *seen;
+    bk_completion_suffix_place suffix; // The anchors of the text after the cursor, if it had them.
+    bk_group_before group;             // With the number of the text.
+    bool was_undone;                   // The last one went out, for this one to take its place.
+} accept_before;
+
+// The text is the one of before, and somebody else may have done something that is not seen in it.
+// Then undo gave it another number, which is of the same text.
+static void accept_text_is_back(bk_completion *self, bk_group_before *group) {
+    const uint64_t content = self->editor->document->content;
+    BK_ASSERT(
+        content == group->content || bk_author_forgets(self->editor->document, group->content));
+    if (content == group->content) return;
+    BK_SEEN(ACCEPT_BACK_WITH_OTHERS);
+    if (self->others.after == group->content) self->others.after = content;
+    if (self->others.content == group->content) self->others.content = content;
+    group->content = content;
+}
+
+// It was refused, and it is as if nobody had accepted it. `stays` if its edits did not go back.
+static void accept_refused(bk_completion *self, const accept_before *before, bool stays) {
+    bk_group_before group = before->group;
+    bool is_back = !stays;
+    BK_ASSERT(self->editor == before->seen->editor);
     BK_ASSERT(self->mode == BK_COMPLETION_IDLE);
-    const bool was_undone = document->content != content;
-    if (was_undone) (void)bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_REDO});
-    const bool is_back = document->content == content;
+    if (is_back && before->was_undone) {
+        // If its edits went in and out, there is nothing to do again.
+        is_back = bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_REDO}).result == BK_OK;
+        if (is_back) bk_editor_group_redone(self->editor, group.content);
+    }
     const bk_completion_suffix now = self->suffix;
     bk_completion_follow(self);
     const bk_completion seen = *self;
-    *self = *before;
+    *self = *before->seen;
     self->last = seen.last;
     self->last_hash = seen.last_hash;
     self->last_state = seen.last_state;
     self->last_version = seen.last_version;
+    if (is_back) accept_text_is_back(self, &group);
+    bk_editor_group_back(self->editor, &group);
     // `accept_suffix_back` may have put another anchor in its place, also if the person had already
     // taken back the last one.
-    const bool is_same = now.has_anchors == before->suffix.has_anchors &&
-                         now.after.index == before->suffix.after.index &&
-                         now.after.age == before->suffix.after.age;
-    if (!was_undone && is_same) return;
+    const bk_completion_suffix *old = &before->seen->suffix;
+    const bool is_same = now.has_anchors == old->has_anchors &&
+                         now.after.index == old->after.index && now.after.age == old->after.age;
+    if (!before->was_undone && !stays && is_same) return;
     // The anchor of the one that was there went away with it.
     BK_SEEN(ACCEPT_UNDONE);
     self->suffix = now;
-    if (!is_back || !before->suffix.has_anchors) return;
+    if (!is_back || !old->has_anchors) return;
     bk_completion_suffix_end(self);
-    self->suffix = before->suffix;
-    bk_completion_suffix_put(self, suffix);
+    self->suffix = *old;
+    bk_completion_suffix_put(self, before->suffix);
 }
 
-// Takes out the last one, for another one to go in its place. If that is not possible, it stays,
-// and `before` is what there was.
-static bk_done accept_last_out(
-    bk_completion *self, const bk_completion *before, bk_completion_suffix_place suffix) {
-    const uint64_t content = self->editor->document->content;
+// Takes out the last one, for another one to go in its place. If that is not possible, it stays.
+static bk_done accept_last_out(bk_completion *self, accept_before *before) {
     const uint64_t bytes = self->others.bytes;
-    BK_ASSERT(self->editor == before->editor);
-    BK_ASSERT(self->others.at == before->others.at);
+    const uint64_t content = before->group.content;
+    BK_ASSERT(self->editor == before->seen->editor);
+    BK_ASSERT(self->editor->document->content == content);
+    // If not, the person did it already.
+    before->was_undone = self->others.is_on && content != self->others.content;
     bk_done done = accept_undo(self);
-    if (done.result != BK_OK || accept_text_bytes(self) == bytes) return done;
+    if (done.result != BK_OK) return done;
+    if (accept_text_bytes(self) == bytes) {
+        if (before->was_undone) bk_editor_group_undone(self->editor, content);
+        return done;
+    }
     // Another person deleted a letter that the last one had taken out. It does not come back, so
     // what this one takes the place of would be other letters.
     BK_SEEN(OTHER_WITHOUT_LETTERS);
     bk_completion_end(self, false);
-    accept_refused(self, before, content, suffix);
+    accept_refused(self, before, false);
     self->others.is_on = false;
     done = (bk_done){.result = BK_NOTHING_TO_DO};
     return done;
@@ -459,9 +500,10 @@ static void accept_waits(bk_completion *self, uint64_t content_before) {
 bk_completion_accepted bk_completion_accept_one(
     bk_completion *self, const bk_completion_accept *accept) {
     bk_document *document = self->editor->document;
-    const bk_completion before = *self;
-    const uint64_t content = document->content;
-    const bk_group_before group = bk_editor_group_before(self->editor);
+    const bk_completion seen = *self;
+    accept_before before = {.seen = &seen,
+        .suffix = bk_completion_suffix_at(self),
+        .group = bk_editor_group_before(self->editor)};
     BK_ASSERT(accept->values != NULL);
     BK_ASSERT(accept->at < self->model.shown_count);
     const uint32_t item = bk_completion_model_item(&self->model, accept->at);
@@ -486,11 +528,10 @@ bk_completion_accepted bk_completion_accept_one(
         .is_other_mode = is_other_mode,
         .content = document->content,
         .bytes = accept_text_bytes(self),
-        .suffix = self->suffix};
-    const bk_completion_suffix_place suffix = bk_completion_suffix_at(self);
-    others.suffix_place = suffix;
+        .suffix = self->suffix,
+        .suffix_place = before.suffix};
     if (accept->is_instead) {
-        accepted.done = accept_last_out(self, &before, suffix);
+        accepted.done = accept_last_out(self, &before);
         if (accepted.done.result != BK_OK) return accepted;
         others = self->others;
         others.at = accept->at;
@@ -509,10 +550,10 @@ bk_completion_accepted bk_completion_accept_one(
     bk_completion_end(self, false);
     if (accept->is_instead) bk_completion_follow(self);
     const uint64_t content_before = document->content;
-    accepted.done = accept_run(self, &mine, item);
+    bool stays = false;
+    accepted.done = accept_run(self, &mine, item, &stays);
     if (!accept_is_in(&accepted.done)) {
-        accept_refused(self, &before, content, suffix);
-        bk_editor_group_back(self->editor, &group);
+        accept_refused(self, &before, stays);
         return accepted;
     }
     others.step = bk_document_step(document, content_before, BK_RECORD_OTHERS);

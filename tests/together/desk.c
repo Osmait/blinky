@@ -13,13 +13,17 @@
 #include <string.h>
 
 void desk_open(desk *self, const char *text, uint64_t person) {
+    desk_open_with(self, text, person, 1U << 20U);
+}
+
+void desk_open_with(desk *self, const char *text, uint64_t person, uint64_t text_bytes_max) {
     *self = (desk){.document = NULL};
     const blk_allocator allocator = app_allocator(&self->memory);
     TEST_CHECK(blk_document_create(&(blk_document_options){.size = sizeof(blk_document_options),
                                        .allocator = allocator,
                                        .text = (const uint8_t *)text,
                                        .text_bytes = strlen(text),
-                                       .text_bytes_max = 1U << 20U},
+                                       .text_bytes_max = text_bytes_max},
                    &self->document) == BLK_OK);
     if (person > 0) {
         const blk_together_options options = {.size = sizeof(options),

@@ -626,6 +626,13 @@ bk_group_before bk_editor_group_before(const bk_editor *editor);
 /// each command; it is for who does more than one, or ends the group by itself.
 void bk_editor_group_back(bk_editor *editor, const bk_group_before *before);
 
+/// Undo took out the last group, or redo did it again, and the caller knows that the text is the
+/// one that the group had there. Its number may be another one, as others did something that is not
+/// seen in it (`bk_author_others_unseen`), and then only the caller can say that the selections of
+/// then are of this text. `content_after` is the number that the group ended with.
+void bk_editor_group_undone(bk_editor *editor, uint64_t content_after);
+void bk_editor_group_redone(bk_editor *editor, uint64_t content_after);
+
 /// The new cursors of `editor->cursors` become the cursors, joined, as `setStates` of Monaco.
 bk_done bk_editor_take(bk_editor *editor);
 

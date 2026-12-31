@@ -168,6 +168,10 @@ same groups.
 - So no number says whether a step was undone. Who has to know it, as an open snippet or a proposal whose other edits come
   late, keeps a `bk_step`: the first count of its record, which undo and redo leave as it is. `bk_document_is_taken_back` looks
   for it in halves, as the counts go up along the records.
+- And no number says that a text is back. A command that was refused in the middle, as a proposal with no room after its other
+  edits, or a replacement of all, takes back what it did, and the text may have another number then. It is the same text, as
+  nobody wrote meanwhile, and who took it back says so to the editor: `bk_editor_group_undone` puts the selections of then,
+  which undo alone would not.
 - After an edit of others, the selections that undo would give back are of another text. The cursor goes to what
   changed.
 
@@ -209,8 +213,9 @@ p50), undoing one is 3.2 µs more (3.9 µs), and a key of another person takes 2
   others (`steps.c`), one writes snippets and accepts proposals, and undoes them: a snippet is open only while its text is
   there, and the late edits of a proposal go in only while the proposal is. In a third of those the other person writes at the
   cursor or among the letters before it, before the answer, before a letter and before accepting, also the ends of pairs or the
-  same letter again, and all of it is there after a proposal is accepted. `together_editors_fuzz` does the same with what
-  libFuzzer says.
+  same letter again, and all of it is there after a proposal is accepted. Some proposals are longer than the text may be, and
+  some replacements of all stop in the middle, also after a change of the other person that is not seen here: the text, the
+  cursors and the list are as before. `together_editors_fuzz` does the same with what libFuzzer says.
 - **The same undo**: two editors get the same commands, one with the module and one without. Text, cursors, `can_undo`
   and every step of undo are equal.
 - **Small limits**: the same sessions with room for almost nothing, that reserves when it is asked to.

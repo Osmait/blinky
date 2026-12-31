@@ -55,6 +55,15 @@ void bk_undo_close(bk_undo *undo, uint64_t content_after, const bk_cursor *curso
 /// leaves the cursors where their anchors go.
 void bk_undo_close_unknown(bk_undo *undo, uint64_t content_after);
 
+/// Undo or redo of the group that ended with this content gave back a text that the caller knows:
+/// the selections of that side, or NULL if none is known. The text may have another number than
+/// then.
+const bk_selection *bk_undo_side(
+    const bk_undo *undo, uint64_t content_after, bool is_before, uint32_t *count);
+
+/// The text after the last group has this number now, and it had the other one.
+void bk_undo_renumber(bk_undo *undo, uint64_t content_after, uint64_t content_now);
+
 /// The selections of the group that goes from one content to the other, by undo or by redo, or
 /// NULL if none is known. They are valid until the next change of `undo`.
 const bk_selection *bk_undo_find(

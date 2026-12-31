@@ -73,6 +73,10 @@ void bk_author_others(bk_document *document);
 /// is the same, but undo and redo will not give back any of the ones before.
 void bk_author_others_unseen(bk_document *document);
 
+/// Whether undo and redo do not give back that number of the text, as others did something after
+/// it.
+bool bk_author_forgets(const bk_document *document, uint64_t content);
+
 /// Asks the author for a whole step: some records of the end of undo, or of the start of redo.
 bk_result bk_author_undo(
     bk_document *document, uint32_t count, uint32_t flags, uint64_t *missing_bytes);

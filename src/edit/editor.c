@@ -1338,6 +1338,37 @@ void bk_editor_group_back(bk_editor *editor, const bk_group_before *before) {
     if (before->is_open) bk_document_group_open(editor->document);
 }
 
+static void editor_group_side(bk_editor *editor, uint64_t content_after, bool is_before) {
+    uint32_t count = 0;
+    BK_ASSERT(editor->version == editor->document->version);
+    const bk_selection *saved = bk_undo_side(&editor->undo, content_after, is_before, &count);
+    // Without the focus, undo does not move the cursors of an editor.
+    if (saved == NULL || !editor->has_focus) return;
+    BK_ASSERT(count > 0);
+    BK_ASSERT(count <= editor->cursors.count_max);
+    bk_cursors_next_start(&editor->cursors);
+    for (uint32_t index = 0; index < count; index += 1) {
+        bk_cursors_next_add(&editor->cursors, bk_cursor_of(saved[index]));
+    }
+    (void)bk_editor_take(editor);
+    bk_editor_settle(editor);
+}
+
+void bk_editor_group_undone(bk_editor *editor, uint64_t content_after) {
+    BK_ASSERT(editor->document != NULL);
+    BK_ASSERT(editor->document->content != content_after);
+    editor_group_side(editor, content_after, true);
+}
+
+void bk_editor_group_redone(bk_editor *editor, uint64_t content_after) {
+    const uint64_t content = editor->document->content;
+    BK_ASSERT(content >= content_after);
+    BK_ASSERT(editor->version == editor->document->version);
+    editor_group_side(editor, content_after, false);
+    // So the next undo of it knows its selections too.
+    if (content != content_after) bk_undo_renumber(&editor->undo, content_after, content);
+}
+
 static bk_done editor_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(command->kind <= BK_DO_REPLACE_MATCHES);
     BK_ASSERT(command->kind != BK_DO_SEQUENCE_CONTINUE);

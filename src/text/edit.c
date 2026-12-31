@@ -1109,7 +1109,7 @@ static bk_result author_go(
     }
     if (!is_redo) answer->tag = bk_history_at(history, history->undo_count)->tag;
     // The text of that number did not have what the others wrote since then.
-    if (document->content < document->authorship.content) {
+    if (bk_author_forgets(document, document->content)) {
         document->content = bk_document_content_next(document);
     }
     document->authorship.goes_on = false;

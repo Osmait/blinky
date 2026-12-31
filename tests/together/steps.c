@@ -21,7 +21,7 @@ static blk_piece piece(const char *text) {
 }
 
 void steps_open(steps *self, const char *text) {
-    desk_open(&self->mine, text, 5);
+    desk_open_with(&self->mine, text, 5, STEPS_TEXT_MAX);
     desk_open(&self->other, "", 9);
     TEST_CHECK(desk_gets(&self->other, &self->mine));
     const blk_allocator allocator = app_allocator(&self->mine.memory);
@@ -32,7 +32,8 @@ void steps_open(steps *self, const char *text) {
         .size = sizeof(picks), .selection = BLK_PICKS_RECENT, .allocator = allocator};
     TEST_CHECK(blk_picks_create(&picks, &self->picks) == BLK_OK);
     const blk_completion_options options = {.size = sizeof(options),
-        .items_max = 4,
+        .items_max = 8,
+        .text_bytes_max = STEPS_TEXT_MAX * 2U,
         .allocator = allocator,
         .editor = self->mine.editor,
         .picks = self->picks};
@@ -108,6 +109,126 @@ static void other_writes(const steps *self, uint64_t start, uint64_t end, const 
 void steps_other(const steps *self, uint64_t start, uint64_t end, const char *text) {
     other_writes(self, start, end, text);
     TEST_CHECK(desk_gets(&self->mine, &self->other));
+}
+
+void steps_theirs_out(const steps *self) {
+    TEST_CHECK(desk_gets(&self->mine, &self->other));
+    TEST_CHECK(desk_gets(&self->other, &self->mine));
+    const uint64_t end = blk_text_end(blk_document_text(self->mine.document)).byte;
+    steps_other(self, end, end, "z");
+    const blk_edit edit = {.start = end, .end = end + 1U};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self->mine.document, &command, NULL) == BLK_OK);
+}
+
+void steps_theirs_out_too(const steps *self) {
+    static uint8_t text[DESK_TEXT_MAX];
+    const uint32_t size = desk_text(&self->other, text);
+    // They may know by now that it is out.
+    if (size == 0 || text[size - 1U] != 'z') return;
+    steps_other(self, size - 1U, size, "");
+}
+
+blk_proposal steps_too_long(const char *label) {
+    static uint8_t text[STEPS_TEXT_MAX];
+    memset(text, 'x', sizeof(text));
+    return (blk_proposal){.label = piece(label),
+        .insert = {.text = text, .text_bytes = sizeof(text)},
+        .id = STEPS_TOO_LONG};
+}
+
+uint32_t steps_proposal_at(const steps *self, uint32_t id) {
+    blk_completion_item item = {.id = 0};
+    uint32_t at = 0;
+    while (blk_completion_get(self->completion, at, &item) == BLK_OK) {
+        if (item.id == id) return at;
+        at += 1;
+    }
+    return BLK_COMPLETION_NONE;
+}
+
+void steps_refused(const steps *self, uint32_t at, bool is_instead) {
+    static uint8_t text[DESK_TEXT_MAX];
+    static uint8_t now[DESK_TEXT_MAX];
+    const blk_unit_edit edit = {.range = {.line = 0}, .text = piece("import\n")};
+    // Which one goes in the place of the last one is chosen one by one.
+    uint32_t chosen = BLK_COMPLETION_NONE;
+    while (is_instead && chosen != at) {
+        TEST_CHECK(blk_completion_other(self->completion, 1, &chosen) == BLK_OK);
+    }
+    const blk_completion_state state = proposals_state(self);
+    const blk_completion_accept accept = {.size = sizeof(accept),
+        .at = at,
+        .flags = is_instead ? BLK_ACCEPT_INSTEAD : 0U,
+        .edits_count = is_instead ? 0U : 1U,
+        .edits = is_instead ? NULL : &edit};
+    const uint32_t size = desk_text(&self->mine, text);
+    blk_selection before = {.anchor = 0};
+    blk_selection after = {.anchor = 0};
+    const uint32_t cursors = blk_editor_selections(self->mine.editor, &before, 1);
+    const blk_result refused = blk_completion_accept_one(self->completion, &accept, NULL);
+    // The other person deleted a letter that the last one had taken out: nothing goes in its place.
+    const bool is_over = is_instead && refused == BLK_NOTHING_TO_DO;
+    TEST_CHECK(is_over || refused == BLK_LIMIT_REACHED);
+    TEST_CHECK(desk_text(&self->mine, now) == size && memcmp(text, now, size) == 0);
+    TEST_CHECK(blk_editor_selections(self->mine.editor, &after, 1) == cursors);
+    TEST_CHECK(after.anchor == before.anchor && after.cursor == before.cursor);
+    const blk_completion_state left = proposals_state(self);
+    TEST_CHECK(left.seen == state.seen && left.count == state.count);
+    TEST_CHECK(left.selected == state.selected);
+    TEST_CHECK(left.others_are_ready == (is_over ? 0U : state.others_are_ready));
+}
+
+static void read_only_set(const steps *self, bool is_read_only) {
+    blk_editor_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_editor_settings_get(self->mine.editor, &settings) == BLK_OK);
+    settings.flags &= ~BLK_SETTING_READ_ONLY;
+    if (is_read_only) settings.flags |= BLK_SETTING_READ_ONLY;
+    TEST_CHECK(blk_editor_settings_set(self->mine.editor, &settings) == BLK_OK);
+}
+
+static void finding_wait(blk_finding *finding) {
+    for (uint32_t calls = 0; blk_finding_step(finding, 256) == 0; calls += 1) {
+        TEST_CHECK(calls < 100000U);
+    }
+}
+
+bool steps_replace_stops(steps *self, uint32_t short_steps) {
+    static uint8_t text[DESK_TEXT_MAX];
+    static uint8_t now[DESK_TEXT_MAX];
+    blk_selection before[DESK_SELECTIONS_MAX];
+    blk_selection after[DESK_SELECTIONS_MAX];
+    blk_finding *finding = NULL;
+    const blk_finding_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&self->mine.memory),
+        .text_bytes_max = 64,
+        .matches_max = 64,
+        .edits_max = 1,
+        .written_bytes_max = 64};
+    TEST_CHECK(blk_finding_create(&options, &finding) == BLK_OK);
+    TEST_CHECK(blk_finding_open(finding, self->mine.editor) == BLK_OK);
+    const blk_finding_asked asked = {
+        .size = sizeof(asked), .text = piece("e"), .replacement = piece("ie")};
+    TEST_CHECK(blk_finding_change(finding, &asked) == BLK_OK);
+    finding_wait(finding);
+    const uint32_t size = desk_text(&self->mine, text);
+    const uint32_t cursors = blk_editor_selections(self->mine.editor, before, DESK_SELECTIONS_MAX);
+    TEST_CHECK(blk_finding_do(finding, BLK_FINDING_REPLACE_ALL, 0) == BLK_OK);
+    for (uint32_t step = 0; step < short_steps; step += 1) (void)blk_finding_step(finding, 1);
+    read_only_set(self, true);
+    finding_wait(finding);
+    read_only_set(self, false);
+    blk_finding_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_finding_get(finding, &state) == BLK_OK);
+    const bool is_stopped = state.result != BLK_OK;
+    if (is_stopped) {
+        TEST_CHECK(state.result == BLK_BUSY);
+        TEST_CHECK(desk_text(&self->mine, now) == size && memcmp(text, now, size) == 0);
+        TEST_CHECK(blk_editor_selections(self->mine.editor, after, DESK_SELECTIONS_MAX) == cursors);
+        TEST_CHECK(memcmp(before, after, cursors * sizeof(before[0])) == 0);
+    }
+    blk_finding_destroy(finding);
+    return is_stopped;
 }
 
 // At random --------------------------------------------------------------------------------------
@@ -274,7 +395,7 @@ static void accepts_with_company(session *self) {
     const steps *all = &self->steps;
     const blk_proposal words[] = {{.label = piece("foo"), .insert = piece("foo"), .id = 1},
         {.label = piece("f(o)"), .insert = piece("f(o)"), .id = 2},
-        {.label = piece("fooo"), .insert = piece("fooo"), .id = 3}};
+        {.label = piece("fooo"), .insert = piece("fooo"), .id = 3}, steps_too_long("fooooo")};
     written_forget(self);
     if (next(self) % 2U == 0) {
         // The rest of a word after the cursor, which the mode `replace` takes out.
@@ -285,7 +406,7 @@ static void accepts_with_company(session *self) {
     desk_types(&all->mine, typed[next(self) % 6U]);
     TEST_CHECK(blk_completion_ask(all->completion, 0) == BLK_OK);
     other_writes_there(self);
-    if (steps_answer(all, words, 3) != BLK_OK) return;
+    if (steps_answer(all, words, 4) != BLK_OK) return;
     other_writes_there(self);
     // What they write between two letters is only seen with the second one.
     for (uint32_t time = 0; time < 2U; time += 1) {
@@ -297,7 +418,19 @@ static void accepts_with_company(session *self) {
     // Of BLK_ACCEPT_OTHER_MODE and BLK_ACCEPT_WITH_OTHERS, and most times both.
     const uint32_t flags = (next(self) % 4U) | (next(self) % 2U == 0 ? 3U : 0U);
     if (proposals_state(all).seen != BLK_COMPLETION_OPEN) return;
-    blk_completion_accept accept = {.size = sizeof(accept), .flags = flags};
+    if (next(self) % 4U == 0) {
+        steps_theirs_out(all);
+        if (next(self) % 2U == 0) steps_theirs_out_too(all);
+    }
+    const uint32_t too_long = steps_proposal_at(all, STEPS_TOO_LONG);
+    if (next(self) % 4U == 0 && too_long != BLK_COMPLETION_NONE) {
+        steps_refused(all, too_long, false);
+    }
+    if (proposals_state(all).seen != BLK_COMPLETION_OPEN) return;
+    // The first one that fits.
+    blk_completion_accept accept = {
+        .size = sizeof(accept), .at = too_long == 0 ? 1U : 0U, .flags = flags};
+    if (accept.at >= proposals_state(all).count) return;
     uint64_t written = written_bytes(self);
     blk_selection now = {.anchor = 0};
     TEST_CHECK(blk_editor_selections(all->mine.editor, &now, 1) >= 1);
@@ -311,7 +444,13 @@ static void accepts_with_company(session *self) {
     if (deletes) written = written_bytes(self);
     TEST_CHECK(written_bytes(self) == written);
     other_writes_there(self);
+    if (next(self) % 4U == 0) steps_theirs_out_too(all);
+    const bool is_ready = proposals_state(all).others_are_ready != 0;
+    if (is_ready && next(self) % 4U == 0 && too_long != BLK_COMPLETION_NONE) {
+        steps_refused(all, too_long, true);
+    }
     if (blk_completion_other(all->completion, 1, &accept.at) != BLK_OK) return;
+    if (accept.at == too_long) return;
     accept.flags = BLK_ACCEPT_INSTEAD;
     written = written_bytes(self);
     const blk_result done = blk_completion_accept_one(all->completion, &accept, NULL);
@@ -332,6 +471,10 @@ static void company_run(session *self) {
             const uint64_t place = some_place(self, mine);
             const blk_selection there = {.anchor = place, .cursor = place};
             TEST_CHECK(blk_editor_select(mine->editor, &there, 1, NULL) == BLK_OK);
+        } else if (what == 3) {
+            if (next(self) % 2U == 0) steps_theirs_out(&self->steps);
+            steps_theirs_out_too(&self->steps);
+            (void)steps_replace_stops(&self->steps, next(self) % 32U);
         } else {
             accepts_with_company(self);
         }

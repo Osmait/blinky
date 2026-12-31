@@ -22,6 +22,7 @@
 #include "rules/pattern.h"
 #include "rules/pattern_match.h"
 #include "rules/pattern_parse.h"
+#include "text/author.h"
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
@@ -630,11 +631,19 @@ static bk_result finding_replace_back(bk_finding *self, bk_result result) {
     bk_document *document = self->editor->document;
     BK_ASSERT(!document->is_locked);
     BK_ASSERT(self->snapshot == NULL);
-    if (document->content != self->content) {
+    const uint64_t replaced = document->content;
+    if (replaced != self->content) {
         const bk_result undone = finding_undo(self);
-        // Without nodes even for that, they stay, and the person may still undo them.
-        BK_ASSERT((undone == BK_OK) == (document->content == self->content));
-        if (undone == BK_OK) bk_document_redo_forget(document);
+        const bool is_same = document->content == self->content;
+        // Without nodes even for that, they stay, and the person may still undo them. If they went
+        // back, the text may have another number: `bk_author_others_unseen`.
+        BK_ASSERT(undone == BK_OK || !is_same);
+        BK_ASSERT(undone != BK_OK || is_same || bk_author_forgets(document, self->content));
+        if (undone == BK_OK) {
+            bk_document_redo_forget(document);
+            self->group.content = document->content;
+            bk_editor_group_undone(self->editor, replaced);
+        }
     }
     bk_editor_group_back(self->editor, &self->group);
     // The snapshot was the one of the box, if there is no other one.

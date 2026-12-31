@@ -141,6 +141,12 @@ void bk_author_others_unseen(bk_document *document) {
     if (!self->is_undoing) self->content = document->content_count + 1U;
 }
 
+bool bk_author_forgets(const bk_document *document, uint64_t content) {
+    BK_ASSERT(content <= document->content_count);
+    BK_ASSERT(document->authorship.content <= document->content_count + 1U);
+    return bk_author_is_on(document) && content < document->authorship.content;
+}
+
 bk_result bk_author_undo(
     bk_document *document, uint32_t count, uint32_t flags, uint64_t *missing_bytes) {
     const bk_history *history = &document->history;

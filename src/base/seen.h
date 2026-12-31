@@ -30,6 +30,7 @@
     EACH(PROPOSALS_MOVED) /* another person moved the word of the proposals */ \
     EACH(PROPOSALS_OF_OTHERS) /* or changed its letters, and it is as long as before */ \
     EACH(OTHER_WITHOUT_LETTERS) /* undo of a proposal that does not bring all of its letters */ \
+    EACH(ACCEPT_BACK_WITH_OTHERS) /* a refused one, and the text has another number after it */ \
     EACH(ACCEPT_READ_ONLY) /* a proposal accepted in an editor that is read-only by now */ \
     EACH(ACCEPT_UNDONE) /* what comes after a proposal, back after an undo */ \
     EACH(SCOPES_TOUCH) /* two places to find in that became one */ \

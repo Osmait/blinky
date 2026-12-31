@@ -24,6 +24,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   when they change letters of the word before the cursor and it is as long as before: accepting one **took their correction out**.
   With `BLK_ACCEPT_INSTEAD`, if they deleted a letter that the first proposal had replaced, the next one **deleted others in its
   place**. Now it says BLK_NOTHING_TO_DO, and the first one stays.
+- **Several people**: a proposal that has no room after its other edits went in, or a BLK_FINDING_REPLACE_ALL that stops in the
+  middle, when the last thing that another person did changed nothing in this text, as deleting what was deleted here too. It
+  **stopped the program**. Now it is as if nobody had asked for it, and the cursors are where they were.
 - **Vim**: `BLK_SETTING_READ_ONLY` is for the keys of Vim too. They **wrote in an editor that was read-only**: `dd`, `:s`, `u`, and
   all the others. Now a command that would change the text changes nothing, no register either, and fails with `E21: Cannot make
   changes, 'modifiable' is off`, so it ends a macro, a mapping or a `:g`. No insert starts. With a snippet open, the keys wrote
