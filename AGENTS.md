@@ -68,7 +68,7 @@ fail.
 - A layer includes only the ones below. `docs/ARCHITECTURE.md` has the list.
 - A new dependency needs the approval of the owner first.
 - No scripts: tools are in C and the build is in CMake. JavaScript is only in `oracle/`, `web/`, `examples/web/`,
-  `tests/web/` and `site/`. `docs/adr/0015-javascript-for-the-web.md` says why.
+  `tests/web/` and `site/`. `docs/adr/0015-javascript-for-the-web.md` says why. Rust is only in `rust/`: ADR 0022.
 - Everything in the repository is written in English.
 - Commit or publish only when asked.
 
@@ -107,8 +107,10 @@ catches.
 | `tests/samples/` | Code that breaks a rule on purpose. Each one must be rejected |
 | `tools/tidy/` | The rules of this repository that no compiler checks |
 | `tools/promise/` | Compares the stable part of `blinky.h` with the one of each release that `data/api/` keeps |
+| `tools/rust/` | Writes the raw declarations of `rust/` from the headers, with the target `rust_raw`. **After changing a header** |
 | `tools/unicode/` | Writes `src/base/unicode_tables.h` from `data/unicode/`, with the target `unicode_tables` |
 | `web/` | The package for the web: a layer in C over `blinky.h`, and its JavaScript |
+| `rust/` | The crates for Rust: `blinky-sys`, which compiles the C, and `blinky`, which is safe |
 | `site/` | The web site, which a tool there makes from `docs/`: a home page with a Blinky inside, the documentation, and `llms.txt`. `site/README.md` says the rest |
 | `docs/guide/` | For who uses Blinky. The code of each page is compiled and run by a test |
 | `cmake/` | Warnings, checks, and the list of everything that CI runs |

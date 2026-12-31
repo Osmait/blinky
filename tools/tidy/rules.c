@@ -414,11 +414,16 @@ void tidy_dependency_check(tidy_report *report, const char *path, const char *in
     if (strstr(inventory, row) == NULL) tidy_report_add(report, "dependency_unlisted", path, 0);
 }
 
-// Only JavaScript has places of its own: reading Monaco needs it, and so do the package for the
-// web, with its example and its tests, and the web site (ADR 0015).
+// Only JavaScript and Rust have places of their own. Reading Monaco needs the first one, and so do
+// the package for the web, with its example and its tests, and the web site (ADR 0015). The second
+// one is only for its crates (ADR 0022), and in the project that a language server of Rust reads.
 static bool script_is_allowed(const char *path) {
     static const char *const folders[] = {"web/", "examples/web/", "tests/web/", "site/"};
     BK_ASSERT(path != NULL);
+    if (scan_ends_with(path, ".rs")) {
+        return scan_starts_with(path, "rust/") ||
+               scan_starts_with(path, "tests/lsp/projects/rust/");
+    }
     if (scan_starts_with(path, "oracle/")) return true;
     const bool is_web = scan_ends_with(path, ".js") || scan_ends_with(path, ".mjs") ||
                         scan_ends_with(path, ".d.ts");
@@ -429,7 +434,7 @@ static bool script_is_allowed(const char *path) {
 }
 
 static void check_script(tidy_report *report, const char *path) {
-    static const char *const endings[] = {".js", ".mjs", ".pl", ".py", ".sh", ".ts"};
+    static const char *const endings[] = {".js", ".mjs", ".pl", ".py", ".rs", ".sh", ".ts"};
     if (script_is_allowed(path)) return;
     for (size_t index = 0; index < COUNT(endings); index += 1) {
         if (scan_ends_with(path, endings[index])) {

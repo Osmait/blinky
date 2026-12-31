@@ -9,6 +9,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   ([how](docs/guide/page.md)). The web site and `examples/web/` use it. The core alone is `blinky`, as before.
 - The package has both builds of its module, and `blinky/fast` is the address of the second one. `load` reads its module in node too, without
   being given its bytes, and says what came when an address gives something that is not a module.
+- An app in Rust has two crates in `rust/`: `blinky`, which is safe, and `blinky-sys`, with the raw declarations, which compiles the library with
+  the compiler of the system. A language is a feature, and so is each module ([how](docs/guide/rust.md)). They are not published yet:
+  cargo takes them from git, or from a folder.
 - `site/` has the web site, https://osmait.github.io/blinky/: a home page with a Blinky to try, all the documentation with a search, and
   `llms.txt` for agents. The preset `wasm` makes it, or `node site/build.mjs` after it ([how](site/README.md)). Nothing of it goes in an app.
 - An app that builds Blinky with its own code does not get our warnings: they are only for who works on Blinky (`BLK_DEVELOPER`). With the

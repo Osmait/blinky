@@ -25,9 +25,10 @@ compares what it prints with what the page says.
 19. [The keys of Vim](vim.md): a module that an app may start and stop.
 20. [An editor in a page](page.md): one that is ready, in an element.
 21. [In a web page](web.md): the core alone, for who paints by itself, and which build to choose.
-22. [What is stable](stable.md): what may change, and how you know.
+22. [In Rust](rust.md): two crates, one of them safe, that compile the library by themselves.
+23. [What is stable](stable.md): what may change, and how you know.
 
 `include/blinky.h` says everything about each function, and these pages only the way through them. The code of all the
-pages but the first and the two of the web starts with [app.h](app.h), which has the allocator and four small helpers. Two whole
+pages but the first, the two of the web and the one of Rust starts with [app.h](app.h), which has the allocator and four small helpers. Two whole
 apps are in `examples/`: an editor in a terminal, in C, and one in a window, in Zig. `examples/together.c` is small: two
 people who type at once over a bad network. `examples/large.c` opens a file of any size in a terminal.

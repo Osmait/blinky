@@ -110,7 +110,7 @@ static void folder_check(
 static uint32_t repository_check(void) {
     static const char *const roots[] = {".github", "cmake", "src", "tests", "tools"};
     static const char *const roots_optional[] = {
-        "bench", "docs", "examples", "include", "modules", "oracle", "third_party", "web"};
+        "bench", "docs", "examples", "include", "modules", "oracle", "rust", "third_party", "web"};
     static repository whole;
     static const char *const files[] = {"CMakeLists.txt", "build.zig.zon"};
     static folder_stack stack;
@@ -122,9 +122,9 @@ static uint32_t repository_check(void) {
         "cmake/large_library.cmake", "cmake/lint.cmake", "cmake/lsp.cmake",
         "cmake/lsp_library.cmake", "cmake/simulator.cmake", "cmake/tests_api.cmake",
         "cmake/tests_core.cmake", "cmake/tests_parity.cmake", "cmake/tests_terminal.cmake",
-        "cmake/tools.cmake", "cmake/treesitter.cmake", "cmake/web.cmake", "cmake/guide.cmake",
-        "cmake/together.cmake", "cmake/together_library.cmake", "cmake/vim.cmake",
-        "cmake/vim_library.cmake"};
+        "cmake/rust.cmake", "cmake/tools.cmake", "cmake/treesitter.cmake", "cmake/web.cmake",
+        "cmake/guide.cmake", "cmake/together.cmake", "cmake/together_library.cmake",
+        "cmake/vim.cmake", "cmake/vim_library.cmake"};
     for (size_t index = 0; index < sizeof(parts) / sizeof(parts[0]); index += 1) {
         if (end >= sizeof(whole.build)) stop("too long", parts[index]);
         end += file_read(parts[index], &whole.build[end], sizeof(whole.build) - end);

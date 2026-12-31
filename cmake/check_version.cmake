@@ -1,13 +1,23 @@
 # The version is the same in every place that has it, and each release left its header in `data/api/`:
 # without it nobody checks that what was new in it stays.
 #
-# Usage: cmake -D ROOT=folder -D PACKAGE=file.zon -D CHANGES=file.md -P cmake/check_version.cmake
+# Usage: cmake -D ROOT=folder -D PACKAGE=file.zon -D CHANGES=file.md
+#   -D CRATES=Cargo.toml -P cmake/check_version.cmake
 cmake_minimum_required(VERSION 3.25)
 include("${ROOT}/cmake/version.cmake")
 blinky_version_read("${ROOT}/include/blinky.h" version)
 file(READ "${PACKAGE}" package)
 if(NOT package MATCHES "\\.version = \"([^\"]*)\"" OR NOT CMAKE_MATCH_1 STREQUAL version)
   message(FATAL_ERROR "${PACKAGE} has the version ${CMAKE_MATCH_1}, and blinky.h has ${version}")
+endif()
+file(READ "${CRATES}" crates)
+if(NOT crates MATCHES "\nversion = \"([^\"]*)\"" OR NOT CMAKE_MATCH_1 STREQUAL version)
+  message(FATAL_ERROR "${CRATES} has the version ${CMAKE_MATCH_1}, and the header has ${version}")
+endif()
+# And one crate asks for the other one with it.
+file(READ "${ROOT}/rust/blinky/Cargo.toml" crate)
+if(NOT crate MATCHES "blinky-sys = { version = \"([^\"]*)\"" OR NOT CMAKE_MATCH_1 STREQUAL version)
+  message(FATAL_ERROR "blinky asks for blinky-sys ${CMAKE_MATCH_1}, and the header has ${version}")
 endif()
 # The changes have a title for each version, as `## 0.8: language servers`.
 file(STRINGS "${CHANGES}" titles REGEX "^## [0-9]+\\.[0-9]+")

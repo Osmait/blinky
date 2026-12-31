@@ -97,6 +97,8 @@ static const sample samples_of_places[] = {
     {NULL, "examples/web/a.js", ""},
     {NULL, "tests/web/a.mjs", ""},
     {NULL, "site/a.mjs", ""},
+    {NULL, "rust/blinky/tests/a.rs", ""},
+    {NULL, "tests/lsp/projects/rust/src/a.rs", ""},
     {NULL, "tests/samples/recursion.c", ""},
     {NULL, "tests/outside/main.c", ""},
     {"dead_file", "tests/a.c", ""},
@@ -109,6 +111,10 @@ static const sample samples_of_places[] = {
     {"script_language", "src/web/a.js", ""},
     {"script_language", "examples/a.js", ""},
     {"script_language", "tests/a.mjs", ""},
+    {"script_language", "tools/a.rs", ""},
+    {"script_language", "tests/lsp/a.rs", ""},
+    {"script_language", "oracle/a.rs", ""},
+    {"script_language", "rust/a.py", ""},
 };
 
 static const sample samples_of_dependencies[] = {

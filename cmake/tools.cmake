@@ -8,19 +8,25 @@ add_test(NAME tidy_samples COMMAND tidy --samples)
 set(version_check -P "${PROJECT_SOURCE_DIR}/cmake/check_version.cmake")
 add_test(NAME version COMMAND ${CMAKE_COMMAND} -D "ROOT=${PROJECT_SOURCE_DIR}"
   -D "PACKAGE=${PROJECT_SOURCE_DIR}/build.zig.zon"
-  -D "CHANGES=${PROJECT_SOURCE_DIR}/CHANGELOG.md" ${version_check})
+  -D "CHANGES=${PROJECT_SOURCE_DIR}/CHANGELOG.md"
+  -D "CRATES=${PROJECT_SOURCE_DIR}/rust/Cargo.toml" ${version_check})
 foreach(sample IN ITEMS "package:and blinky.h has" "release:is not in data/api"
-    "title:has no title for")
+    "title:has no title for" "crates:and the header has")
   string(REGEX REPLACE ":.*" "" name "${sample}")
   string(REGEX REPLACE ".*:" "" expected "${sample}")
   set(package "${PROJECT_SOURCE_DIR}/build.zig.zon")
   if(name STREQUAL "package")
     set(package "${PROJECT_SOURCE_DIR}/tests/samples/version_package.zon")
   endif()
+  set(crates "${PROJECT_SOURCE_DIR}/rust/Cargo.toml")
   set(changes "${PROJECT_SOURCE_DIR}/tests/samples/version_${name}.md")
+  if(name STREQUAL "crates")
+    set(crates "${PROJECT_SOURCE_DIR}/tests/samples/version_crates.toml")
+  endif()
   add_test(NAME sample_version_${name} COMMAND ${CMAKE_COMMAND} -D "EXPECTED=${expected}"
     -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${CMAKE_COMMAND}
     -D "ROOT=${PROJECT_SOURCE_DIR}" -D "PACKAGE=${package}" -D "CHANGES=${changes}"
+    -D "CRATES=${crates}"
     ${version_check})
 endforeach()
 blinky_program(promise tools/promise/main.c tools/promise/promise.c tools/promise/samples.c)

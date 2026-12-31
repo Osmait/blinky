@@ -37,6 +37,8 @@ with an ordinary document over a window of them (`docs/budgets/large.md`, ADR 00
 `web/` is not a layer: it is an app over `blinky.h`, which includes nothing of `src/`. It becomes a module of WebAssembly
 with some files of JavaScript beside it, one of which is an editor for a page (`docs/budgets/web.md`, ADR 0015 and ADR 0021).
 
+`rust/` is not one either: its crates are over the headers, and compile the sources by themselves (ADR 0022).
+
 ## A module
 
 - One pair of files, `name.h` and `name.c`, and one test, `tests/<layer>/name_test.c`.

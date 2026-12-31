@@ -370,6 +370,7 @@ if(BLK_DEVELOPER)
   include(cmake/together.cmake)
   include(cmake/vim.cmake)
   include(cmake/simulator.cmake)
+  include(cmake/rust.cmake)
   # One build is enough, and this is the one that sees who touches what it may not.
   if(BLK_SANITIZERS MATCHES "address" AND NOT BLK_SANITIZERS MATCHES "fuzzer")
     include(cmake/grown.cmake)
