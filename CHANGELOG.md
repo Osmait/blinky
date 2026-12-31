@@ -42,6 +42,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: a snippet of the app, as a proposal that is accepted with the mouse, while an insert with a count is written again and
   waits for the clipboard. The answer **stopped the program**. The count ends there, as with a click. And a snippet whose first
   place starts at the cursor ends the count of an insert as any other one does.
+- **Vim**: a snippet of the app while the line of `<C-o>:` is open, if the command takes text away, as `:normal cc`. The program
+  **stopped** when the command ended.
 - **Vim**: the marks `A` to `Z` of a line that goes away. If the document refused the edit after it said that there was room, as its
   author may, a mark that was not in the first column **stopped the program**. And after `dd` in the only line of a text the mark
   was in twice its column.

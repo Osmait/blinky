@@ -79,7 +79,8 @@ static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W"
     "`A", "'B", "d'A", "v`Bd", ":marks<CR>", ":delmarks A<CR>", "viwd", "viw~", "vjd", "V2k>",
     "v2w\"ad", "v/a<CR>d", "<C-v>jcx<Left>y<Esc>", "ia<Left>b<Esc>", "Ax<Down>y<Esc>", "vl<BS>x",
     "v<C-f>U", "2.", "w.", "j0.", "i<C-r>+", "<C-r><C-o>+", "3i<C-r><C-o>+ab<Esc>",
-    "2o<C-r><C-p>*<Esc>", "<C-r>+c<C-o>"};
+    "2o<C-r><C-p>*<Esc>", "<C-r>+c<C-o>", "<C-o>:", "normal ccq<CR>", "normal! ddOq<CR>",
+    "normal 9Xaq<CR>", "%d<CR>"};
 
 static const char *const random_texts[] = {"", "one", "f() {\n  if x\n}\n",
     "one two\n  three (a b)\n\nfour", "a(b{c}d) \"one\"\n\tif x\n\t\ty 9\n12 -7",
@@ -473,19 +474,26 @@ static bool random_app_room(vim_world *world, blk_result done, const blk_editor_
     return blk_document_reserve(world->document, answer->missing_bytes) == BLK_OK;
 }
 
-/// The proposal of a server that is a snippet, while Vim inserts, and some letters in its places as
-/// the guide says. The next key may come in the middle of it.
+/// The proposal of a server that is a snippet, while Vim inserts or has a command of CTRL-O, and
+/// some letters in its places as the guide says. The next key may come in the middle of it.
 static void random_snippet(vim_world *world) {
-    const uint32_t mode = vim_world_state(world).mode;
-    if (mode != BLK_VIM_INSERT && mode != BLK_VIM_REPLACE) return;
+    const blk_vim_state state = vim_world_state(world);
+    const bool is_insert = state.mode == BLK_VIM_INSERT || state.mode == BLK_VIM_REPLACE;
+    const bool has_insert = (state.flags & BLK_VIM_STATE_ONE_COMMAND) != 0;
+    if (!is_insert && !has_insert) return;
+    static const char *const texts[] = {"f(${1:i}, $1, ${2:n}) $0;", "${1:n}\n$0"};
     const blk_snippet snippet = {
-        .size = sizeof(snippet), .text = vim_piece("f(${1:i}, $1, ${2:n}) $0;")};
+        .size = sizeof(snippet), .text = vim_piece(texts[world->time / 10U % 2U])};
     blk_editor_answer answer = {.size = sizeof(answer)};
     blk_result done = blk_editor_snippet(world->editor, &snippet, &answer);
     if (random_app_room(world, done, &answer)) {
         done = blk_editor_snippet(world->editor, &snippet, &answer);
     }
     if (done != BLK_OK) return;
+    if (!is_insert) { // The places are an area of that command, as any other selection of the app.
+        TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 0) == BLK_OK);
+        return;
+    }
     TEST_CHECK(random_snippet_stays(world));
     const uint64_t steps = world->time / 10U % 5U;
     for (uint64_t step = 0; step < steps; step += 1) {
@@ -1035,6 +1043,7 @@ void vim_random_run(const uint8_t *data, uint32_t size) {
 #define SESSION_PASTES "app 1"
 #define SESSION_EDITS "app 6"
 #define SESSION_GOES "app 14"
+#define SESSION_SNIPPET "app 11"
 
 /// Keys that are together for a reason, and what broke something once. They are the names of
 /// `random_keys`, so another key there changes none of them, or something of the app.
@@ -1077,6 +1086,8 @@ static const random_session random_sessions[] = {
     {{6, 20, 0}, {"2", "i", SESSION_PASTES, SESSION_PASTES, SESSION_PASTES, "<Esc>", "u", "."}},
     {{6, 20, 0},
         {"2", "i", SESSION_PASTES, SESSION_PASTES, SESSION_PASTES, SESSION_PASTES, "<Esc>", "u"}},
+    // A snippet while the line of CTRL-O is open. #783
+    {{0, 20, 0}, {"j", "cc", "<C-o>:", SESSION_SNIPPET, "normal ccq<CR>", "<Esc>"}},
     // A snippet while the count of an insert waits for the clipboard. #779
     {{4, 20, 0}, {"2o<C-r><C-p>*<Esc>"}},
     {{4, 20, 0}, {"j", "3i<C-r><C-o>+ab<Esc>"}},

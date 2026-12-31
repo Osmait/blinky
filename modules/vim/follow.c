@@ -220,7 +220,9 @@ static void follow_text(bk_vim_window *window, bool is_app) {
     bk_vim_surround *surround = &window->surround;
     surround->start = follow_place(document, 0, surround->start, true);
     surround->end = follow_place(document, 0, surround->end, false);
-    follow_waiting(window);
+    // The bytes of a command that waits are of when a call ended, and are taken again when this one
+    // does. What its own keys write moves no line of it, as in Vim.
+    if (!window->wrote_places) follow_waiting(window);
     follow_replaced(window);
     follow_forget(window);
 }

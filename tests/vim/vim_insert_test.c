@@ -1710,6 +1710,45 @@ static void a_blank_with_a_mark_is_no_word(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// The app puts a snippet in while the line of `<C-o>:` is open. The command does the same as with
+/// one that has no places, and the insert goes on (#783).
+#define STARTS 4U
+#define LINES_TYPED 9U
+#define SNIPPETS 3U
+static void a_snippet_while_a_line_is_open(void) {
+    static const char *const starts[STARTS] = {
+        "S<C-o>:no", "ix<C-o>:no", "A<C-o>:no", "3ix<C-o>:no"};
+    static const char *const keys[LINES_TYPED] = {"rm ccq<CR>", "rm ddOq<CR>", "rm x<CR>",
+        "rm! Aq<CR>", "rm kJ<CR>", "rm 9Xaq<CR>", "h|%d<CR>", "h|1d<CR>", "h|normal ccq<CR>"};
+    static const char *const snippets[] = {"${1:n}\n$0", "n\n${1:n}", "$1n\n"};
+    static const char *const written[] = {"n\n", "n\nn", "n\n"};
+    for (uint32_t index = 0; index < STARTS * LINES_TYPED * SNIPPETS * 2U; index += 1) {
+        const char *start = starts[index % STARTS];
+        const char *line = keys[index / STARTS % LINES_TYPED];
+        const uint32_t which = index / (STARTS * LINES_TYPED) % SNIPPETS;
+        const bool is_told = index / (STARTS * LINES_TYPED * SNIPPETS) != 0;
+        vim_world worlds[2];
+        char texts[2][256];
+        for (uint32_t one = 0; one < 2U; one += 1) {
+            vim_world *world = &worlds[one];
+            vim_world_open(world, vim_piece("o"), 0, (vim_world_size){0});
+            TEST_CHECK(vim_world_keys(world, start) == BLK_OK);
+            const blk_snippet snippet = {.size = sizeof(snippet),
+                .text = vim_piece(one == 0 ? snippets[which] : written[which])};
+            TEST_CHECK(blk_editor_snippet(world->editor, &snippet, NULL) == BLK_OK);
+            if (is_told) TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 0) == BLK_OK);
+            (void)vim_world_keys(world, line);
+            (void)vim_world_text(world, texts[one], sizeof(texts[one]));
+        }
+        const bool is_same = strcmp(texts[0], texts[1]) == 0 &&
+                             vim_world_state(&worlds[0]).mode == vim_world_state(&worlds[1]).mode;
+        if (!is_same) (void)fprintf(stderr, "%s%s: [%s], [%s]\n", start, line, texts[0], texts[1]);
+        TEST_CHECK(is_same);
+        vim_world_close(&worlds[0]);
+        vim_world_close(&worlds[1]);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(replace_mode_gives_back_only_what_it_took),
         TEST_CASE(replace_mode_goes_over_the_line_breaks),
@@ -1744,6 +1783,7 @@ int main(void) {
         TEST_CASE(a_base_of_a_code_may_come_after_its_digits),
         TEST_CASE(a_blank_with_a_mark_is_no_word),
         TEST_CASE(keys_of_a_snippet_are_the_same_in_one_call),
-        TEST_CASE(a_command_of_an_insert_may_end_after_the_line)};
+        TEST_CASE(a_command_of_an_insert_may_end_after_the_line),
+        TEST_CASE(a_snippet_while_a_line_is_open)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
