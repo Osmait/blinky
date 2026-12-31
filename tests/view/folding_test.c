@@ -32,16 +32,14 @@
 #define RANGES_MAX 60U
 #define TALL_MAX 16U
 
-static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_view[1U << 20U];
+static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_view[1U << 16U];
+static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_projection[1U << 20U];
 static folds_world world;
 static bk_projection projection;
 static bk_folding folding;
 
-static void view_open(const char *text, uint32_t language, uint32_t spans_max) {
-    const folds_world_options options = {
-        .lines_max = LINES_MAX, .limit = 40, .kept_max = RANGES_MAX - 40U, .language = language};
-    folds_world_open(&world, text, &options);
-    bk_arena arena = bk_arena_open(memory_of_view, sizeof(memory_of_view));
+static void projection_open(uint32_t spans_max) {
+    bk_arena arena = bk_arena_open(memory_of_projection, sizeof(memory_of_projection));
     const bk_projection_limits limits = {.spans_max = spans_max,
         .zones_max = 4,
         .tall_max = TALL_MAX,
@@ -50,9 +48,23 @@ static void view_open(const char *text, uint32_t language, uint32_t spans_max) {
     const bk_line_rules rules = {
         .widths = {.narrow = 8, .wide = 16, .control = 8, .tab_size = 4}, .row_width = 800};
     projection = bk_projection_create(&arena, &limits);
-    folding = bk_folding_create(&arena, RANGES_MAX);
     TEST_CHECK(bk_projection_attach(&projection, world.document, &rules) == BK_OK);
     bk_vertical_row_height_set(&projection, 20);
+}
+
+static void projection_close(void) {
+    bk_projection_detach(&projection);
+    bk_arena arena = bk_arena_open(memory_of_projection, sizeof(memory_of_projection));
+    bk_memory_allow(arena.memory, arena.size_bytes);
+}
+
+static void view_open(const char *text, uint32_t language, uint32_t spans_max) {
+    const folds_world_options options = {
+        .lines_max = LINES_MAX, .limit = 40, .kept_max = RANGES_MAX - 40U, .language = language};
+    folds_world_open(&world, text, &options);
+    bk_arena arena = bk_arena_open(memory_of_view, sizeof(memory_of_view));
+    folding = bk_folding_create(&arena, RANGES_MAX);
+    projection_open(spans_max);
     TEST_CHECK(bk_folding_attach(&folding, &projection, &world.folds) == BK_OK);
 }
 
@@ -66,7 +78,7 @@ static void view_close(void) {
     for (uint32_t line = 0; line < view_lines(); line += 1) {
         TEST_CHECK(bk_projection_is_seen(&projection, (bk_line){line}));
     }
-    bk_projection_detach(&projection);
+    projection_close();
     folds_world_close(&world);
     bk_arena arena = bk_arena_open(memory_of_view, sizeof(memory_of_view));
     bk_memory_allow(arena.memory, arena.size_bytes);
@@ -530,7 +542,7 @@ static void room_app(test_random *random, room_tall *tall) {
 // The folds go away before the app shows its lines, and there is no room. Everything is folded, and
 // some lines went away since then, so what two folds hide may be together under the ones of the
 // app.
-static void room_folds_leave(test_random *random, room_tall *tall) {
+static void room_folds_leave(test_random *random, room_tall *tall, uint32_t spans_max) {
     const bk_fold_lines all = {.of = NULL, .count = 0};
     folds_world_settle(&world);
     (void)bk_folds_set_down(&world.folds, true, BK_FOLD_LEVELS_ALL, &all);
@@ -545,7 +557,17 @@ static void room_folds_leave(test_random *random, room_tall *tall) {
         const uint32_t by = bk_spans_at_line(&projection.spans, at).hidden_by;
         TEST_CHECK((by & BK_HIDDEN_BY_FOLDS) == 0);
     }
+    // They go to another view, at times with everything open: it hid nothing yet.
+    projection_close();
+    projection_open(spans_max);
+    tall->count = 0;
     TEST_CHECK(bk_folding_attach(&folding, &projection, &world.folds) == BK_OK);
+    if (pick(random, 2) == 0) {
+        (void)bk_folds_set_down(&world.folds, false, BK_FOLD_LEVELS_ALL, &all);
+    }
+    (void)bk_folding_apply(&folding);
+    room_check();
+    TEST_CHECK(!bk_folding_apply(&folding));
 }
 
 static void test_any_room_hides_only_what_is_folded(void) {
@@ -570,7 +592,7 @@ static void test_any_room_hides_only_what_is_folded(void) {
             left_out += folding.left_out;
             if (is_new) room_check();
         }
-        if (pick(&random, 2) == 0) room_folds_leave(&random, &tall);
+        if (pick(&random, 2) == 0) room_folds_leave(&random, &tall, spans_max);
         TEST_CHECK(
             bk_projection_show(&projection, (bk_line){0}, view_lines(), BK_HIDDEN_BY_APP) == BK_OK);
         view_close(); // And without the folds, everything is seen.

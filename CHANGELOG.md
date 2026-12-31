@@ -25,6 +25,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The lines of a fold are not left hidden for ever when another one could not be hidden (`hidden_left_out`), because there was no
   room or because no line would be seen. After an edit that added or took lines away, opening every fold did not show some of them,
   and neither did `blk_folds_destroy`: nobody could read that text on the screen.
+- `blk_folds_step` does not **stop the program** when an editor has another view (`blk_view_create`) with nothing folded, after its folds
+  hid lines in the one of before.
 - `blk_document_brackets_run` reads no more lines than it is told, also after a command in thousands of lines, as replacing in all
   of a file. It read every line that the command changed in one call: 350 ms with 20,000 places in 10 MB of C, and 2.4 ms now with
   1,000 lines for each call. While it answers 0 there is more, as before. A frame did the same if the brackets have no colours or

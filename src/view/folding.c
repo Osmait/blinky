@@ -271,6 +271,7 @@ bk_result bk_folding_attach(bk_folding *folding, bk_projection *projection, cons
     folding->is_applied = false;
     folding->has_moved = false;
     folding->shows_all = projection->shows_all;
+    folding->hides = projection->hides; // Another one counts its own.
     folding->left_out = 0;
     return BK_OK;
 }
