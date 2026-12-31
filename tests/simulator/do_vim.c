@@ -120,6 +120,23 @@ static bool vim_is_closed(const sim_editor *editor) {
     return (settings.flags & BLK_SETTING_READ_ONLY) != 0;
 }
 
+/// The keys that waited for the rest of a mapping in another window end with the first one here,
+/// and they write in the text that both show. In a window that is read-only they do not write
+/// either.
+static bool vim_writes_elsewhere(sim *self, const sim_editor *editor) {
+    if (self->vim_waits == 0 || self->vim_waits == editor->number) return false;
+    const sim_editor *other = sim_editor_of(self, self->vim_waits);
+    return other != NULL && other->of == editor->of && !vim_is_closed(other);
+}
+
+/// Each key comes later than the one before it, so with another time it is this window that waits.
+static void vim_waits_see(sim *self, const sim_editor *editor) {
+    const uint64_t until = blk_vim_wait_until(self->vim);
+    if (until == self->vim_waits_until) return;
+    self->vim_waits_until = until;
+    self->vim_waits = until == UINT64_MAX || editor == NULL ? 0 : editor->number;
+}
+
 void sim_vim_did(
     sim *self, sim_editor *editor, const char *name, blk_result result, uint32_t allowed) {
     // It forgets the oldest undo without saying it when a letter does not fit.
@@ -128,12 +145,16 @@ void sim_vim_did(
         if (self->text_bytes_max == 0 || self->undo_steps_max != 0) of->may_forget = true;
     }
     const uint64_t version = editor == NULL ? 0U : editor->of->model.version;
+    const bool is_elsewhere = editor != NULL && vim_writes_elsewhere(self, editor);
+    vim_waits_see(self, editor);
     sim_did(self, name, result, allowed);
     if (self->has_ended) return;
     vim_events(self);
     if (editor == NULL || editor->editor == NULL || editor->window == 0) return;
     // No key writes in an editor that is read-only, whatever was typed before it.
-    if (vim_is_closed(editor)) TEST_CHECK(editor->of->model.version == version);
+    if (vim_is_closed(editor) && !is_elsewhere) {
+        TEST_CHECK(editor->of->model.version == version);
+    }
     const blk_vim_state now = vim_state(self, editor);
     sim_say(self, "  mode %u, from %u to %u", now.mode, (uint32_t)now.anchor, (uint32_t)now.cursor);
     if (result != BLK_BUSY) vim_cursor_check(self, editor);

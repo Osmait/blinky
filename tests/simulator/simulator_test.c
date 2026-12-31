@@ -97,6 +97,9 @@ static const struct {
         "select:edabfe80028b4d40 command:1a03d5fd173af7c6"},
     {"an edit that came after another width and before its frame (#788)",
         "x0 edit:bf581f68c8ceb resize:f44d3c2a13d19cab"},
+    {"keys that waited in another window wrote, and this one is read-only",
+        "x12530b24 vim_line:6e3fcba4 open:23e40a window:712017e01d03c10e vim_keys:ca "
+        "vim_half:50f613672b7e80a2"},
 };
 
 static void simulator_found(void) {
