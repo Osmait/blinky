@@ -1,5 +1,6 @@
-// The terminal example with keys made at random. What it does may not depend on how they come: one by
-// one, as somebody types, or all together, as over a slow network or while the example is busy.
+// The terminal example with keys and moments made at random. What it does may not depend on how the
+// keys come: one by one, as somebody types, or all together, as over a slow network or while the
+// example is busy. And a signal may come at any moment while it saves.
 //
 // terminal_random_test PROGRAM FOLDER [SEED]
 
@@ -9,7 +10,10 @@
 #include "terminal.h"
 #include "test.h"
 
+#include <dirent.h>
 #include <errno.h>
+#include <poll.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -26,6 +30,8 @@
 #define TEXT_BYTES 4096U
 #define KEYS_MAX 10U
 #define SESSIONS 16U
+#define SAVES 12U
+#define LARGE_LINES 600000U // Of 10 bytes. It takes some milliseconds to save them.
 #define CELL_MS 4           // It draws after each key, and nobody types faster.
 
 static const char *program;
@@ -164,9 +170,81 @@ static void keys_may_come_together(void) {
     for (uint32_t index = 0; index < SESSIONS; index += 1) session_check(seed + index);
 }
 
+/// How many files there are beside the one that is saved. With `is_first` they are of a run that
+/// failed, and go away.
+static uint32_t files_beside(bool is_first) {
+    DIR *names = opendir(folder);
+    TEST_CHECK(names != NULL);
+    uint32_t count = 0;
+    // One thread. NOLINTNEXTLINE(concurrency-mt-unsafe)
+    for (const struct dirent *one = readdir(names); one != NULL; one = readdir(names)) {
+        if (strstr(one->d_name, ".blinky-") == NULL) continue;
+        count += 1;
+        if (!is_first) continue;
+        char name[PATH_BYTES + sizeof(one->d_name)];
+        (void)snprintf(name, sizeof(name), "%s/%s", folder, one->d_name);
+        TEST_CHECK(unlink(name) == 0);
+    }
+    TEST_CHECK(closedir(names) == 0);
+    return count;
+}
+
+static void large_write(void) {
+    FILE *file = fopen(path, "w");
+    TEST_CHECK(file != NULL);
+    for (uint32_t line = 0; line < LARGE_LINES; line += 1) {
+        TEST_CHECK(fputs("one line.\n", file) >= 0);
+    }
+    TEST_CHECK(fclose(file) == 0);
+}
+
+static bool file_is_new(void) {
+    FILE *file = fopen(path, "r");
+    TEST_CHECK(file != NULL);
+    const bool is_new = fgetc(file) == 'x';
+    TEST_CHECK(fclose(file) == 0);
+    return is_new;
+}
+
+/// The file has the text of before, or the new one with an `x` at its start, and all of it.
+static void large_check(void) {
+    const bool is_new = file_is_new();
+    struct stat found;
+    TEST_CHECK(stat(path, &found) == 0);
+    TEST_CHECK(found.st_size == (off_t)(LARGE_LINES * 10U) + (is_new ? 1 : 0));
+}
+
+// Closing the window, `kill`, and the end of the session.
+static void a_signal_while_it_saves_leaves_one_file(void) {
+    static const int signals[] = {SIGHUP, SIGTERM, SIGINT};
+    test_random random = {.state = seed};
+    uint32_t seen = 0;
+    (void)files_beside(true);
+    for (uint32_t index = 0; index < SAVES; index += 1) {
+        large_write();
+        const char *arguments[] = {program, "--server", "none", path, NULL};
+        terminal_start(program, arguments);
+        keys_write("x\x13");
+        for (uint32_t turn = 0; files_beside(false) == 0 && !file_is_new(); turn += 1) {
+            TEST_CHECK(turn < WAIT_MS);
+            (void)terminal_read(1);
+        }
+        seen += files_beside(false);
+        (void)poll(NULL, 0, (int)(test_random_next(&random) % 4U));
+        TEST_CHECK(kill(self.process, signals[index % COUNT_OF(signals)]) == 0);
+        int status = 0;
+        terminal_close(&status);
+        TEST_CHECK(WIFSIGNALED(status));
+        TEST_CHECK(files_beside(false) == 0);
+        large_check();
+    }
+    TEST_CHECK(seen > 0); // Or it would check nothing.
+}
+
 int main(int count, char **arguments) {
     static const test_case cases[] = {
         TEST_CASE(keys_may_come_together),
+        TEST_CASE(a_signal_while_it_saves_leaves_one_file),
     };
     if (count != 3 && count != 4) {
         (void)fprintf(stderr, "usage: %s PROGRAM FOLDER [SEED]\n", arguments[0]);

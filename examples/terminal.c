@@ -2215,6 +2215,14 @@ static bool file_dress(int file, const char *path, const struct stat *old) {
     return is_same;
 }
 
+// Takes away the file beside the other one, which does not get its name.
+static void beside_remove(const char *beside) {
+    const int error = errno;
+    (void)unlink(beside);
+    terminal_mode_unfinished(NULL);
+    errno = error;
+}
+
 // Puts a file with the text in the place of another one, or of none. `path` names no link. That
 // would also take the place of a file that nobody may write, so it asks before.
 static bool file_replace(const app *self, const char *path, const blk_document_info *info) {
@@ -2223,8 +2231,8 @@ static bool file_replace(const app *self, const char *path, const blk_document_i
     if (!is_new && access(path, W_OK) != 0) return false;
     // Its other names would keep the text of before.
     if (!is_new && old.st_nlink > 1) return file_write_over(self, path, info);
-    // Beside it, with a name that nobody has.
-    char temporary[4096];
+    // Beside it, with a name that nobody has. A signal that ends the program reads it.
+    static char temporary[4096];
     const char *slash = strrchr(path, '/');
     const int folder = slash == NULL ? 0 : (int)(slash - path) + 1;
     const int length = snprintf(temporary, sizeof(temporary), "%.*s.blinky-XXXXXX", folder, path);
@@ -2232,9 +2240,11 @@ static bool file_replace(const app *self, const char *path, const blk_document_i
         errno = ENAMETOOLONG;
         return false;
     }
+    terminal_mode_unfinished(temporary);
     // Nobody else reads it until it has the owner and the permissions of the old one.
     const int file = mkstemp(temporary);
     if (file < 0) {
+        terminal_mode_unfinished(NULL);
         const bool is_closed = errno == EACCES || errno == EPERM; // The folder, and not the file.
         return !is_new && is_closed && file_write_over(self, path, info);
     }
@@ -2244,18 +2254,18 @@ static bool file_replace(const app *self, const char *path, const blk_document_i
                                 : file_dress(file, path, &old);
     if (!is_same) {
         (void)close(file);
-        (void)unlink(temporary);
+        beside_remove(temporary);
         return !is_new && file_write_over(self, path, info);
     }
     // It is on the disk before it has the name: if the power goes, the name is of the old text or
     // of all the new one.
-    if (file_fill(self, file, info) && rename(temporary, path) == 0) return true;
-    const int error = errno;
-    (void)unlink(temporary);
+    if (file_fill(self, file, info) && rename(temporary, path) == 0) {
+        terminal_mode_unfinished(NULL);
+        return true;
+    }
+    beside_remove(temporary);
     // Something is mounted there, as one file that is given to a container.
-    if (error == EBUSY && !is_new) return file_write_over(self, path, info);
-    errno = error;
-    return false;
+    return errno == EBUSY && !is_new && file_write_over(self, path, info);
 }
 
 // The file that a path names, also through links, or NULL with `errno`. It is for `free`.

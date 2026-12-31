@@ -636,6 +636,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   come together, as over a slow network. With `--vim`, a search that went into a closed fold and then `dd` **deleted the whole fold**. The one in
   a window did it also with keys that came slowly, and without Vim nobody saw the cursor after a find or an undo that went into a fold. A key
   that comes with an edit finds the folds as the edit left them. `docs/guide/vim.md` says what another app has to do.
+- `examples/terminal.c` leaves no hidden copy of the text beside the file (`.blinky-XXXXXX`) when its window closes, or a signal ends it, while
+  it saves.
 - **The terminal examples** keep what was typed before they started, or before they went on after CTRL-Z, as Vim does. They threw it
   away, so of `inew` over a slow network `new` could be commands.
 - **Terminal example**: with the keys of Vim, a paste in Normal mode leaves the cursor on the last letter that was pasted, as
