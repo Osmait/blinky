@@ -54,6 +54,7 @@ bool bk_vim_search_keep(bk_vim_window *window, bk_vim_text pattern, bool is_forw
 
 /// What `n` looks for from now on.
 static bool search_set(struct blk_vim *vim, bk_vim_text own, bool is_forward) {
+    if (vim->scratch.is_full) return false; // It may be only a part of the pattern.
     BK_ASSERT(own.bytes != NULL || own.size == 0);
     bk_vim_room_keep_pattern(vim);
     if (!bk_vim_kept_set(&vim->search.pattern, own)) return false;
@@ -418,7 +419,8 @@ static bool search_part(bk_vim_window *window, bk_vim_text line, bool is_forward
     const bk_vim_search_offset offset = line.size == 0 ? search->offset
                                                        : search_offset_read(bk_vim_text_part(
                                                              line, end + 1U, line.size + 1U));
-    bk_vim_text pattern = bk_vim_text_part(line, 0, end);
+    bk_vim_text pattern = bk_vim_pattern_between(&window->vim->scratch,
+        bk_vim_text_part(line, 0, end), is_forward ? '/' : '?', window->vim->options.magic);
     BK_ASSERT(count > 0);
     if (pattern.size == 0) pattern = bk_vim_kept_text(&search->pattern);
     if (pattern.size == 0) {
@@ -476,10 +478,12 @@ bool bk_vim_search_run(bk_vim_window *window, bk_vim_text line, bool is_forward,
 
 void bk_vim_search_type(bk_vim_window *window, bk_vim_text line, bool is_forward) {
     bk_vim_search *search = &window->vim->search;
-    const bk_vim_text pattern = bk_vim_text_part(
-        line, 0, search_pattern_end(window, line, is_forward));
+    const bk_vim_text pattern = bk_vim_pattern_between(&window->vim->scratch,
+        bk_vim_text_part(line, 0, search_pattern_end(window, line, is_forward)),
+        is_forward ? '/' : '?', window->vim->options.magic);
     BK_ASSERT(window->mode == BK_VIM_COMMAND_LINE);
-    search->is_typing = pattern.size > 0 && bk_vim_kept_set(&search->typing, pattern);
+    const bool is_whole = !window->vim->scratch.is_full;
+    search->is_typing = is_whole && pattern.size > 0 && bk_vim_kept_set(&search->typing, pattern);
     search->typing_start = BK_VIM_NOWHERE;
     search->typing_end = BK_VIM_NOWHERE;
     bool has_wrapped = false;

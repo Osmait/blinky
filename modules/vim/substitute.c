@@ -13,6 +13,7 @@
 #include "vim/lines.h"
 #include "vim/matches.h"
 #include "vim/operators.h"
+#include "vim/patterns.h"
 #include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/search.h"
@@ -115,23 +116,6 @@ static bk_vim_text substitute_tildes(bk_vim_window *window, bk_vim_text written)
     return bk_vim_build_text(&build);
 }
 
-/// A pattern keeps its backslashes. Only `\?` between two `?` is the sign.
-static bk_vim_text substitute_pattern(bk_vim_window *window, bk_vim_text written, uint8_t sign) {
-    BK_ASSERT(sign != 0);
-    BK_ASSERT(written.bytes != NULL || written.size == 0);
-    if (written.size == 0) return bk_vim_kept_text(&window->vim->search.pattern);
-    if (sign != '?') return written;
-    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
-    for (uint32_t at = 0; at < written.size; at += 1) {
-        if (written.bytes[at] == '\\' && at + 1U < written.size) {
-            if (written.bytes[at + 1U] != '?') bk_vim_build_fill(&build, '\\', 1);
-            at += 1;
-        }
-        bk_vim_build_fill(&build, written.bytes[at], 1);
-    }
-    return bk_vim_build_text(&build);
-}
-
 /// Whether `:s` has no pattern, so it is the last one again. The `&` of `:s&a&b&` is a sign.
 static bool substitute_is_same(bk_vim_text argument) {
     const uint8_t sign = argument.size > 0 ? argument.bytes[0] : 0;
@@ -160,7 +144,9 @@ static bool substitute_read_new(
         at = 2;
     } else {
         const bk_vim_text pattern = bk_vim_ex_pattern(window, argument, &at);
-        parts->pattern = substitute_pattern(window, pattern, sign);
+        parts->pattern = pattern.size == 0 ? bk_vim_kept_text(&window->vim->search.pattern)
+                                           : bk_vim_pattern_between(&window->vim->scratch, pattern,
+                                                 sign, window->vim->options.magic);
         parts->is_join = !command->has_rest && bk_vim_text_is(pattern, BK_VIM_TEXT("\\n"));
     }
     if (at < argument.size) {

@@ -58,6 +58,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   as in `^V<CR>`.
 - **Vim**: Up in a search gives back all that was typed, as `/foo/e`, as in Vim. It gave `foo`, so the cursor went to another
   letter. And one that was typed after a `/` comes back after a `?` written for that sign.
+- **Vim**: `:g.a\.b.d` deletes only the lines with a dot between those letters, as in Vim. The backslash was taken away, so it
+  deleted **every line with any letter there**. And `?a\?b` and `:?a\?b?` look for the letter `?`: they took it for the `\?` of
+  a pattern.
 - **Guide**: a new page, [Places, views and files](docs/guide/places.md): going to a line that may be in a closed fold, opening a
   file as it was left, a text that nobody writes, selecting a rectangle, and one file in two parts of the window.
 - **Vim**: with a snippet open, a key that is not for its places, as `<C-k>a:`, and another one after it in the same call wrote the

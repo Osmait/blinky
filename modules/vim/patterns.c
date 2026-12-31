@@ -79,25 +79,47 @@ static uint32_t patterns_collection_end(bk_vim_text text, uint32_t at) {
     return end;
 }
 
+/// Where the letter of a pattern that starts at a byte ends. One with a backslash is one, and so is
+/// all of a `[...]`. `has_brackets` is whether a `[` opens it, and if not, it is `\[`.
+static uint32_t patterns_letter_end(bk_vim_text text, uint32_t at, bool *has_brackets) {
+    const uint8_t next = at + 1U < text.size ? text.bytes[at + 1U] : 0;
+    BK_ASSERT(at < text.size);
+    const bool is_escaped = text.bytes[at] == '\\';
+    if (is_escaped ? next == '[' && !*has_brackets : text.bytes[at] == '[' && *has_brackets) {
+        const uint32_t end = patterns_collection_end(text, at + (is_escaped ? 2U : 1U));
+        return end < text.size ? end + 1U : end;
+    }
+    // Vim does not look at `\m` nor at `\M` here.
+    if (is_escaped && next == 'v') *has_brackets = true;
+    if (is_escaped && next == 'V') *has_brackets = false;
+    return at + (is_escaped && at + 1U < text.size ? 2U : 1U);
+}
+
 uint32_t bk_vim_pattern_end(bk_vim_text text, uint32_t first, uint8_t sign, bool is_magic) {
-    bool has_brackets = is_magic; // If not, it is `\[` that opens them.
+    bool has_brackets = is_magic;
     uint32_t at = first;
     BK_ASSERT(first <= text.size);
-    while (at < text.size && text.bytes[at] != sign) {
-        const uint8_t next = at + 1U < text.size ? text.bytes[at + 1U] : 0;
-        const bool is_escaped = text.bytes[at] == '\\';
-        if (is_escaped ? next == '[' && !has_brackets : text.bytes[at] == '[' && has_brackets) {
-            at = patterns_collection_end(text, at + (is_escaped ? 2U : 1U));
-            if (at < text.size) at += 1;
-            continue;
-        }
-        // Vim does not look at `\m` nor at `\M` here.
-        if (is_escaped && next == 'v') has_brackets = true;
-        if (is_escaped && next == 'V') has_brackets = false;
-        at += is_escaped && at + 1U < text.size ? 2U : 1U;
-    }
+    while (at < text.size && text.bytes[at] != sign)
+        at = patterns_letter_end(text, at, &has_brackets);
     BK_ASSERT(at <= text.size);
     return at;
+}
+
+bk_vim_text bk_vim_pattern_between(
+    bk_vim_scratch *scratch, bk_vim_text written, uint8_t sign, bool is_magic) {
+    bool has_brackets = is_magic;
+    BK_ASSERT(sign != 0);
+    BK_ASSERT(written.bytes != NULL || written.size == 0);
+    if (sign != '?' || written.size == 0) return written;
+    bk_vim_build build = bk_vim_build_open(scratch);
+    for (uint32_t at = 0; at < written.size;) {
+        const uint32_t end = patterns_letter_end(written, at, &has_brackets);
+        const bool is_sign = end == at + 2U && written.bytes[at] == '\\' &&
+                             written.bytes[at + 1U] == '?';
+        bk_vim_build_add(&build, bk_vim_text_part(written, is_sign ? at + 1U : at, end));
+        at = end;
+    }
+    return bk_vim_build_text(&build);
 }
 
 static bool patterns_is_sign(uint32_t letter) {

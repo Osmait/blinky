@@ -157,10 +157,53 @@ static void the_history_of_a_search_has_its_offset(void) {
     vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
 }
 
+/// The sign that a pattern is written between keeps its backslash, so in `:g.a\.b.` it is a dot and
+/// not any letter. Only `\?` between two `?` is that letter alone. The answers are of Neovim 0.13.
+static void a_sign_with_a_backslash_is_of_the_pattern(void) {
+    static const vim_row rows[] = {
+        {"a/b\nab\na?b\nab\nef", "/a?b<CR>gg?<C-p><CR>", "a/b\nab\na?b\nab\nef", 7},
+        {"a/b\nab\na?b\nb\nef", "?a\\?b<CR>n", "a/b\nab\na?b\nb\nef", 7},
+        {"a/b\nab\na?b\nb\nef", "/a\\?b<CR>", "a/b\nab\na?b\nb\nef", 2},
+        {"a/b\nab\na?b\nb\nef", ":s?a\\?b?x?e<CR>", "a/b\nab\na?b\nb\nef", 0},
+        {"a/b\nab\na?b\nb\nef", ":%s?a\\?b?x?e<CR>", "a/b\nab\nx\nb\nef", 7},
+        {"a/b\nab\na?b\nb\nef", ":g?a\\?b?d<CR>", "a/b\nab\nb\nef", 7},
+        {"a/b\nab\na?b\nb\nef", ":?a\\?b?d<CR>", "a/b\nab\nb\nef", 7},
+        {"a/b\nab\na?b\nb\nef", ":%s?a/b?x\\?y?e<CR>", "x?y\nab\na?b\nb\nef", 0},
+        {"a/b\nab\na?b\nb\nef", "?a\\\\\\?b<CR>", "a/b\nab\na?b\nb\nef", 0},
+        {"a/b\nab\na?b\nb\nef", "?a[\\?]b<CR>", "a/b\nab\na?b\nb\nef", 7},
+        {"a/b\nab\na?b\nb\nef", "?a\\?b?e<CR>", "a/b\nab\na?b\nb\nef", 9},
+        {"a/b\nab\na?b\nb\nef", "d?a\\?b<CR>", "a?b\nb\nef", 0},
+        {"a/b\nab\na?b\nb\nef", ":%s+a\\+b+x+e<CR>", "a/b\nx\na?b\nb\nef", 4},
+        {"a/b\nab\na+b\nb\nef", ":%s+a\\+b+x+e<CR>", "a/b\nx\na+b\nb\nef", 4},
+        {"a/b\nab\na?b\nb\nef", ":set ic<CR>?A\\?B<CR>", "a/b\nab\na?b\nb\nef", 7},
+        {"a/b\nab\na?b\nb\nef", "?\\va\\?b<CR>", "a/b\nab\na?b\nb\nef", 11},
+        {"a/b\nab\na?b\nb\nef", "?ab\\?<CR>", "a/b\nab\na?b\nb\nef", 0},
+        {"a/b\nab\na?b\nb\nef", ":%s?a[\\?]b?x?e<CR>", "a/b\nab\nx\nb\nef", 7},
+        {"a/b\nab\na?b\nb\nef", ":g?a[\\?]b?d<CR>", "a/b\nab\nb\nef", 7},
+        {"a/b\nab\na?b\nb\nef", ":set nomagic<CR>?a\\[?]b<CR>", "a/b\nab\na?b\nb\nef", 7},
+        {"a/b\nab\na?b\nb\nef", ":set nomagic<CR>:g?a[\\?]b?d<CR>", "a/b\nab\na?b\nb\nef", 0},
+        {"a/b\nab\na?b\nb\nef", "?\\Va\\?b<CR>", "a/b\nab\na?b\nb\nef", 7},
+        {"a/b\nab\na?b\nb\nef", "?a[\\?<CR>", "a/b\nab\na?b\nb\nef", 7},
+        {"aab\na+b\na?b\na|b", ":g+a\\+b+d<CR>", "a+b\na?b\na|b", 0},
+        {"aab\na+b\na?b\na|b", ":g?a\\?b?d<CR>", "aab\na+b\na|b", 8},
+        {"aab\na+b\na?b\na/b", ":g/a\\/b/d<CR>", "aab\na+b\na?b", 8},
+        {"aab\na=b\nb\na/b", ":g=a\\=b=d<CR>", "", 0},
+        {"aab\na=b\nb\na.b", ":g.a\\.b.d<CR>", "aab\na=b\nb", 8},
+        {"aab\na=b\nb\na.b", ":%s.a\\.b.x.<CR>", "aab\na=b\nb\nx", 10},
+        {"aab\na*b\nb\na.b", ":g*a\\*b*d<CR>", "aab\nb\na.b", 4},
+        {"aab\na*b\nb\na.b", ":g?a[?]b?d<CR>", "aab\na*b\nb\na.b", 0},
+        {"aab\na(b\nb\na.b", ":g(\\(aa\\)(d<CR>", "a(b\nb\na.b", 0},
+        {"aab\na(b\nb\na.b", ":g/a\\/b\\|b$/d<CR>", "", 0},
+        {"aab\na(b\nb\na\\\\b", ":g/a\\\\b/d<CR>", "aab\na(b\nb\na\\\\b", 0},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(an_escape_that_nobody_types_runs_the_line),
         TEST_CASE(a_let_of_the_search_goes_forward),
         TEST_CASE(a_mapping_may_have_letters_of_control),
-        TEST_CASE(the_history_of_a_search_has_its_offset)};
+        TEST_CASE(the_history_of_a_search_has_its_offset),
+        TEST_CASE(a_sign_with_a_backslash_is_of_the_pattern)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

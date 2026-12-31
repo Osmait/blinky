@@ -35,5 +35,11 @@ bk_vim_pattern bk_vim_pattern_read(
 /// backslash, or inside of `[...]`, is a letter of it, and a `[` that nobody closes takes the rest.
 uint32_t bk_vim_pattern_end(bk_vim_text text, uint32_t first, uint8_t sign, bool is_magic);
 
+/// The pattern that was written between two signs. It keeps its backslashes, so in `:g.a\.b.` it
+/// is `a\.b`. Only the `\?` of one between two `?` is that letter, for it could not be written
+/// there without it. Inside of `[...]` it stays too.
+bk_vim_text bk_vim_pattern_between(
+    bk_vim_scratch *scratch, bk_vim_text written, uint8_t sign, bool is_magic);
+
 /// Whether a pattern finds both cases of a letter.
 bool bk_vim_pattern_folds(bk_vim_text source, bool ignores_case, bool is_smart);

@@ -122,7 +122,8 @@ static bool ex_range_pattern(bk_vim_ex_reader *reader, int64_t from, int64_t *ro
     bk_vim_search *search = &window->vim->search;
     if (sign != '\\') {
         *is_there = true;
-        const bk_vim_text written = bk_vim_ex_pattern(window, reader->text, &reader->at);
+        const bk_vim_text written = bk_vim_pattern_between(&window->vim->scratch,
+            bk_vim_ex_pattern(window, reader->text, &reader->at), sign, window->vim->options.magic);
         const bk_vim_text given = written.size > 0 ? written : bk_vim_kept_text(&search->pattern);
         if (given.size == 0) {
             bk_vim_fail(

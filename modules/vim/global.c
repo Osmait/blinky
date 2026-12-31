@@ -17,6 +17,7 @@
 #include "vim/matches.h"
 #include "vim/notation.h"
 #include "vim/operators.h"
+#include "vim/patterns.h"
 #include "vim/pending.h"
 #include "vim/scratch.h"
 #include "vim/search.h"
@@ -195,15 +196,9 @@ static bool global_pattern(
     } else {
         written = bk_vim_ex_pattern(window, argument, &at);
     }
-    bk_vim_build build = bk_vim_build_open(&vim->scratch);
-    for (uint32_t index = 0; index < written.size; index += 1) {
-        if (written.bytes[index] == '\\' && index + 1U < written.size) {
-            if (written.bytes[index + 1U] != sign) bk_vim_build_fill(&build, '\\', 1);
-            index += 1;
-        }
-        bk_vim_build_fill(&build, written.bytes[index], 1);
-    }
-    const bk_vim_text pattern = build.size > 0 ? bk_vim_build_text(&build) : last;
+    const bk_vim_text pattern = written.size > 0 ? bk_vim_pattern_between(&vim->scratch, written,
+                                                       sign, vim->options.magic)
+                                                 : last;
     if (pattern.size == 0) {
         bk_vim_fail(window, BK_VIM_TEXT("E35: No previous regular expression"), (bk_vim_text){0});
         return false;
