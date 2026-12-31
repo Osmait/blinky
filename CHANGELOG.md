@@ -4,6 +4,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- An app that builds Blinky with its own code does not get our warnings: they are only for who works on Blinky (`BLK_DEVELOPER`). With the
+  clang of Apple there were 501.
+- The package for the web has `LICENSE` and `THIRD_PARTY_NOTICES.md`, which an app that carries it has to keep. What an app has to say is
+  in the second one.
 - The lines that stay at the top (`blk_sticky_frame`) have the height that `blk_view_tall_add` gave to their row, and the ones below them
   start after it. They had the usual one, so the letters of a larger font were cut there.
 - A next edit that a source offers (`blk_next_edit_offer`) after the width, the settings or the text changed, and before the next

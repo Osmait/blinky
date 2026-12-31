@@ -341,7 +341,7 @@ include(cmake/together_library.cmake)
 include(cmake/vim_library.cmake)
 include(cmake/shared_library.cmake)
 
-# An app finds it with `find_package(blinky 0.1 CONFIG)` and links `blinky::blinky`.
+# An app finds it with `find_package(blinky CONFIG)` and links `blinky::blinky`.
 if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   include(GNUInstallDirs)
   include(CMakePackageConfigHelpers)
