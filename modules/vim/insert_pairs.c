@@ -23,6 +23,18 @@ static bool pairs_are_on(const bk_vim_window *window) {
            window->insert.block_count == 0 && !window->insert.is_pasting;
 }
 
+void bk_vim_pairs_hear(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->editor != NULL);
+    // The editor wrote what the last key did in the places of a snippet, so it knows it.
+    if (!window->has_closed_pair || window->keeps_selections) return;
+    const uint32_t used = vim->scratch.used;
+    const bool was_full = vim->scratch.is_full;
+    bk_vim_show(window);
+    bk_vim_scratch_return(&vim->scratch, used);
+    vim->scratch.is_full = was_full; // It only shows less of a block then.
+}
+
 bool bk_vim_pair_type(bk_vim_window *window, bk_vim_text letter, bool *is_done) {
     BK_ASSERT(window->change_depth > 0);
     BK_ASSERT(letter.size > 0);
@@ -58,6 +70,7 @@ bool bk_vim_pair_type(bk_vim_window *window, bk_vim_text letter, bool *is_done) 
     bk_vim_show(window);
     const blk_range pair = {.start = start, .end = (uint64_t)start + both.size};
     (void)blk_editor_pair_closed(window->editor, window->cursor, pair);
+    window->has_closed_pair = true;
     return true;
 }
 

@@ -8,6 +8,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/// Before each key, also of a count or of a macro. The editor goes over what closed a pair until
+/// its cursor leaves it, and it hears where the cursor is at the end of a call, or when a command
+/// waits for room. It hears it here too, so that what comes is the same with any room, and as when
+/// a person types one key after another (#807).
+void bk_vim_pairs_hear(bk_vim_window *window);
+
 /// A letter that closes a pair, or that goes over what closed it. With `*is_done` false it is a
 /// letter as any other, and nothing changed. False if there is no room.
 bool bk_vim_pair_type(bk_vim_window *window, bk_vim_text letter, bool *is_done);

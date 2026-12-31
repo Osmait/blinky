@@ -17,14 +17,19 @@
 
 #define TEXT_MAX 4096U
 
-static void pairs_open_as(
-    vim_world *self, const blk_grammar *grammar, const char *text, uint32_t flags) {
-    const vim_world_size size = {.grammar = grammar, .flags = flags};
+static void pairs_open_with(
+    vim_world *self, const blk_grammar *grammar, const char *text, vim_world_size size) {
+    size.grammar = grammar;
     vim_world_open(self, vim_piece(text), 0, size);
     const blk_editor_settings settings = {
         .size = sizeof(settings), .tab_size = 4, .indent_size = 4};
     TEST_CHECK(blk_editor_settings_set(self->editor, &settings) == BLK_OK);
     TEST_CHECK(vim_world_command(self, "set ts=4 sw=4 et") == BLK_OK);
+}
+
+static void pairs_open_as(
+    vim_world *self, const blk_grammar *grammar, const char *text, uint32_t flags) {
+    pairs_open_with(self, grammar, text, (vim_world_size){.flags = flags});
 }
 
 static void pairs_open(vim_world *self, const blk_grammar *grammar, const char *text) {
@@ -269,6 +274,87 @@ static void any_letters_are_as_without_vim(void) {
     for (uint32_t seed = 1; seed <= 300; seed += 1) letters_are_as_without_vim(seed);
 }
 
+#define SAME_RUNS 900U
+#define SAME_KEYS 9U
+#define SAME_SAFE 16U
+#define SAME_BYTES 1036U // The text, and what a key asks for. With one more, a later key asks.
+#define SAME_ROOMS 40U
+#define SAME_ROOMS_MIN 100U // How many of the runs have to wait, at least.
+
+/// How the same keys are given.
+typedef enum same_way {
+    SAME_APART,   // One call for each one, as a person types.
+    SAME_AT_ONCE, // One call for all.
+    SAME_WAITS,   // One call, and the document has little room.
+    SAME_MAPPING, // A key that types all of them.
+    SAME_WAYS,
+} same_way;
+
+/// Some keys of an insert that closes pairs, and then its repeats, given in several ways. The
+/// editor remembers a pair until its cursor leaves it, and it hears where the cursor is at the end
+/// of each call: the text is the same in any case (#807).
+static void any_keys_are_the_same_in_one_call(void) {
+    // The ones after the first `SAME_SAFE` may fail, and then a mapping ends there, as in Vim.
+    static const char *const keys[] = {"\"", "\"", "\"", "\"x", "(", ")", "{", "}", "x", "<CR>",
+        "<CR>", "<Esc>a", "<Esc>A", "<Esc>o", "<Esc>O", "<Esc>I", "<BS>", "<C-w>", "<C-u>",
+        "<Left>", "<Right>", "<Esc>2.i", "<Esc>.a", "<Esc>j.i", "<C-o>2.", "<C-o>l", "<C-o>0"};
+    static const char *const firsts[] = {"i", "2i", "3a", "o", "2o", "A", "2O", "cw"};
+    static const char *const lasts[] = {"<Esc>", "<Esc>2.", "<Esc>.", "<Esc>3.", "<Esc>j0."};
+    static char texts[SAME_WAYS][WORLD_DOCUMENT_BYTES + 1U];
+    test_random random = {.state = 807U};
+    uint32_t rooms = 0;
+    uint32_t wrong = 0;
+    for (uint32_t run = 0; run < SAME_RUNS; run += 1) {
+        const char *typed[SAME_KEYS + 2U];
+        char all[128] = {0};
+        const bool is_safe = run % 2U == 0;
+        const uint32_t which = is_safe ? SAME_SAFE : sizeof(keys) / sizeof(keys[0]);
+        const uint32_t ways = is_safe ? SAME_WAYS : SAME_MAPPING;
+        for (uint32_t index = 0; index < SAME_KEYS + 2U; index += 1) {
+            const uint32_t chance = test_random_next(&random);
+            typed[index] = index == 0 ? firsts[chance % (sizeof(firsts) / sizeof(firsts[0]))]
+                           : index <= SAME_KEYS
+                               ? keys[chance % which]
+                               : lasts[chance % (sizeof(lasts) / sizeof(lasts[0]))];
+            test_text_add(all, sizeof(all), typed[index]);
+        }
+        uint64_t cursors[SAME_WAYS] = {0};
+        for (uint32_t way = 0; way < ways; way += 1) {
+            vim_world world;
+            const uint32_t room = SAME_BYTES + (run % SAME_ROOMS);
+            pairs_open_with(&world, blk_grammar_cpp(), "int a;\nint b;",
+                (vim_world_size){.flags = BLK_VIM_CLOSES_PAIRS,
+                    .document_bytes = way == SAME_WAITS ? room : 0U});
+            world.gives_room = true;
+            if (way == SAME_MAPPING) {
+                char line[sizeof(all) + 16U] = "nnoremap Q ";
+                test_text_add(line, sizeof(line), all);
+                TEST_CHECK(vim_world_command(&world, line) == BLK_OK);
+            }
+            for (uint32_t index = 0; way == SAME_APART && index < SAME_KEYS + 2U; index += 1) {
+                (void)vim_world_keys(&world, typed[index]);
+            }
+            if (way == SAME_MAPPING) (void)vim_world_keys(&world, "Q");
+            if (way == SAME_AT_ONCE || way == SAME_WAITS) (void)vim_world_keys(&world, all);
+            (void)vim_world_text(&world, texts[way], sizeof(texts[way]));
+            cursors[way] = vim_world_state(&world).cursor;
+            if (way == SAME_WAITS) rooms += world.rooms_given;
+            vim_world_close(&world);
+            const bool is_same = strcmp(texts[way], texts[SAME_APART]) == 0 &&
+                                 cursors[way] == cursors[SAME_APART];
+            if (!is_same) {
+                (void)fprintf(stderr, "%s in the way %u is [%s] at %u, and key by key [%s] at %u\n",
+                    all, way, texts[way], (uint32_t)cursors[way], texts[SAME_APART],
+                    (uint32_t)cursors[SAME_APART]);
+            }
+            wrong += is_same ? 0U : 1U;
+        }
+    }
+    if (rooms < SAME_ROOMS_MIN) (void)fprintf(stderr, "only %u waited for room\n", rooms);
+    TEST_CHECK(rooms >= SAME_ROOMS_MIN);
+    TEST_CHECK(wrong == 0);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_opens_closes),
@@ -282,6 +368,7 @@ int main(void) {
         TEST_CASE(some_modes_close_nothing),
         TEST_CASE(the_settings_of_the_editor_say_which),
         TEST_CASE(any_letters_are_as_without_vim),
+        TEST_CASE(any_keys_are_the_same_in_one_call),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

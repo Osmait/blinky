@@ -12,6 +12,7 @@
 #include "vim/ex.h"
 #include "vim/folds.h"
 #include "vim/indents.h"
+#include "vim/insert_pairs.h"
 #include "vim/insert_parts.h"
 #include "vim/insert_places.h"
 #include "vim/kept.h"
@@ -229,6 +230,7 @@ static bool insert_repeat(bk_vim_window *window) {
     window->insert.is_repeating = true;
     while (is_good && frame.lines_count > 0) {
         const uint32_t used = window->vim->scratch.used;
+        bk_vim_pairs_hear(window);
         is_good = insert_repeat_step(window, &frame);
         bk_vim_scratch_return(&window->vim->scratch, used); // What the key built is of nobody now.
     }
