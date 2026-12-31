@@ -229,6 +229,8 @@ const kinds = [
 		const line = `${one([':', ':', ':', '/', '?'])}${one(['d', 's/o/x/', '2', 'foo', '', 'm0', 'normal ~'])}`;
 		return one([() => `:nmap Q ${line}${one(['<lt>Esc>', '<lt>Esc>', '<lt>C-[>', '<lt>C-c>'])}${one(['', 'x', 'iZ<lt>Esc>'])}<CR>Q`, () => `:normal ${line}<C-v><Esc>${one(['', 'x'])}<CR>`])();
 	}],
+	// The line of such an area leaves none when `.` types it, so the operator waits, with the count of the `.`.
+	[1, () => `:normal! ${one(['v', 'v', 'V', 'wv', 'vl'])}<CR>${one(['d', 'y', '>', '~', 'gU', 'd'])}${one(['', '', 'j0', 'w'])}${one(['2', '3', '2', ''])}.${one(['j', 'w', 'l', 'G'])}<Esc>`],
 	// The list of the jumps, from its end and from its middle, with more of them than there are, and with nothing in it.
 	[3, () => `${many(4, () => one(['jm\`', 'jm\`', 'm\`', 'G', 'gg', 'j', 'k', '2j', '<C-o>', 'dd']))}<C-o>${many(4, () => one(['jm\`', 'm\`', 'G', 'j', 'k', '<C-o>', '<C-o>', '2<C-o>', '5<C-o>', '<C-i>', '2<C-i>', '\`\`']))}x`],
 	[2, () => `:${one(['', '$', '2', '.,$', 'g/a/'])}${one(['k', 'mark ', 'k ', 'ma '])}a<CR>${maybe(2, () => one(['gg', 'G']))}${maybe(2, () => one(['d', 'y']))}\`a${maybe(2, () => 'x')}<Esc>`],
@@ -276,7 +278,7 @@ const kinds = [
 	[1, () => `/${pattern()}${maybe(5, () => '\\n')}<CR>${one(['n', 'N', 'cgnZ<Esc>.', 'dgn', 'vgnd', 'dgN', 'gnyP'])}`],
 ];
 /** What Neovim only does for keys that somebody types: `.` types again the line of a `:` that left an area. Each one is alone in its case. */
-const BY_A_PERSON = /^\d*:(<C-u>)?normal! .*\.<Esc>$/;
+const BY_A_PERSON = /^\d*:(<C-u>)?normal! .*\.[jwlG]?<Esc>$/;
 const all = kinds.reduce((sum, [weight]) => sum + weight, 0);
 const command = () => {
 	let left = pick(all);

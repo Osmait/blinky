@@ -145,11 +145,24 @@ static void area_keep(bk_vim_window *window) {
     BK_ASSERT(area->kept == record->count);
 }
 
+/// The line of a `.` left no area, as with `:normal! v` in two lines, so its operator waits for a
+/// motion. The count of the `.` is the one of the operator, as in Neovim.
+static void area_operator_waits(bk_vim_window *window) {
+    const bk_vim_area_keys *area = &window->vim->area_keys;
+    bk_vim_pending *pending = &window->pending;
+    BK_ASSERT(window->mode != BK_VIM_COMMAND_LINE);
+    if (!area->is_repeated || window->vim->typeahead.count > area->below) return;
+    if (pending->op == BK_VIM_OP_NONE || pending->count_before != 0) return;
+    pending->count_before = area->count;
+    BK_ASSERT(pending->count == 0);
+}
+
 void bk_vim_area_done(bk_vim_window *window, bool is_done) {
     bk_vim_area_keys *area = &window->vim->area_keys;
     const bk_vim_pending *pending = &window->pending;
     BK_ASSERT(area->kept <= area->record.count);
     if (window->mode == BK_VIM_COMMAND_LINE) return;
+    if (is_done) area_operator_waits(window);
     const bool goes_on = pending->keys_count > 0 || pending->op != BK_VIM_OP_NONE;
     if (is_done && goes_on) return;
     // A command that waits for the clipboard comes again, with all of its keys.
@@ -221,6 +234,7 @@ bool bk_vim_area_again(bk_vim_window *window, const bk_vim_repeat *repeat, uint3
     if (vim->scratch.is_full) return false;
     if (window->insert.one_command != 0) window->insert.one_command_keys = vim->typeahead.count;
     vim->area_keys.is_repeated = true;
+    vim->area_keys.count = count;
     vim->area_keys.below = vim->typeahead.count;
     return bk_vim_stuff(vim, keys.all, keys.count, false);
 }

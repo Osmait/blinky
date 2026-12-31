@@ -698,6 +698,7 @@ typedef struct bk_vim_area_keys {
     uint32_t kept;   // The ones of the commands that are done. The rest is of the one that goes on.
     uint32_t window; // Whose they are.
     uint32_t below;  // How many keys waited before the ones of a `.` over an area.
+    uint32_t count;  // The one of that `.`, or zero.
     uint32_t line;   // How many are up to the end of a `:` whose keys go on now, or zero.
     bool is_lost;    // They do not make the area again.
     bool is_line;    // The last key was of the line of a search,
