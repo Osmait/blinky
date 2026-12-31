@@ -29,6 +29,20 @@ static void test_long_sessions(void) {
     run_random(2, 1000, 120);
 }
 
+// Only the ones where the other person writes in what a proposal replaces, for most of what may go
+// wrong needs several things at once.
+static void test_proposals_with_company(void) {
+    static uint8_t data[400];
+    test_random random = {.state = 5};
+    for (uint32_t time = 0; time < 300; time += 1) {
+        // The first byte says that it is one of those.
+        for (uint32_t at = 1; at < sizeof(data); at += 1) {
+            data[at] = (uint8_t)test_random_next(&random);
+        }
+        steps_run(data, sizeof(data));
+    }
+}
+
 // The person of the first desk: `u` is undo, `r` is redo, and any other letter is typed. With `o`
 // the other one writes at the end of the text.
 static void keys_go(const steps *self, const char *keys) {
@@ -145,6 +159,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(test_short_sessions),
         TEST_CASE(test_long_sessions),
+        TEST_CASE(test_proposals_with_company),
         TEST_CASE(test_late_edits_after_undo),
         TEST_CASE(test_a_snippet_after_undo),
         TEST_CASE(test_another_one_instead),

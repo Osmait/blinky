@@ -210,8 +210,8 @@ static uint64_t written_bytes(const session *self) {
         uint64_t end = 0;
         TEST_CHECK(blk_anchor_place(document, self->written[at][0], &start) == BLK_OK);
         TEST_CHECK(blk_anchor_place(document, self->written[at][1], &end) == BLK_OK);
-        TEST_CHECK(start <= end);
-        bytes += end - start;
+        // Of a text that they deleted there is nothing, and what is written there parts both ends.
+        bytes += start <= end ? end - start : 0;
     }
     return bytes;
 }
@@ -226,11 +226,11 @@ static void written_forget(session *self) {
     self->written_count = 0;
 }
 
-// Where the other person writes: at the cursor of the first one, one letter after it, or anywhere.
-// Or among the last letters before it.
+// Where the other person writes: at the cursor of the first one, a letter or two after it, or
+// anywhere. Or among the last letters before it.
 static uint64_t written_place(session *self, uint64_t cursor, uint64_t size) {
     const uint32_t where = next(self) % 12U;
-    uint64_t place = cursor + (where == 6U ? 1U : 0U);
+    uint64_t place = cursor + (where == 5U || where == 6U ? where - 4U : 0U);
     if (where == 7U) place = some_place(self, &self->steps.other);
     if (where > 7U) place = cursor > where - 7U ? cursor - (where - 7U) : 0U;
     return place > size ? size : place;
@@ -276,6 +276,12 @@ static void accepts_with_company(session *self) {
         {.label = piece("f(o)"), .insert = piece("f(o)"), .id = 2},
         {.label = piece("fooo"), .insert = piece("fooo"), .id = 3}};
     written_forget(self);
+    if (next(self) % 2U == 0) {
+        // The rest of a word after the cursor, which the mode `replace` takes out.
+        desk_types(&all->mine, "wx");
+        TEST_CHECK(desk_does(&all->mine, BLK_DO_LEFT) == BLK_OK);
+        TEST_CHECK(desk_does(&all->mine, BLK_DO_LEFT) == BLK_OK);
+    }
     desk_types(&all->mine, typed[next(self) % 6U]);
     TEST_CHECK(blk_completion_ask(all->completion, 0) == BLK_OK);
     other_writes_there(self);
@@ -288,11 +294,21 @@ static void accepts_with_company(session *self) {
         if (next(self) % 2U == 0) blk_completion_follow(all->completion);
         other_writes_there(self);
     }
-    const uint32_t flags = next(self) % 4U; // Of BLK_ACCEPT_OTHER_MODE and BLK_ACCEPT_WITH_OTHERS.
+    // Of BLK_ACCEPT_OTHER_MODE and BLK_ACCEPT_WITH_OTHERS, and most times both.
+    const uint32_t flags = (next(self) % 4U) | (next(self) % 2U == 0 ? 3U : 0U);
     if (proposals_state(all).seen != BLK_COMPLETION_OPEN) return;
     blk_completion_accept accept = {.size = sizeof(accept), .flags = flags};
     uint64_t written = written_bytes(self);
+    blk_selection now = {.anchor = 0};
+    TEST_CHECK(blk_editor_selections(all->mine.editor, &now, 1) >= 1);
     TEST_CHECK(blk_completion_accept_one(all->completion, &accept, NULL) == BLK_OK);
+    // Before they know it, the other person deletes a letter that it may have taken out, and then
+    // that is not seen here, and undo does not bring it back (#785).
+    const uint64_t deleted = now.cursor + (next(self) % 3U);
+    const bool deletes = next(self) % 2U == 0 &&
+                         deleted < blk_text_end(blk_document_text(all->other.document)).byte;
+    if (deletes) steps_other(all, deleted, deleted + 1U, "");
+    if (deletes) written = written_bytes(self);
     TEST_CHECK(written_bytes(self) == written);
     other_writes_there(self);
     if (blk_completion_other(all->completion, 1, &accept.at) != BLK_OK) return;

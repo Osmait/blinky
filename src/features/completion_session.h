@@ -178,6 +178,7 @@ typedef struct bk_completion_late {
 typedef struct bk_completion_others {
     uint32_t at;
     uint64_t content; // Of the document, before the first one.
+    uint64_t bytes;   // The size of its text then.
     bk_step step;     // The one that wrote the last one.
     uint64_t after;   // And after the last one, with its edits that came late.
     // What there was after the cursor then: an anchor inside of a text that goes and comes back is

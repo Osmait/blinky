@@ -207,6 +207,63 @@ static void test_another_one_changes_the_word_first(void) {
     }
 }
 
+// The first proposal took out a letter that the other person deletes too, before they know it. That
+// is not seen in this text, and undo does not bring the letter back, so the ranges of the next
+// proposal are of other letters: it does not take the place of the first one (#785).
+static void test_another_one_deletes_what_went_out(void) {
+    static const struct {
+        const char *text; // The cursor is at `at`.
+        const char *first;
+        const char *second;
+        uint32_t at;
+        uint32_t written; // Where the other person writes `OTHER` before the first one goes in.
+        uint32_t deleted; // The letter that they delete after it, in the text of before. Or none.
+        blk_result done;
+    } rows[] = {
+        {"x", "oneOTHER", "twoOTHER", 0, 1, UINT32_MAX, BLK_OK},
+        {"x", "oneOTHER", "oneOTHER", 0, 1, 0, BLK_NOTHING_TO_DO},
+        {"a xy b", "a oneOTHER b", "a twoOTHER b", 2, 4, UINT32_MAX, BLK_OK},
+        {"a xy b", "a oneOTHER b", "a oneOTHER b", 2, 4, 2, BLK_NOTHING_TO_DO},
+        {"a xy b", "a oneOTHER b", "a oneOTHER b", 2, 4, 3, BLK_NOTHING_TO_DO},
+    };
+    static const char *const texts[] = {"one", "two"};
+    blk_proposal words[2];
+    for (uint32_t at = 0; at < 2; at += 1) {
+        const blk_piece text = {.text = (const uint8_t *)texts[at], .text_bytes = 3};
+        words[at] = (blk_proposal){.label = text, .insert = text, .id = at + 1U};
+    }
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        steps self;
+        steps_open(&self, rows[row].text);
+        const blk_selection cursor = {.anchor = rows[row].at, .cursor = rows[row].at};
+        TEST_CHECK(blk_editor_select(self.mine.editor, &cursor, 1, NULL) == BLK_OK);
+        TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+        steps_other(&self, rows[row].written, rows[row].written, "OTHER");
+        TEST_CHECK(steps_answer(&self, words, 2) == BLK_OK);
+        blk_completion_accept accept = {
+            .size = sizeof(accept), .flags = BLK_ACCEPT_OTHER_MODE | BLK_ACCEPT_WITH_OTHERS};
+        TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+        desk_text_is(&self.mine, rows[row].first);
+        const uint32_t deleted = rows[row].deleted;
+        if (deleted != UINT32_MAX) steps_other(&self, deleted, deleted + 1U, "");
+        desk_text_is(&self.mine, rows[row].first);
+        accept.flags = BLK_ACCEPT_INSTEAD;
+        TEST_CHECK(blk_completion_other(self.completion, 1, &accept.at) == BLK_OK);
+        TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == rows[row].done);
+        desk_text_is(&self.mine, rows[row].second);
+        TEST_CHECK(blk_completion_other(self.completion, 1, &accept.at) == rows[row].done);
+        // Undo still takes back the one that is there, and nothing of the other person.
+        TEST_CHECK(desk_does(&self.mine, BLK_DO_UNDO) == BLK_OK);
+        TEST_CHECK(desk_gets(&self.other, &self.mine));
+        TEST_CHECK(desk_gets(&self.mine, &self.other));
+        static uint8_t text[DESK_TEXT_MAX];
+        const uint32_t size = desk_text(&self.mine, text);
+        const size_t before = strlen(rows[row].text) + 5U;
+        TEST_CHECK(size == before - (deleted == UINT32_MAX ? 0U : 1U));
+        steps_close(&self);
+    }
+}
+
 // What another person wrote before the proposals were asked goes out with the word, as any other
 // text, also when they are asked again by the one that was accepted.
 static void test_others_wrote_before_asking(void) {
@@ -254,6 +311,7 @@ int main(void) {
         TEST_CASE(test_another_one_moves_the_word),
         TEST_CASE(test_another_one_writes_among_the_letters),
         TEST_CASE(test_another_one_changes_the_word_first),
+        TEST_CASE(test_another_one_deletes_what_went_out),
         TEST_CASE(test_others_wrote_before_asking),
         TEST_CASE(test_accepting_beside_others_without_places),
     };

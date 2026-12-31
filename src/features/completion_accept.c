@@ -322,21 +322,30 @@ static void accept_suffix_back(bk_completion *self) {
     if (self->suffix.has_anchors) bk_completion_suffix_put(self, self->others.suffix_place);
 }
 
-// Goes back to before the last one that was accepted. False if that is no longer possible.
-static bool accept_undo(bk_completion *self) {
+static uint64_t accept_text_bytes(const bk_completion *self) {
+    const bk_reader reader = bk_document_reader(self->editor->document);
+    return bk_reader_end(&reader).of[BK_SUM_BYTES];
+}
+
+// Goes back to before the last one that was accepted. BK_NOTHING_TO_DO if that is no longer
+// possible, and then nothing changed.
+static bk_done accept_undo(bk_completion *self) {
     bk_document *document = self->editor->document;
+    bk_done done = {.result = BK_NOTHING_TO_DO};
     uint64_t content = 0;
     BK_ASSERT(self->others.is_on);
     BK_ASSERT(self->others.at < self->model.shown_count);
-    if (!bk_completion_has_others(self)) return false;
-    if (document->content != self->others.content) {
-        if (!bk_document_group_content(document, &content)) return false;
-        (void)bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_UNDO});
+    if (!bk_completion_has_others(self)) return done;
+    if (document->content == self->others.content) {
+        done.result = BK_OK; // The person did it already.
+    } else if (bk_document_group_content(document, &content)) {
+        done = bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_UNDO});
     }
+    if (done.result != BK_OK) return done;
     if (bk_document_is_taken_back(document, &self->others.step)) accept_suffix_back(self);
     self->late.is_on = false;
     self->late.has_typed = false;
-    return true;
+    return done;
 }
 
 // What comes after it: the next place of a snippet, more proposals, and the ones to put instead.
@@ -417,6 +426,26 @@ static void accept_refused(bk_completion *self, const bk_completion *before, uin
     bk_completion_suffix_put(self, suffix);
 }
 
+// Takes out the last one, for another one to go in its place. If that is not possible, it stays,
+// and `before` is what there was.
+static bk_done accept_last_out(
+    bk_completion *self, const bk_completion *before, bk_completion_suffix_place suffix) {
+    const uint64_t content = self->editor->document->content;
+    const uint64_t bytes = self->others.bytes;
+    BK_ASSERT(self->editor == before->editor);
+    BK_ASSERT(self->others.at == before->others.at);
+    bk_done done = accept_undo(self);
+    if (done.result != BK_OK || accept_text_bytes(self) == bytes) return done;
+    // Another person deleted a letter that the last one had taken out. It does not come back, so
+    // what this one takes the place of would be other letters.
+    BK_SEEN(OTHER_WITHOUT_LETTERS);
+    bk_completion_end(self, false);
+    accept_refused(self, before, content, suffix);
+    self->others.is_on = false;
+    done = (bk_done){.result = BK_NOTHING_TO_DO};
+    return done;
+}
+
 // Its late edits are of the text that it leaves now. If somebody undoes it, they are of nothing.
 static void accept_waits(bk_completion *self, uint64_t content_before) {
     bk_document *document = self->editor->document;
@@ -456,12 +485,13 @@ bk_completion_accepted bk_completion_accept_one(
     bk_completion_others others = {.at = accept->at,
         .is_other_mode = is_other_mode,
         .content = document->content,
+        .bytes = accept_text_bytes(self),
         .suffix = self->suffix};
     const bk_completion_suffix_place suffix = bk_completion_suffix_at(self);
     others.suffix_place = suffix;
     if (accept->is_instead) {
-        accepted.done.result = BK_NOTHING_TO_DO;
-        if (!accept_undo(self)) return accepted;
+        accepted.done = accept_last_out(self, &before, suffix);
+        if (accepted.done.result != BK_OK) return accepted;
         others = self->others;
         others.at = accept->at;
     } else {

@@ -85,6 +85,10 @@ goes after the second one. Before each change of another person, the list is tol
 | Between both, after it | Nothing after the cursor goes out, for nobody knows whose each letter is |
 | After the second one | What was typed goes out. A range that reaches the first letter that they changed ends at the anchor |
 
+Another proposal may take the place of the one that was accepted: that one is undone first. Undo brings nothing that somebody
+else deleted too, and nothing tells it when they do, for the text does not change. So the size of the text before the first one is
+kept, 8 bytes, and compared after that undo. If it is another one, the undo is done again and the first proposal stays.
+
 ## Units of UTF-16 and bytes of UTF-8
 
 Monaco counts in units of UTF-16, and it is seen: the limit of 128 letters, one point for each letter that is skipped,

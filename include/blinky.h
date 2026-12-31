@@ -3096,7 +3096,9 @@ typedef struct blk_completion_accepted {
     uint32_t is_almost_full;
 } blk_completion_accepted;
 
-// Accepts one. BLK_NOTHING_TO_DO if the editor is read-only, and nothing changes.
+// Accepts one. BLK_NOTHING_TO_DO if the editor is read-only, and nothing changes. Also with
+// BLK_ACCEPT_INSTEAD, if another person deleted something that the last one had replaced: that one
+// stays then.
 //
 // If it is refused, the text and the list are as they were, and after giving what is missing it can
 // be accepted again. Only if it is BLK_ACCEPT_INSTEAD and has other edits, the one that was there
