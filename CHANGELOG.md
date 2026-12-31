@@ -240,7 +240,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   `.`. An app where people insert more at once makes the limit larger. Without any insert, `<C-a>` and `<C-r>.` say E29.
 - **Vim**: an error with a message inside of the keys of `:g/x/normal`, as `"zp` of a register that nobody wrote or `:foo`, ends the
   `:g`, as in Neovim. It went on with the next lines, each one with its error. What only rings, as `fQ`, does not end it.
-- **Vim**: undo and redo are jumps, as in Neovim 0.13: `` `` `` and `<C-o>` go back to where the cursor was before them. And `<C-o>`
+- **Vim**: undo and redo are jumps, as in Neovim 0.13: ``` `` ``` and `<C-o>` go back to where the cursor was before them. And `<C-o>`
   in the line of the last place of the list goes to the one before it, also after another `<C-o>` that went nowhere.
 - **Vim**: an operator up to a mark that is after the last letter of its line, as `` d`a `` after `$max0`, leaves the last
   letter, as in Neovim. It took it too.

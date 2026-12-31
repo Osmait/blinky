@@ -47,6 +47,10 @@ for (const name of all.filter((one) => one.endsWith(".html"))) {
     titles.set(title, name);
     const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
     if (new Set(ids).size !== ids.length) wrong.push(`${name}: two parts have the same id`);
+    // What Markdown leaves behind when nobody understood it.
+    const seen = html.replace(/<(pre|code|script|style|textarea)\b[^]*?<\/\1>/g, "").replace(/<[^>]*>/g, " ");
+    const [left] = /.{0,30}(?:\*\*|`|\]\(|~~|!\[|&amp;\w+;|&lt;!--|^\s*\|).{0,30}/m.exec(seen) ?? [];
+    if (left) wrong.push(`${name}: Markdown that nobody read: ${left.trim()}`);
 }
 for (const name of all.filter((one) => one.endsWith(".css"))) {
     if (/url\(["']?(https?:)?\/|@import/.test(read(name))) wrong.push(`${name}: it asks another server, or its root`);

@@ -67,9 +67,8 @@ written, so an allocator should not fill what it gives. The ones of Zig do in a 
 
 **On Linux, ask for small pages.** Many systems give pages of 2 MB by themselves to any large block, and then one byte that is
 written takes 2 MB. An empty file with its editor, its colours and its view took 12 MB for that, and 0.5 MB without it. In
-the allocator, after asking for a block of more than some tens of KiB:
-
-    madvise(start, bytes, MADV_NOHUGEPAGE); // From the first whole page of the block to the last one.
+the allocator, after asking for a block of more than some tens of KiB: `madvise(start, bytes, MADV_NOHUGEPAGE)`, from the first whole page of
+the block to the last one.
 
 Replacing a word in each line of 12 MB took from 5 to 8% longer with small pages. So leave the large ones for blocks of 64 MiB or more, of
 which most is text. `memory_take` of `examples/terminal.c` does all of it.

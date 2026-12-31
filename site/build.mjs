@@ -85,7 +85,7 @@ function linkFrom(from, place, ending = ".html") {
 
 for (const page of pages) {
     page.link = linkFrom(page.source, page.place);
-    Object.assign(page, markdown(page.text, { link: page.link, code: (text, language) => colour.block(text, language) }));
+    Object.assign(page, markdown(page.text, { name: page.source, link: page.link, code: (text, language) => colour.block(text, language) }));
     // An ADR has no line about it in a list. Before its first part it only says its state, so it is that part.
     const said = page.about || page.sections.find(({ level, text }) => level === 2 && text !== "").text;
     page.description = said.length <= DESCRIPTION_MOST ? said

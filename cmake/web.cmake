@@ -154,6 +154,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
       COMMAND "${BLK_NODE}" "${PROJECT_SOURCE_DIR}/site/build.mjs" --package "${site_package}" --out "${site}"
       DEPENDS blinky_web_site VERBATIM)
   endif()
+  blinky_web_test(site_markdown "${PROJECT_SOURCE_DIR}/site/tests/markdown.mjs")
   blinky_web_test(site_files "${PROJECT_SOURCE_DIR}/site/tests/files.mjs" "${site}")
   foreach(part editor light dark reading)
     blinky_web_test(site_${part} "${PROJECT_SOURCE_DIR}/site/tests/page.mjs" "${site}" ${part})
