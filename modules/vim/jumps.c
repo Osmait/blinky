@@ -42,6 +42,7 @@ static void jumps_keep(const bk_vim_window *window) {
     before->count = window->jumps_count;
     before->at = window->jump_at;
     before->mark = bk_vim_mark_place(window, &window->jump_mark);
+    before->mark_before = bk_vim_mark_place(window, &window->jump_mark_before);
     before->is_kept = true;
 }
 
@@ -58,6 +59,9 @@ void bk_vim_jumps_restore(bk_vim_window *window) {
     }
     if (before->mark != BK_VIM_NOWHERE) {
         bk_vim_mark_set(window, &window->jump_mark, before->mark);
+    }
+    if (before->mark_before != BK_VIM_NOWHERE) {
+        bk_vim_mark_set(window, &window->jump_mark_before, before->mark_before);
     }
     window->jump_at = before->at < window->jumps_count ? before->at : window->jumps_count;
 }
@@ -82,7 +86,14 @@ static void jumps_add(bk_vim_window *window, uint32_t place) {
     bk_vim_mark_set(window, added, place);
     if (added->is_set) window->jumps_count += 1;
     window->jump_at = window->jumps_count;
+    bk_vim_mark_clear(window, &window->jump_mark_before);
+    window->jump_mark_before = window->jump_mark;
+    window->jump_mark = (bk_vim_mark){0};
     bk_vim_mark_set(window, &window->jump_mark, place);
+    if (!window->jump_mark.is_set) { // The document has no room for both.
+        bk_vim_mark_clear(window, &window->jump_mark_before);
+        bk_vim_mark_set(window, &window->jump_mark, place);
+    }
     BK_ASSERT(window->jumps_count <= BK_VIM_JUMPS_MAX);
 }
 
@@ -93,12 +104,29 @@ void bk_vim_jump_add(bk_vim_window *window, uint32_t place) {
     if (!bk_vim_ex_in_global(window)) jumps_add(window, place);
 }
 
-void bk_vim_jump_check(bk_vim_window *window, uint32_t place, uint32_t mark) {
+void bk_vim_jump_set(bk_vim_window *window, uint32_t place) {
     BK_ASSERT(place <= bk_vim_size(window));
     BK_ASSERT(window->buffer != NULL);
-    if (window->cursor != place || bk_vim_ex_in_global(window)) return;
-    // If the line of the one before was deleted, the new one stays.
-    if (mark != BK_VIM_NOWHERE) bk_vim_mark_set(window, &window->jump_mark, mark);
+    if (bk_vim_ex_in_global(window)) return;
+    jumps_add(window, place);
+    bk_vim_mark_clear(window, &window->jump_mark_before);
+}
+
+void bk_vim_jump_ends(bk_vim_window *window) {
+    bk_vim_mark *mark = &window->jump_mark;
+    bk_vim_mark *before = &window->jump_mark_before;
+    BK_ASSERT(window->buffer != NULL);
+    if (!before->is_set) return;
+    // A column that is not in the line any more is another place.
+    const bool is_still = mark->over == 0 && bk_vim_mark_place(window, mark) == window->cursor;
+    if (mark->is_set && !is_still) {
+        bk_vim_mark_clear(window, before);
+        return;
+    }
+    bk_vim_mark_clear(window, mark);
+    *mark = *before;
+    *before = (bk_vim_mark){0};
+    BK_ASSERT(mark->is_set);
 }
 
 bool bk_vim_jump_go(bk_vim_window *window, uint32_t count, bool is_back) {
@@ -128,6 +156,7 @@ void bk_vim_jumps_clear(bk_vim_window *window) {
     BK_ASSERT(window->buffer != NULL);
     while (window->jumps_count > 0) jumps_drop(window, window->jumps_count - 1U);
     bk_vim_mark_clear(window, &window->jump_mark);
+    bk_vim_mark_clear(window, &window->jump_mark_before);
     window->jump_at = 0;
     BK_ASSERT(!window->jump_mark.is_set);
 }
@@ -228,7 +257,7 @@ bool bk_vim_letter_mark_set(bk_vim_window *window, uint32_t letter, uint32_t pla
         return true;
     }
     if (letter == '\'' || letter == '`') {
-        bk_vim_jump_add(window, place);
+        bk_vim_jump_set(window, place);
         return true;
     }
     if (letter == '<' || letter == '>') {
@@ -264,7 +293,7 @@ static uint32_t jumps_moved(const bk_vim_lines_moved *moved, uint32_t place) {
 
 /// What one window, and the document of all of them, have that goes with its line.
 #define FOLLOWERS_OF_BUFFER (BK_VIM_MARKS + (uint32_t)BK_VIM_MARK_SPECIALS + BK_VIM_CHANGES_MAX)
-#define FOLLOWERS_OF_WINDOW (BK_VIM_JUMPS_MAX + 3U)
+#define FOLLOWERS_OF_WINDOW (BK_VIM_JUMPS_MAX + 4U)
 
 static void jumps_follow(const bk_vim_window *window, const bk_vim_lines_moved *moved,
     bk_vim_followers *followers, bk_vim_mark *mark) {
@@ -303,6 +332,7 @@ bool bk_vim_followers_find(
             jumps_follow(window, moved, followers, &other->jumps[index]);
         }
         jumps_follow(window, moved, followers, &other->jump_mark);
+        jumps_follow(window, moved, followers, &other->jump_mark_before);
         if (other == window) continue;
         uint32_t *const cursors[] = {&other->cursor, &other->anchor};
         for (uint32_t index = 0; index < 2; index += 1) {

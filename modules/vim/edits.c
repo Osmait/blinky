@@ -546,9 +546,10 @@ static void edits_marks(bk_vim_window *window, const bk_vim_edits *edits, bool i
         bk_vim_window *other = &vim->windows[index];
         if (other->buffer != buffer) continue;
         BK_ASSERT(other->jumps_count <= BK_VIM_JUMPS_MAX);
-        for (uint32_t jump = 0; jump <= other->jumps_count; jump += 1) {
-            bk_vim_mark *mark = jump == other->jumps_count ? &other->jump_mark
-                                                           : &other->jumps[jump];
+        for (uint32_t jump = 0; jump < other->jumps_count + 2U; jump += 1) {
+            bk_vim_mark *mark = jump < other->jumps_count    ? &other->jumps[jump]
+                                : jump == other->jumps_count ? &other->jump_mark
+                                                             : &other->jump_mark_before;
             edits == NULL ? edits_mark_done(window, mark, is_done)
                           : edits_mark_next(window, edits, mark, last);
         }

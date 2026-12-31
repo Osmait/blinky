@@ -522,6 +522,7 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
         follow_selection(window, &main, count, told);
         // The end of an insert may have made the text shorter.
         follow_clamp(window);
+        if (told.is_jump) bk_vim_jump_ends(window);
     }
     // The places of a snippet are of the editor, and a key that is not for them says so.
     window->keeps_selections = bk_vim_places_are_open(window);

@@ -527,8 +527,52 @@ static void the_place_before_is_the_first_line(void) {
     }
 }
 
+/// A command that jumps and ends where it started leaves `''` as it was, whatever goes between. The
+/// mark of each row is in the second line.
+static void a_jump_that_comes_back_is_none(void) {
+#define LINES "aa\nba\ncc"
+    static const vim_row rows[] = {
+        {LINES, "jm`ggyG``rZ", "aa\nZa\ncc", 3},
+        {LINES, "jm`gg:s/a/x/<CR>``rZ", "xa\nZa\ncc", 3},
+        {LINES, "jm`G:g/c/s/c/x/<CR>``rZ", "aa\nZa\nxc", 3},
+        {LINES, "jm`gg:3|1<CR>``rZ", "aa\nZa\ncc", 3},
+        {LINES, "jm`gg:s/a/x/c<CR>n``rZ", "aa\nZa\ncc", 3},
+        {LINES, "jm`gg:s/a/x/c<CR>y``rZ", "xa\nZa\ncc", 3},
+        {LINES, "jm`ggy:3<CR>``rZ", "aa\nZa\ncc", 3},
+        {LINES, "jm`ggy:s/a/b/<CR>``rZ", "ba\nZa\ncc", 3},
+        {LINES, "jm`gg:nnoremap Q :s/a/x/<lt>CR><CR>Q``rZ", "xa\nZa\ncc", 3},
+        {LINES, "jm`gg:1normal yG<CR>``rZ", "aa\nZa\ncc", 3},
+        // Until its Escape, an insert is a part of the command that opened it.
+        {LINES, "jm`GcG<Esc>``rZ", "aa\nZa\n", 3},
+        {LINES, "jm`GcGx<Esc>``rZ", "aa\nZa\nx", 3},
+        {LINES, "jm`GcGfoo<Esc>``rZ", "aa\nba\nZoo", 6},
+        {LINES, "jm`ggi<C-o>yG<Esc>``rZ", "aa\nZa\ncc", 3},
+        // The line of the jump goes away, and the one of before stays.
+        {LINES, "m`jd2G``rZ", "Za\ncc", 0},
+        {LINES, "m`j:d<CR>``rZ", "Za\ncc", 0},
+        // Each command of a `:normal` ends by itself, and one in the middle is somewhere else.
+        {LINES, "jm`gg:1normal yGG<CR>``rZ", "Za\nba\ncc", 0},
+        {LINES, "jm`Gl:s/c/x/|normal l<CR>``rZ", "aa\nZa\nxc", 3},
+        {LINES, "jm`gg:g/a/normal x<CR>``rZ", "a\nZ\ncc", 2},
+        {LINES, "jm`G:g/a/s/a/x/|3<CR>``rZ", "xa\nZx\ncc", 3},
+        // A `g`, a count and a letter that is waited for end nothing.
+        {LINES, "jm`G:g/c/normal ggG<CR>``rZ", "aa\nba\nZc", 6},
+        {LINES, "jm`G:g/c/normal 2k<CR>``rZ", "aa\nba\nZc", 6},
+        {LINES, "jm`G:g/c/normal fck<CR>``rZ", "aa\nba\nZc", 6},
+        {LINES, "jm`G:g/c/normal \"ayggG<CR>``rZ", "aa\nZa\ncc", 3},
+        // Another column of a line that got shorter is another place.
+        {LINES, "jm`Gl:s/cc//<CR>gg``ix<Esc>", "aa\nba\nx", 6},
+        // `m'` is for this place, wherever the cursor is.
+        {LINES, "jm`ggm'j``rZ", "Za\nba\ncc", 0},
+        // It is a jump for CTRL-O.
+        {LINES "\ndd", "jjgg:d<CR>jG<C-o><C-o>rZ", "Za\ncc\ndd", 0},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(the_place_before_is_the_first_line),
+        TEST_CASE(a_jump_that_comes_back_is_none),
         TEST_CASE(a_mark_of_a_line_is_in_its_first_letter),
         TEST_CASE(a_mark_goes_away_with_its_line), TEST_CASE(a_mark_keeps_its_column),
         TEST_CASE(each_mark_is_as_in_a_list_of_lines), TEST_CASE(an_old_step_leaves_the_marks)};

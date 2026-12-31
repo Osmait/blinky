@@ -90,7 +90,9 @@ static void line_marks_leave(bk_vim_window *window, const line_marks_lines *line
     line_marks_look(window, lines, &buffer->specials[BK_VIM_MARK_INSERT]);
     for (uint32_t index = 0; index < vim->windows_max; index += 1) {
         bk_vim_window *other = &vim->windows[index];
-        if (other->buffer == buffer) line_marks_look(window, lines, &other->jump_mark);
+        if (other->buffer != buffer) continue;
+        line_marks_look(window, lines, &other->jump_mark);
+        line_marks_look(window, lines, &other->jump_mark_before);
     }
 }
 
@@ -128,7 +130,9 @@ void bk_vim_marks_left(bk_vim_window *window, bool is_done) {
     line_marks_forget(window, &buffer->specials[BK_VIM_MARK_INSERT], is_done);
     for (uint32_t index = 0; index < vim->windows_max; index += 1) {
         bk_vim_window *other = &vim->windows[index];
-        if (other->buffer == buffer) line_marks_forget(window, &other->jump_mark, is_done);
+        if (other->buffer != buffer) continue;
+        line_marks_forget(window, &other->jump_mark, is_done);
+        line_marks_forget(window, &other->jump_mark_before, is_done);
     }
     BK_ASSERT(!buffer->has_leaving);
 }
@@ -194,7 +198,7 @@ static void line_marks_others(bk_vim_window *window, bk_vim_marks_undo *undo) {
     BK_ASSERT(buffer->windows > 0);
     BK_ASSERT(undo->others_count == 0);
     if (vim->scratch.is_full) return;
-    most += (uint64_t)buffer->windows * (BK_VIM_JUMPS_MAX + 1U);
+    most += (uint64_t)buffer->windows * (BK_VIM_JUMPS_MAX + 2U);
     most += buffer->changes_count;
     undo->others = bk_vim_scratch_take(&vim->scratch, most * sizeof(bk_vim_mark_other));
     if (undo->others == NULL) {
@@ -215,6 +219,7 @@ static void line_marks_others(bk_vim_window *window, bk_vim_marks_undo *undo) {
             line_marks_add(window, undo, &other->jumps[index]);
         }
         line_marks_add(window, undo, &other->jump_mark);
+        line_marks_add(window, undo, &other->jump_mark_before);
     }
     BK_ASSERT(undo->others_count <= most);
 }

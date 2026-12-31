@@ -54,7 +54,8 @@ the 37 commands of `docs/benchmarks/neovim.md` were refused over 3 MB of text. N
 the 20 that change all of the text was, `:%s/o/xy/g`, for its 1,200,000 edits were more than the steps of undo of the app.
 
 In a document, a buffer takes one anchor for each mark that is set, up to 66, and one for each change, up to
-100. A window takes one for the place before the last jump and one for each jump, up to 101. With
+100. A window takes one for the place before the last jump, another one for the place before that until the command that
+jumped ends, and one for each jump, up to 102. With
 a view it takes two more, at the cursor that it shows.
 
 ## How each part works

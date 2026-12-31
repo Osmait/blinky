@@ -45,6 +45,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `.` after an operator over an area that a `:` left, as the ``:normal! `[v`]`` of many mappings, runs that line again, and it
   took another text. `gv` brings back the column where `j` and `k` go, also after `$`. After `>ii`, where `ii` is a mapping that takes
   whole lines, the cursor is in the column where it was, and not in the one of the last key of the mapping.
+- **Vim**: a command that jumps and ends where it started, as `yG` or a `:s` in its own line, leaves ``` `` ``` and `''` as they were,
+  as in Vim. They went to where the cursor already was. CTRL-O also goes to where a line was deleted with `:d`. While such a command
+  goes on, a window takes one more anchor of its document.
 - Adding, changing or removing a zone costs the same however many its line has. With 4,000 in one line, as the lenses of a text
   that was deleted, changing all of them took 3.8 s, and now 3 ms.
 - Undo and redo find the cursors of their step at once, however large `undo_groups_max` is. Undoing 100,000 steps went over all

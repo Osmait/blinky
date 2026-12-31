@@ -693,7 +693,7 @@ static void a_substitution_is_a_jump(void) {
         {"a\nb\nc", "jj:1s/z/x/<CR>''rZ", "Z\nb\nc", 0, NULL},
         {"a\nb\nc", "jj:1s/z/x/e<CR>''rZ", "Z\nb\nc", 0, ""},
         {"a\nb\nc", "jj:1s/a/x/n<CR>''rZ", "Z\nb\nc", 0, NULL},
-        {"a\nb\nc", "jj:s/c/x/<CR>k''rZ", "a\nb\nZ", 4, ""},
+        {"a\nb\nc", "jj:s/c/x/<CR>k''rZ", "Z\nb\nx", 0, ""},
         {"aa\nb\nc", "l:s/a/x/<CR>''rZ", "Za\nb\nc", 0, ""},
         {"aa\nb\ncc", "jjl:g/a/s/a/x/<CR>``rZ", "xa\nb\ncZ", 6, ""},
         {"aa\nb\ncc", "jjl:g/a/s//x/<CR>``rZ", "xa\nb\ncZ", 6, ""},
@@ -726,7 +726,7 @@ static void a_substitution_is_a_jump(void) {
         {"aa\nba\ncc", "jjl:g/a/d<CR>``rZ", "cZ", 1, ""},
         {"aa\nba\ncc", "jjl:g/z/d<CR>``rZ", "Za\nba\ncc", 0, NULL},
         {"aa\nba\ncc", "jjl:g/a/normal x<CR>``rZ", "a\na\ncZ", 5, ""},
-        {"aa\nba\ncc", "jjl:g/b/normal Gx<CR>``rZ", "aa\nba\nZ", 6, ""},
+        {"aa\nba\ncc", "jjl:g/b/normal Gx<CR>``rZ", "Za\nba\nc", 0, ""},
         // `j` wants the column where the `:normal` of the line before left the cursor.
         {"fo\nxo bar\nx1*", "l:g/o/normal jrx<CR>", "fo\nxx bar\nxx*", 11, ""},
         {"aa\nba\ncc", "jjl:g/a/t.<CR>``rZ", "aa\naa\nba\nba\ncZ", 13, ""},

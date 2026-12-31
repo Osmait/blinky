@@ -107,7 +107,7 @@ bool bk_vim_far_go(bk_vim_window *window, uint32_t letter, bool is_line) {
         return far_fail(window, BK_VIM_TEXT("E20: Mark not set"));
     }
     if (place.file.size == 0) return far_fail(window, BK_VIM_TEXT("E141: No file name for buffer"));
-    if (window->pending.prefix != 'g') bk_vim_jump_add(window, window->cursor);
+    if (window->pending.prefix != 'g') bk_vim_jump_set(window, window->cursor);
     if (bk_vim_is_visual(window->mode)) bk_vim_visual_close(window);
     const bk_vim_ex_where open = {.file = place.file,
         .line = place.row + 1U,

@@ -577,7 +577,8 @@ typedef struct bk_vim_window {
     bk_vim_mark jumps[BK_VIM_JUMPS_MAX];
     uint32_t jumps_count;
     uint32_t jump_at;
-    bk_vim_mark jump_mark; // `''`.
+    bk_vim_mark jump_mark;        // `''`.
+    bk_vim_mark jump_mark_before; // The one before a jump of the command that goes on, or none.
     uint32_t change_at; // Of the changes of its document, for `g;`. After the last one it is all.
     uint64_t version;   // The one of the document that it saw.
     uint32_t selected_cursor;
@@ -859,7 +860,8 @@ typedef struct bk_vim_jumps_before {
     uint32_t places[BK_VIM_JUMPS_MAX];
     uint32_t count;
     uint32_t at;
-    uint32_t mark; // `''`, or BK_VIM_NOWHERE.
+    uint32_t mark;        // `''`, or BK_VIM_NOWHERE.
+    uint32_t mark_before; // Of the command, or BK_VIM_NOWHERE.
     bool is_kept;
 } bk_vim_jumps_before;
 

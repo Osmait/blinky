@@ -3,7 +3,6 @@
 
 #include "base/assert.h"
 
-#include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/folds.h"
 #include "vim/jumps.h"
@@ -494,14 +493,11 @@ bool bk_vim_motion_find(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
 
 void bk_vim_motion_go(bk_vim_window *window, const bk_vim_target *target) {
     BK_ASSERT(target->place.row <= bk_vim_row_last(window));
-    const uint32_t before = window->cursor;
-    const uint32_t mark = bk_vim_mark_place(window, &window->jump_mark);
-    if (target->is_jump) bk_vim_jump_add(window, before);
+    if (target->is_jump) bk_vim_jump_add(window, window->cursor);
     const bk_vim_place place = bk_vim_is_visual(window->mode)
                                    ? bk_vim_in_line(window, target->place)
                                    : bk_vim_on_letter(window, target->place);
     window->cursor = bk_vim_byte_of(window, place);
-    if (target->is_jump) bk_vim_jump_check(window, before, mark);
     bk_vim_motion_want(window, target);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
 }

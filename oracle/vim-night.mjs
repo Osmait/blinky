@@ -212,6 +212,13 @@ const kinds = [
 	// The place before, with a jump and without one: the mapping that changes a word and leaves `.` ready for the next one.
 	[2, () => one([`:nnoremap Q ${one(['*', '#', 'g*', '/\\<lt><lt>C-r><lt>C-w>\\><lt>CR>'])}\`\`${one(['cgn', 'cgN', 'dgn'])}<CR>Q${one(['Z', 'one two'])}<Esc>${one(['', '.'])}`,
 		`${one(['j', 'dd', 'O<Esc>j', ':1m$<CR>'])}${one(['', '*', 'd', 'y', 'G'])}${one(['\`\`', "''"])}${one(['', 'x', 'P'])}<Esc>`])],
+	// A command that jumps, and may end where it started: then the place before is the one that it was.
+	[3, () => {
+		const does = one([() => `y${counted(motion)}`, () => `c${counted(motion)}${one(['', 'Z', 'Z<CR>é'])}<Esc>`, () => `gU${counted(motion)}`, () => `:${one(['', '', '1', '$', '1,2'])}s/${one(['\\w', 'o', '$'])}/Z/${one(['', '', 'e'])}<CR>`,
+			() => `:${one(['', '1', '2', 'g/o/', 'v/o/', '%'])}normal ${one(['yG', 'G', 'ggG', 'Gx', 'x', '2k', 'yGk', 'vG', 'cGa'])}<CR>`, () => `:g/${one(['o', 'e', '^'])}/${one(['d', 't.', 'm0', 's/\\w/Z/', 'y', '-1j'])}<CR>`,
+			() => `i<C-o>${one(['yG', 'G', 'gg', ':s/o/Z/<CR>'])}<Esc>`, () => `:${one(['1', '$', '2|1', '1|$', '.|'])}${one(['', 'd', 'p', '>'])}<CR>`, () => `v${counted(motion)}${one(['y', '<Esc>', 'oy'])}`]);
+		return `${one(['j', 'G', 'w', ''])}m\`${one(['gg', 'G', 'k', '$', ''])}${does()}${one(['\`\`', "''", 'k\`\`', '<C-o>'])}${one(['', 'x'])}<Esc>`;
+	}],
 	[2, () => `:${one(['', '$', '2', '.,$', 'g/a/'])}${one(['k', 'mark ', 'k ', 'ma '])}a<CR>${maybe(2, () => one(['gg', 'G']))}${maybe(2, () => one(['d', 'y']))}\`a${maybe(2, () => 'x')}<Esc>`],
 	// Numbers at the end of what fits, and after it.
 	[1, () => `:s/^/${one(['', '-', '0', '000'])}${one(['99999999999999999999', '18446744073709551615', '18446744073709551616', '0x1ffffffffffffffff', '0xFFFFFFFFFFFFFFFF', '9223372036854775807', '0b' + '1'.repeat(65)])} /<CR>0${one(['', 'V', 'Vj', 'Vjg'])}${maybe(2, () => 1 + pick(9))}${one(['<C-a>', '<C-x>'])}${maybe(2, () => one(['<C-a>', '<C-x>', '.', 'u']))}<Esc>`],

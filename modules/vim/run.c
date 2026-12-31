@@ -13,6 +13,7 @@
 #include "vim/folds.h"
 #include "vim/follow.h"
 #include "vim/insert.h"
+#include "vim/jumps.h"
 #include "vim/key.h"
 #include "vim/line.h"
 #include "vim/lines.h"
@@ -358,6 +359,23 @@ void bk_vim_run_finish(bk_vim_window *window) {
     BK_ASSERT(window->change_depth == depth);
 }
 
+/// The end of a command of Normal mode, if it is one: a line or a `:g` that goes on is not at its
+/// end, nor a count or a `g`, and an insert ends with its Escape. An operator that waits is.
+static void run_jump_ends(bk_vim_window *window) {
+    const struct blk_vim *vim = window->vim;
+    const bk_vim_pending *pending = &window->pending;
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    if (window->mode != BK_VIM_NORMAL && !bk_vim_is_visual(window->mode)) return;
+    if (pending->await != BK_VIM_AWAIT_NONE || pending->prefix != 0) return;
+    if (pending->count != 0 || window->has_slash) return;
+    if (vim->frames_count > 0) {
+        const bk_vim_frame_kind kind = vim->frames[vim->frames_count - 1U].kind;
+        if (kind == BK_VIM_FRAME_LINE || kind == BK_VIM_FRAME_GLOBAL) return;
+    }
+    bk_vim_jump_ends(window);
+}
+
 void bk_vim_run_forget_all(struct blk_vim *vim) {
     BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
     vim->blocked = (bk_vim_blocked){0};
@@ -368,7 +386,10 @@ void bk_vim_run_forget_all(struct blk_vim *vim) {
     bk_vim_window *window = NULL;
     if (vim->frames_count > 0) window = &vim->windows[vim->frames[0].window - 1U];
     run_drop_frames(vim);
-    if (window != NULL) bk_vim_run_finish(window);
+    if (window != NULL) {
+        bk_vim_run_finish(window);
+        run_jump_ends(window);
+    }
     BK_ASSERT(vim->typeahead.count == 0);
 }
 
@@ -402,6 +423,7 @@ void bk_vim_run_forget_question(bk_vim_window *window) {
     if (is_free && vim->keys_window == window->id) vim->keys_window = 0;
     bk_vim_confirm_end(window);
     bk_vim_run_finish(window);
+    run_jump_ends(window);
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
 }
 
@@ -439,6 +461,7 @@ static void run_key(bk_vim_window *window) {
     if (is_recorded) bk_vim_record_key(&vim->recorded, typed.key);
     if (is_recorded) vim->recorded_last += 1;
     window->is_unhandled = false;
+    const uint32_t frames = vim->frames_count;
     bk_vim_area_key(window, typed.key);
     const bool is_done = run_dispatch(window, typed);
     bk_vim_follow_places(window);
@@ -451,6 +474,7 @@ static void run_key(bk_vim_window *window) {
     if (!is_done) bk_vim_run_abort(window);
     // An insert may be the last thing of a line that opened a change of its own.
     bk_vim_run_finish(window);
+    if (vim->frames_count <= frames) run_jump_ends(window); // Or it goes on in the one that it put.
     if (is_recorded && window->is_unhandled && vim->recorded.count > 0) vim->recorded.count -= 1;
     bk_vim_insert_after_command(window);
     const bool is_complete = window->pending.keys_count == 0 &&
@@ -481,6 +505,7 @@ static void run_stop(struct blk_vim *vim, bk_vim_window *window) {
     bk_vim_pending_clear(window);
     bk_vim_area_fails(window);
     bk_vim_run_finish(window);
+    run_jump_ends(window);
     BK_ASSERT(vim->typeahead.count == 0);
 }
 
@@ -530,6 +555,7 @@ static bool run_frame(struct blk_vim *vim) {
         bk_vim_run_abort(window);
     }
     bk_vim_run_finish(window);
+    if (step != BK_VIM_STEP_AGAIN) run_jump_ends(window);
     // A CTRL-O at the end of a line of a `:normal` waits for the first command of the next one.
     const bool has_keys = kind == BK_VIM_FRAME_NORMAL && step == BK_VIM_STEP_AGAIN;
     if (window->insert.one_command == 2 && !has_keys) bk_vim_insert_after_command(window);
