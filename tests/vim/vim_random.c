@@ -1067,6 +1067,11 @@ static const random_session random_sessions[] = {
     {{VIM_RANDOM_ROWS, 41, 90}, {"qa", "dd", "<C-u>", "q", "G", "20@a", ".", "gk"}},
     {{VIM_RANDOM_ROWS, 255, 84}, {"gU", ":1,2t$<CR>", "u"}}, // Room for both, or for none.
     {{VIM_RANDOM_STARVED, 20, 32}, {"j", "yy", "p", "u", "f ", "x", "<C-r>"}},
+    // Tags, far from the start of a long text.
+    {{VIM_RANDOM_STARVED, 7, 33}, {"v", "it", "it", "<Esc>", "d", "it", "u"}},
+    // The last insert did not fit in the room for it.
+    {{VIM_RANDOM_LEAST, VIM_WORLD_LEAST_INSERT, 0},
+        {"i", "one ", "one ", "one ", "one ", "one ", "<Esc>", ":put .|put<CR>", "u"}},
     {{5, 10, 0}, {"yy", "j", "l", "v", "[p", "d", "u"}}, // #436
     // A question that changed something, not in the first line, and then another one edits. #418
     {{6, 20, 0}, {"G", "k", ":s/o/x/gc<CR>", "y", SESSION_GOES, "gg", "d", "G", SESSION_GOES, "y"}},
