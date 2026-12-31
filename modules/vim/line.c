@@ -18,6 +18,7 @@
 #include "vim/put.h"
 #include "vim/regions.h"
 #include "vim/registers.h"
+#include "vim/run.h"
 #include "vim/scratch.h"
 #include "vim/search.h"
 #include "vim/structs.h"
@@ -89,6 +90,17 @@ void bk_vim_line_cancel(bk_vim_window *window) {
     BK_ASSERT(window->cursor <= bk_vim_size(window));
 }
 
+/// The operator goes in a unit of its own, which asks for its room, and after the steps of an undo
+/// that wait among the keys. They are the ones over the first `keys`.
+static bool line_held_later(bk_vim_window *window, uint32_t keys) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->held.is_held);
+    BK_ASSERT(keys <= vim->typeahead.count);
+    if (!bk_vim_ex_open(window, (bk_vim_text){0})) return false;
+    vim->frames[vim->frames_count - 1U].keys_below = keys;
+    return true;
+}
+
 static bool line_run(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
     const bk_vim_text line = bk_vim_text_keep(&vim->scratch, bk_vim_kept_text(&window->line.text));
@@ -116,9 +128,12 @@ static bool line_run(bk_vim_window *window) {
             .is_held = window->pending.op != BK_VIM_OP_NONE};
     }
     bk_vim_pending_clear(window);
+    const uint32_t keys = vim->typeahead.count;
     if (!bk_vim_ex_type(window, line, is_typed)) return false;
     // The keys of a `:normal` are not done yet.
     if (!window->held.is_held || vim->frames_count > window->held.frames) return true;
+    // An undo is asked for alone, and it cannot be taken back.
+    if (vim->room.has_edits && !vim->room.is_asked) return line_held_later(window, keys);
     return bk_vim_line_held(window);
 }
 
@@ -131,6 +146,8 @@ bool bk_vim_line_held(bk_vim_window *window) {
     if (window->vim->blocked.number != 0) return true;
     window->pending = window->held.pending;
     window->command_want = window->held.want;
+    // The step of undo of the line has nothing, or an undo ended it: the operator starts its own.
+    if (window->change_depth > 0 && !window->change_has_edits) bk_vim_run_finish(window);
     const bk_vim_operator op = window->pending.op;
     BK_ASSERT(op != BK_VIM_OP_NONE);
     if (bk_vim_is_visual(mode)) { // What the command left selected is the text.

@@ -268,6 +268,32 @@ static void an_operator_waits_before_its_line(void) {
     }
 }
 
+/// The line may also undo or redo, with more text after it than before. Some of its steps may wait
+/// alone, and the operator comes after the last one.
+static void an_operator_waits_after_an_undo(void) {
+    static const room_case cases[] = {
+        {{"gUG", "G", "g~:undo<CR>"}, 0, 1},
+        {{"gUG", "u", "G", "g~:redo<CR>"}, 0, 1},
+        {{":1,1200d<CR>", "G", "g?:undo<CR>"}, 0, 1},
+        {{":1,1200d<CR>", "p", "G", "g?:earlier 2<CR>"}, 0, 1},
+        {{"gUG", ":%s/A/bcd/g<CR>", "guG", "u", "G", "g~:earlier 9<CR>"}, 0, 1},
+        {{"gUG", ":%s/A/bcd/g<CR>", "guG", "3u", "G", "g~:later 3<CR>"}, 0, 1},
+        {{":g/x/d<CR>", ":%d<CR>", ">:earlier 2<CR>"}, 0, 1},
+        {{"yy", ":g/x/d<CR>", ":%d<CR>", "gc:earlier 2|$<CR>"}, 0, 1},
+        {{"gUG", "G", "d:undo<CR>"}, 0, 0},
+        {{"gUG", "G", "y:undo<CR>"}, 0, 0},
+    };
+    static const uint32_t free_bytes[] = {0, 1100, 4096};
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        for (uint32_t size = 0; size < sizeof(free_bytes) / sizeof(free_bytes[0]); size += 1) {
+            room_case one = cases[index];
+            one.free_bytes = free_bytes[size];
+            one.rooms = size == 0 ? one.rooms : 0;
+            check_room(&one);
+        }
+    }
+}
+
 /// What an operator may need is only a guess: with few steps of undo it does not refuse the line.
 static void a_guess_refuses_nothing(void) {
     vim_world world;
@@ -822,8 +848,9 @@ int main(void) {
         TEST_CASE(a_command_that_waits_says_things_once),
         TEST_CASE(a_register_that_is_typed_waits_before_its_first_letter),
         TEST_CASE(a_register_asks_for_about_what_its_letters_need),
-        TEST_CASE(an_operator_waits_before_its_line), TEST_CASE(a_guess_refuses_nothing),
-        TEST_CASE(the_keys_after_it_wait), TEST_CASE(without_more_room_it_says_so),
+        TEST_CASE(an_operator_waits_before_its_line), TEST_CASE(an_operator_waits_after_an_undo),
+        TEST_CASE(a_guess_refuses_nothing), TEST_CASE(the_keys_after_it_wait),
+        TEST_CASE(without_more_room_it_says_so),
         TEST_CASE(a_refused_command_leaves_nothing_half_done),
         TEST_CASE(a_command_asks_no_more_after_a_refusal), TEST_CASE(a_count_without_end_ends),
         TEST_CASE(too_many_edits_for_one_step_are_told_apart),

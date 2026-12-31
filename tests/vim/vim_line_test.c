@@ -210,12 +210,29 @@ static void the_line_of_now_is_not_the_last_one(void) {
     vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
 }
 
+/// The motion of an operator may be a line that undoes. The operator is a step of its own, which
+/// starts where its text starts, and it comes after all the steps of the line.
+static void an_operator_goes_after_an_undo(void) {
+    static const vim_row rows[] = {
+        {"one two\nthree\nfour", "x.Gg~:earlier 2<CR>", "ONE TWO\nTHREE\nfour", 0},
+        {"one two\nthree\nfour", "x.Gg~:earlier 2<CR>u", "one two\nthree\nfour", 0},
+        {"one two\nthree\nfour", "x.Gg~:undo|undo<CR>u", "one two\nthree\nfour", 0},
+        {"one two\nthree\nfour", "x.Gg~:normal! 2g-<CR>u", "one two\nthree\nfour", 0},
+        {"one two\nthree\nfour", "x.G>:undo|undo<CR>u", "one two\nthree\nfour", 0},
+        {"one two\nthree\nfour", "x.GgU:undo|$<CR>u", "ne two\nthree\nfour", 13},
+        {"one two\nthree\nfour", "x.Gd:earlier 9<CR>", "four", 0},
+        {"one two\nthree\nfour", "x.G:undo|$<CR>u", "one two\nthree\nfour", 0},
+        {"one two\nthree\nfour", "x.uuGg?:redo<CR>", "ar gjb\nguerr\nfour", 0},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(an_escape_that_nobody_types_runs_the_line),
         TEST_CASE(a_let_of_the_search_goes_forward),
         TEST_CASE(a_mapping_may_have_letters_of_control),
         TEST_CASE(the_history_of_a_search_has_its_offset),
         TEST_CASE(a_sign_with_a_backslash_is_of_the_pattern),
-        TEST_CASE(the_line_of_now_is_not_the_last_one)};
+        TEST_CASE(the_line_of_now_is_not_the_last_one), TEST_CASE(an_operator_goes_after_an_undo)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

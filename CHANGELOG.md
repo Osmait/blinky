@@ -69,6 +69,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   in the text** and undid one step. And in the same case the `''` after a `2u` went to another line.
 - **Vim**: what a `:normal` changes after an undo, as `:normal uAZ`: `u` goes to where that change starts, and not to where the
   line was typed.
+- **Vim**: an operator whose motion is a line that undoes, as `g~:undo<CR>` or `>:earlier 2<CR>`, asks for its own room after it. In
+  a document without it the operator was not done, or older steps of undo were forgotten, and the app was not asked to reserve. And
+  `u` after it goes to where the text of the operator starts.
 - **Vim**: a letter in Replace mode over a longer one, in an insert of a block that had gone back before its start with CTRL-U,
   CTRL-W or Backspace, as `<C-v>I<C-u><Insert><C-v>065`. The next key **stopped the program** in the last line.
 - **Vim**: the marks `A` to `Z` of a line that goes away. If the document refused the edit after it said that there was room, as its
