@@ -111,8 +111,8 @@ static void test_accepting_beside_others(void) {
     }
 }
 
-// What another person changes before the word, with the next letter of this one and no call in
-// between: the ranges of the proposals are of other letters, and the list closes.
+// What another person changes in the word or before it, and no call in between: the ranges of the
+// proposals are of other letters, and the list closes.
 static void test_another_one_moves_the_word(void) {
     static const struct {
         beside row;
@@ -125,9 +125,85 @@ static void test_another_one_moves_the_word(void) {
         {{"a\nb f|", "o", "", "ab fo", BEFORE_TYPING, -4, 1, 0}, false},
         {{"ab cd f|", "o", "z", "zb cd foo", BEFORE_TYPING, -7, 1, 0}, true},
         {{"a\nb f|", "o", "zz", "zza\nb foo", BEFORE_TYPING, -5, 0, 0}, true},
+        // The word is as long as before, and its letters are of the other person now (#784).
+        {{"ab f|", "", "F", "ab F", BEFORE_ACCEPTING, -1, 1, 0}, false},
+        {{"ab fo|", "o", "F", "ab Foo", BEFORE_TYPING, -2, 1, 0}, false},
+        {{"ab fo|", "", "bF", "abbFo", BEFORE_ACCEPTING, -3, 2, 0}, false},
+        {{"ab f|", "o", "c", "abcfoo", BEFORE_TYPING, -2, 1, 0}, true},
+        // Among the letters that this one typed since the proposals were asked.
+        {{"ab f|", "oo", "O", "ab fOo", BEFORE_ACCEPTING, -2, 1, 0}, false},
     };
     for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
-        TEST_CHECK(beside_run(&rows[row].row, BEFORE_TYPING, false) == rows[row].is_open);
+        TEST_CHECK(beside_run(&rows[row].row, rows[row].row.moments, false) == rows[row].is_open);
+    }
+}
+
+// Among the letters that this one types since the proposals were asked, with the next one and no
+// call in between: what the other person wrote would go out with them, and what they deleted would
+// not
+// (#784).
+static void test_another_one_writes_among_the_letters(void) {
+    static const struct {
+        const char *written;
+        uint32_t deleted;
+        const char *expected;
+        bool is_open;
+    } rows[] = {{"o", 0, "fooo", false}, {"", 1, "fooo", true}, {"o", 1, "foooo", true}};
+    const blk_piece text = {.text = (const uint8_t *)"fooo", .text_bytes = 4};
+    const blk_proposal one = {.label = text, .insert = text, .id = 1};
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        steps self;
+        steps_open(&self, "f");
+        const blk_selection cursor = {.anchor = 1, .cursor = 1};
+        TEST_CHECK(blk_editor_select(self.mine.editor, &cursor, 1, NULL) == BLK_OK);
+        TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+        TEST_CHECK(steps_answer(&self, &one, 1) == BLK_OK);
+        desk_types(&self.mine, "o");
+        TEST_CHECK(desk_gets(&self.other, &self.mine));
+        steps_other(&self, 1, 1U + rows[row].deleted, rows[row].written);
+        desk_types(&self.mine, "o");
+        const blk_completion_accept accept = {.size = sizeof(accept)};
+        const blk_result done = blk_completion_accept_one(self.completion, &accept, NULL);
+        TEST_CHECK(done == (rows[row].is_open ? BLK_OK : BLK_INVALID));
+        desk_text_is(&self.mine, rows[row].expected);
+        steps_close(&self);
+    }
+}
+
+// What a proposal takes out is known when it comes: from the start of the word, or from where its
+// range says. If another person changed a letter of that, the list closes, and not if it was one
+// before it (#784).
+static void test_another_one_changes_the_word_first(void) {
+    static const struct {
+        uint32_t start; // Of the range, in `ab.cd`.
+        uint32_t changed;
+        bool is_open;
+    } rows[] = {{3, 0, true}, {3, 3, false}, {0, 0, false}, {1, 0, true}, {1, 1, false},
+        {4, 3, true}, {5, 3, true}};
+    const blk_piece text = {.text = (const uint8_t *)"ab.cd", .text_bytes = 5};
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        steps self;
+        steps_open(&self, "ab.cd");
+        const blk_selection cursor = {.anchor = 5, .cursor = 5};
+        TEST_CHECK(blk_editor_select(self.mine.editor, &cursor, 1, NULL) == BLK_OK);
+        TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+        const uint32_t start = rows[row].start;
+        const uint32_t changed = rows[row].changed;
+        const char letter[2] = {"ab.cd"[changed], '\0'};
+        const blk_unit_range range = {.start = start, .end = 5};
+        const blk_proposal one = {.label = text,
+            .filter = {.text = &text.text[start], .text_bytes = 5U - start},
+            .insert = text,
+            .range_insert = range,
+            .range_replace = range,
+            .flags = BLK_PROPOSAL_RANGE,
+            .id = 1};
+        const blk_completion_accept accept = {.size = sizeof(accept)};
+        steps_other(&self, changed, changed + 1U, letter);
+        TEST_CHECK(steps_answer(&self, &one, 1) == BLK_OK);
+        const blk_result done = blk_completion_accept_one(self.completion, &accept, NULL);
+        TEST_CHECK(done == (rows[row].is_open ? BLK_OK : BLK_INVALID));
+        steps_close(&self);
     }
 }
 
@@ -176,6 +252,8 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(test_accepting_beside_others),
         TEST_CASE(test_another_one_moves_the_word),
+        TEST_CASE(test_another_one_writes_among_the_letters),
+        TEST_CASE(test_another_one_changes_the_word_first),
         TEST_CASE(test_others_wrote_before_asking),
         TEST_CASE(test_accepting_beside_others_without_places),
     };

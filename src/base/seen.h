@@ -28,6 +28,7 @@
     EACH(FOLDS_DROPPED) /* more folds to follow than what an edit may look at */ \
     EACH(ACCEPT_WITH_OTHERS) /* what another person wrote where a proposal goes in */ \
     EACH(PROPOSALS_MOVED) /* another person moved the word of the proposals */ \
+    EACH(PROPOSALS_OF_OTHERS) /* or changed its letters, and it is as long as before */ \
     EACH(ACCEPT_READ_ONLY) /* a proposal accepted in an editor that is read-only by now */ \
     EACH(ACCEPT_UNDONE) /* what comes after a proposal, back after an undo */ \
     EACH(SCOPES_TOUCH) /* two places to find in that became one */ \

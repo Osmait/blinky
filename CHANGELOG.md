@@ -20,7 +20,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   It said BLK_FULL_FIXED, that nothing does.
 - **Several people**: accepting a proposal leaves what another person wrote at the cursor while the list was open, and only takes the
   rest of the word if nobody else changed it. It **deleted their text for everybody**. When they move the word itself, with text
-  before it in its line, the list closes, also if a letter comes before the app says anything: it wrote over other letters.
+  before it in its line, the list closes, also if a letter comes before the app says anything: it wrote over other letters. And also
+  when they change letters of the word before the cursor and it is as long as before: accepting one **took their correction out**.
 - **Vim**: `BLK_SETTING_READ_ONLY` is for the keys of Vim too. They **wrote in an editor that was read-only**: `dd`, `:s`, `u`, and
   all the others. Now a command that would change the text changes nothing, no register either, and fails with `E21: Cannot make
   changes, 'modifiable' is off`, so it ends a macro, a mapping or a `:g`. No insert starts. With a snippet open, the keys wrote

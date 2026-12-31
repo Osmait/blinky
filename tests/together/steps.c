@@ -226,10 +226,22 @@ static void written_forget(session *self) {
     self->written_count = 0;
 }
 
-// The other person writes where the first one has the cursor, or one letter after it, or anywhere.
-// Also the ends of pairs, which are not the ones that the editor of the first one wrote.
+// Where the other person writes: at the cursor of the first one, one letter after it, or anywhere.
+// Or among the last letters before it.
+static uint64_t written_place(session *self, uint64_t cursor, uint64_t size) {
+    const uint32_t where = next(self) % 12U;
+    uint64_t place = cursor + (where == 6U ? 1U : 0U);
+    if (where == 7U) place = some_place(self, &self->steps.other);
+    if (where > 7U) place = cursor > where - 7U ? cursor - (where - 7U) : 0U;
+    return place > size ? size : place;
+}
+
+// The other person writes, also the ends of pairs, which are not the ones that the editor of the
+// first one wrote. Or writes a letter again, or in capitals, and the word is as long as before
+// (#784).
 static void other_writes_there(session *self) {
-    static const char *const texts[] = {"z", "z z", "z\n", "\nz", ")", " ", "foo", "}\n"};
+    static const char *const texts[] = {"z", "z z", "z\n", "\nz", ")", " ", "foo", "}\n", "o", "f"};
+    static uint8_t now_text[DESK_TEXT_MAX];
     const desk *mine = &self->steps.mine;
     blk_document *others = self->steps.other.document;
     if (next(self) % 2U == 0 || self->written_count == WRITTEN_MAX) return;
@@ -237,13 +249,17 @@ static void other_writes_there(session *self) {
     TEST_CHECK(desk_gets(&self->steps.other, mine));
     blk_selection now = {.anchor = 0};
     TEST_CHECK(blk_editor_selections(mine->editor, &now, 1) >= 1);
-    const uint64_t size = blk_text_end(blk_document_text(others)).byte;
-    const uint32_t where = next(self) % 8U;
-    uint64_t place = now.cursor + (where == 6U ? 1U : 0U);
-    if (where == 7U) place = some_place(self, &self->steps.other);
-    if (place > size) place = size;
-    const char *text = texts[next(self) % 8U];
-    steps_other(&self->steps, place, place, text);
+    const uint32_t size = desk_text(&self->steps.other, now_text);
+    const uint64_t place = written_place(self, now.cursor, size);
+    const char *text = texts[next(self) % 10U];
+    char again[2] = {'\0', '\0'};
+    const uint32_t how = next(self) % 4U;
+    if (place < size && how > 1U && now_text[place] > ' ') {
+        const bool is_letter = now_text[place] >= 'a' && now_text[place] <= 'z';
+        again[0] = (char)(now_text[place] - (how == 2U && is_letter ? 'a' - 'A' : 0));
+        text = again;
+    }
+    steps_other(&self->steps, place, place + (again[0] != '\0' ? 1U : 0U), text);
     blk_anchor *ends = self->written[self->written_count];
     self->written_count += 1;
     TEST_CHECK(blk_anchor_add(others, place, BLK_SIDE_AFTER, &ends[0]) == BLK_OK);
@@ -254,20 +270,24 @@ static void other_writes_there(session *self) {
 // (#767).
 static void accepts_with_company(session *self) {
     static const char *const typed[] = {".", ".f", "(", "f", ".fo", " "};
-    static const char *const after[] = {"", "f", "o", "("};
+    static const char *const after[] = {"", "f", "o", "(", "oo", "fo"};
     const steps *all = &self->steps;
     const blk_proposal words[] = {{.label = piece("foo"), .insert = piece("foo"), .id = 1},
-        {.label = piece("f(o)"), .insert = piece("f(o)"), .id = 2}};
+        {.label = piece("f(o)"), .insert = piece("f(o)"), .id = 2},
+        {.label = piece("fooo"), .insert = piece("fooo"), .id = 3}};
     written_forget(self);
     desk_types(&all->mine, typed[next(self) % 6U]);
     TEST_CHECK(blk_completion_ask(all->completion, 0) == BLK_OK);
     other_writes_there(self);
-    if (steps_answer(all, words, 2) != BLK_OK) return;
+    if (steps_answer(all, words, 3) != BLK_OK) return;
     other_writes_there(self);
-    const char *more = after[next(self) % 4U];
-    if (more[0] != 0) desk_types(&all->mine, more);
-    if (more[0] != 0) blk_completion_follow(all->completion);
-    other_writes_there(self);
+    // What they write between two letters is only seen with the second one.
+    for (uint32_t time = 0; time < 2U; time += 1) {
+        const char *more = after[next(self) % 6U];
+        if (more[0] != 0) desk_types(&all->mine, more);
+        if (next(self) % 2U == 0) blk_completion_follow(all->completion);
+        other_writes_there(self);
+    }
     const uint32_t flags = next(self) % 4U; // Of BLK_ACCEPT_OTHER_MODE and BLK_ACCEPT_WITH_OTHERS.
     if (proposals_state(all).seen != BLK_COMPLETION_OPEN) return;
     blk_completion_accept accept = {.size = sizeof(accept), .flags = flags};

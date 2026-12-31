@@ -174,11 +174,37 @@ void bk_completion_suffix_leave(bk_completion *self, const bk_change *change) {
         return;
     }
     if (start >= place.asked.at || end > place.asked.at) suffix->has_others = true;
-    if (start < place.asked.at) suffix->may_have_moved = true;
+    suffix->may_have_moved = true;
+    if (start >= place.asked.at) {
+        // A cursor in what they replace, or at its end, stays before what they write.
+        const bk_selection cursor = bk_editor_followed(self->editor, &reader, 0);
+        const bool writes = change->end_new.of[BK_SUM_BYTES] > start;
+        if (writes && end < bk_spot_byte(&reader, cursor.place)) suffix->has_among = true;
+        return;
+    }
+    const uint32_t units = bk_reader_place(&reader, place.asked).of[BK_SUM_UNITS];
+    const uint32_t units_end = change->end_old.of[BK_SUM_UNITS];
+    const uint32_t before = units_end < units ? units - units_end : 0;
+    if (before < suffix->units_before) suffix->units_before = before;
 }
 
-// Whether another person moved the place where the proposals were asked. Their ranges are of the
-// line as it was, so they are of no use then.
+// Whether accepting some proposal would take out what another person changed before the place where
+// they were asked. Until the answer comes, nobody knows what each one takes out.
+static bool session_has_theirs(const bk_completion *self) {
+    const uint32_t place = self->context.column;
+    const uint32_t before = self->suffix.units_before;
+    BK_ASSERT(self->has_context);
+    BK_ASSERT(self->suffix.is_on);
+    if (before >= place) return false;
+    if (!self->has_model && self->seen < BK_COMPLETION_OPEN) return false;
+    for (uint32_t index = 0; index < self->list.count; index += 1U) {
+        if (self->list.items[index].start < place - before) return true;
+    }
+    return false;
+}
+
+// Whether another person moved the place where the proposals were asked, or changed the letters
+// that they replace. Their ranges are of the line as it was, so they are of no use then.
 static bool session_has_moved(bk_completion *self) {
     const bk_reader reader = bk_document_reader(self->editor->document);
     BK_ASSERT(self->has_context);
@@ -187,8 +213,11 @@ static bool session_has_moved(bk_completion *self) {
     self->suffix.may_have_moved = false;
     const bk_spot spot = bk_spot_at(&reader, bk_completion_suffix_at(self).asked.at);
     BK_ASSERT(self->suffix.is_on);
-    return spot.line.at != self->context.line.at ||
-           bk_spot_in_units(&reader, spot).column != self->context.column;
+    if (spot.line.at != self->context.line.at) return true;
+    if (bk_spot_in_units(&reader, spot).column != self->context.column) return true;
+    const bool is_theirs = self->suffix.has_among || session_has_theirs(self);
+    if (is_theirs) BK_SEEN(PROPOSALS_OF_OTHERS);
+    return is_theirs;
 }
 
 int64_t bk_completion_suffix_units(const bk_completion *self, int64_t units) {
@@ -236,7 +265,8 @@ static void session_suffix_start(
     self->suffix = (bk_completion_suffix){.is_on = true,
         .is_end = place->column == place->line_units,
         .line = place->line,
-        .units_kept = kept};
+        .units_kept = kept,
+        .units_before = SUFFIX_ALL};
     bk_completion_suffix_put(self, (bk_completion_suffix_place){.asked = at, .after = at});
 }
 
@@ -685,6 +715,8 @@ static void session_show(
     bk_completion_model_open(&self->model, &options, self->distances);
     self->request.is_waiting = false;
     self->has_model = true;
+    // These may start before a letter that another person changed while they came.
+    if (self->suffix.units_before != SUFFIX_ALL) self->suffix.may_have_moved = true;
     const bk_completion_place place = session_cursor_place(self);
     session_filter(self, place.text, place.column);
     // If it asks again at once, these are seen until the others come.

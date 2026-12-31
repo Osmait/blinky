@@ -144,10 +144,14 @@ typedef struct bk_completion_suffix {
     // How many units of what comes after are as they were: up to the first change of another
     // person.
     uint32_t units_kept;
+    // And how many units before `asked` are so. A proposal that starts before them would take out
+    // letters of another person.
+    uint32_t units_before;
     bool is_on;
     bool is_end;         // It was the end of the line, and it is the one of now.
     bool has_anchors;    // Not if there was no room for them.
     bool has_others;     // Another person changed something between both.
+    bool has_among;      // They wrote it before the cursor, so any proposal would take it out.
     bool may_have_moved; // They changed something before that, and nobody has looked at it yet.
 } bk_completion_suffix;
 

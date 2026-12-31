@@ -80,8 +80,9 @@ goes after the second one. Before each change of another person, the list is tol
 
 | Where they write or delete | What accepting one does |
 | --- | --- |
-| Before the first anchor | If the anchor is at another column or line after it, the list closes, as it does in Monaco when something else moves the cursor |
-| Between both | Nothing after the cursor goes out, for nobody knows whose each letter is |
+| Before the first anchor | If the anchor is at another column or line after it, the list closes, as it does in Monaco when something else moves the cursor. Also if it is where it was, and some proposal starts before the end of what they changed: accepting it would take that out. Until the answer comes nobody knows where each one starts, so the list closes then |
+| Between both, before the cursor | The list closes if they wrote something, which any proposal would take out |
+| Between both, after it | Nothing after the cursor goes out, for nobody knows whose each letter is |
 | After the second one | What was typed goes out. A range that reaches the first letter that they changed ends at the anchor |
 
 ## Units of UTF-16 and bytes of UTF-8
