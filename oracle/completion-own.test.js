@@ -146,7 +146,8 @@ class Session {
 			const old = tokenization[name];
 			tokenization[name] = line => { const was = isWaiting; isWaiting = true; try { old.call(tokenization, line); } finally { isWaiting = was; } };
 		}
-		// Redo of edits of the app brings back no selections in Monaco: the cursors stay where the text leaves them.
+		// Redo of edits of the app brings back no selections in Monaco: the cursors stay where the text leaves them. It is so
+		// here too (`tests/api/editor_edit_model.c`): the session may go on when these are recorded again.
 		const { _applyRedo: redo } = this.model;
 		this.model._applyRedo = (changes, ending, version, selections) => {
 			this.end('redo of edits of the app', !selections?.length);

@@ -154,6 +154,25 @@ static void edit_by_hand(edit_script *self) {
     self->by_hand_size = size;
 }
 
+/// Undo gives back the text and the cursors. Redo gives back the text, and nobody saved where its
+/// cursors went: the ones that there are now move with it, as the ones of an editor that writes
+/// nothing. As Monaco, after `executeEdits` without selections.
+static void edit_undo_and_redo(edit_script *self) {
+    const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO};
+    TEST_CHECK(blk_editor_do(self->through.editor, &undo, NULL) == BLK_OK);
+    TEST_CHECK(blk_document_undo(self->beside.document, NULL) == BLK_OK);
+    edit_look(&self->through, &self->other);
+    edit_seen_same(&self->other, &self->before);
+    edit_select(self); // In other places than undo left them.
+    const blk_editor_command redo = {.size = sizeof(redo), .kind = BLK_DO_REDO};
+    TEST_CHECK(blk_editor_do(self->through.editor, &redo, NULL) == BLK_OK);
+    TEST_CHECK(blk_document_redo(self->beside.document, NULL) == BLK_OK);
+    edit_look(&self->through, &self->other);
+    TEST_CHECK(edit_text_is(&self->other, self->after.text, self->after.size));
+    edit_look(&self->beside, &self->after);
+    edit_seen_same(&self->other, &self->after);
+}
+
 static void edit_step(edit_script *self) {
     edit_look(&self->through, &self->before);
     edit_select(self);
@@ -179,15 +198,7 @@ static void edit_step(edit_script *self) {
     edit_look(&self->beside, &self->other);
     edit_seen_same(&self->after, &self->other);
     if (answer.is_edited == 0) return;
-    // Undo gives back the text and the cursors. Redo only the text: its cursors go with it.
-    const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO};
-    TEST_CHECK(blk_editor_do(self->through.editor, &undo, NULL) == BLK_OK);
-    edit_look(&self->through, &self->other);
-    edit_seen_same(&self->other, &self->before);
-    const blk_editor_command redo = {.size = sizeof(redo), .kind = BLK_DO_REDO};
-    TEST_CHECK(blk_editor_do(self->through.editor, &redo, NULL) == BLK_OK);
-    edit_look(&self->through, &self->other);
-    TEST_CHECK(edit_text_is(&self->other, self->after.text, self->after.size));
+    edit_undo_and_redo(self);
 }
 
 void editor_edit_model_run(const uint8_t *data, uint32_t size_bytes) {

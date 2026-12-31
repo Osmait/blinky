@@ -109,7 +109,8 @@ limit.
 ## Edits of the app
 
 `blk_editor_edit` runs edits of the app as one step of undo of the editor, as `executeEdits` of Monaco. Each cursor goes
-with its text, and undo gives back the cursors that there were. It uses what the formatter used already, so it has no
-memory of its own. More edits than `edits_max` of the editor are refused, and nothing changes.
+with its text, and undo gives back the cursors that there were. Nobody saves where they were after the edits, so redo
+leaves them where they are now, moved by the text. It uses what the formatter used already, so it has no memory of its
+own. More edits than `edits_max` of the editor are refused, and nothing changes.
 
 The model applies the edits to a plain text, from the last one to the first one, and moves each cursor by hand.
