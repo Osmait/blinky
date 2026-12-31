@@ -68,7 +68,7 @@ void bk_vim_visual_save(bk_vim_window *window) {
     const bk_vim_visual visual = {.mode = window->mode,
         .start = window->anchor,
         .end = window->cursor,
-        .to_end = visual_to_end(window)};
+        .want = bk_vim_want(window)};
     bk_vim_visual_keep(window, &visual);
 }
 
@@ -104,15 +104,15 @@ bool bk_vim_visual_again(bk_vim_window *window) {
         const bk_vim_visual now = {.mode = window->mode,
             .start = window->anchor,
             .end = window->cursor,
-            .to_end = visual_to_end(window)};
+            .want = bk_vim_want(window)};
         bk_vim_visual_keep(window, &now);
     }
     window->mode = visual.mode;
     window->block_columns = 0;
     window->anchor = visual.start;
     window->cursor = visual.end;
-    window->wants_again = !visual.to_end || visual.mode != BK_VIM_VISUAL_BLOCK;
-    if (!window->wants_again) window->want = BK_VIM_COLUMN_MAX;
+    window->want = visual.want;
+    window->wants_again = false;
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
 }
@@ -435,7 +435,7 @@ bool bk_vim_visual_put(bk_vim_window *window, const bk_vim_put_how *put, bool ke
     how.count = bk_vim_count(window);
     const bool is_typed = how.reg == '.';
     // It is typed as an insert, and `.` takes an area as large, as in Neovim.
-    if (is_typed) bk_vim_area_lose(window);
+    if (is_typed) bk_vim_area_lose_keys(window);
     if (is_typed && mode != BK_VIM_VISUAL_LINE) {
         bk_vim_pending_clear(window);
         return bk_vim_put_typed(window, &region, mode, &how, keeps);
@@ -662,6 +662,9 @@ static bool visual_change_key(bk_vim_window *window, uint32_t key) {
     const bk_vim_operator op = visual_operator(window, key);
     const int64_t count = bk_vim_count(window);
     BK_ASSERT(count > 0);
+    // `.` types their whole name, for its keys may leave no area, and there `U` undoes the line.
+    const bool is_case = key == '~' || key == 'u' || key == 'U';
+    if (is_case && !bk_vim_pending_add(window, 'g', true)) return false;
     if (!bk_vim_pending_add(window, visual_repeated(key, op), true)) return false;
     if (op != BK_VIM_OP_NONE) return visual_operate(window, op, mode);
     switch (key) {

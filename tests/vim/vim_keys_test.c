@@ -783,6 +783,58 @@ static void a_mark_goes_down_with_its_line(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// `gv` wants the column of the area, also after `$` and in every mode. Over another area, each one
+/// has its own.
+static void an_area_again_has_the_column_that_it_wanted(void) {
+    static const typed_case cases[] = {
+        {"abcdef\nb\ncdefgh\nghijkl", "3lvj<Esc>gvj<Esc>rx", "abcdef\nb\ncdexgh\nghijkl", 12},
+        {"abcdef\nb\ncdefgh\nghijkl", "$vj<Esc>gvjd", "abcdeghijkl", 5},
+        {"abcdef\nb\ncdefgh\nghijkl", "3lvjygvj<Esc>rx", "abcdef\nb\ncdexgh\nghijkl", 12},
+        {"abcdef\nb\ncdefgh\nghijkl", "jj3lvj<Esc>gvkk<Esc>rx", "abcdef\nx\ncdefgh\nghijkl", 7},
+        {"abcdef\nb\ncdefgh\nghijkl", "3lVj~gvj<Esc>rx", "ABCDEF\nB\ncdexgh\nghijkl", 12},
+        {"abcdef\nb\ncdefgh\nghijkl", "3lVj>gvj<Esc>rx", "\tabcdef\n\tb\ncdexgh\nghijkl", 14},
+        {"abcdef\nb\ncdefgh\nghijkl", "3lvj<Esc>jjvlgvj<Esc>rx", "abcdef\nb\ncdexgh\nghijkl", 12},
+        {"abcdef\nb\ncdefgh\nghijkl", "3lvj<Esc>jjvlgvgvk<Esc>rx", "abcdef\nb\ncxefgh\nghijkl", 10},
+        {"abcdef\nb\ncdefgh\nghijkl", "$vj<Esc>jjvgvgvk<Esc>rx", "abcdef\nb\nxdefgh\nghijkl", 9},
+        {"abcdef\nb\ncdefgh\nghijkl", "3lvj<Esc>gv<Esc>jrx", "abcdef\nb\nxdefgh\nghijkl", 9},
+        {"abcdef\nb\ncdefgh\nghijkl", "3l<C-v>j<Esc>gvjAX<Esc>", "abcdXef\nb   X\ncdefXgh\nghijkl",
+            3},
+        {"abcdef\nb\ncdefgh\nghijkl", "$vj<Esc>gv<C-v>jAX<Esc>", "abcdefX\nbX\ncdefghX\nghijkl", 5},
+        {"abcdef\nb\ncdefgh\nghijkl", "$<C-v>j<Esc>gvjhAX<Esc>",
+            "abcdefX\nb     X\ncdefghX\nghijkl", 5},
+        {"abcdef\nb\ncdefgh\nghijkl", "3lvj<Esc>Gddgvj<Esc>rx", "abcdef\nb\ncdexgh", 12},
+        {"abcdef\nb\ncdefgh\nghijkl", "3lvj<Esc>ggddgvj<Esc>rx", "b\ncdexgh\nghijkl", 5},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// The operator goes to the column of before the line, and not to the one that its keys wanted.
+static void an_operator_keeps_its_column_after_a_normal(void) {
+    static const typed_case cases[] = {
+        {"aaaaaaaa\n    b bbbb\n    c cccc\n        dddddd\n    e eeee",
+            "jjj6l<lt>:normal! kllVj<CR>", "aaaaaaaa\n    b bbbb\nc cccc\ndddddd\n    e eeee", 25},
+        {"aaaaaaaa\n    b bbbb\n    c cccc\n        dddddd\n    e eeee", "jjj6ld:normal! k$Vj<CR>",
+            "aaaaaaaa\n    b bbbb\n    e eeee", 26},
+        {"aaaaaaaa\n    b bbbb\n    c cccc\n        dddddd\n    e eeee", "jjj6ld:normal! k0Vj<CR>",
+            "aaaaaaaa\n    b bbbb\n    e eeee", 26},
+        {"aaaaaaaa\n    b bbbb\n    c cccc\n        dddddd\n    e eeee",
+            "jjj6l>:normal! k$Vj<CR>rx",
+            "aaaaaaaa\n    b bbbb\nx    c cccc\n\t\tdddddd\n    e eeee", 20},
+        {"aaaaaaaa\n    b bbbb\n    c cccc\n        dddddd\n    e eeee", "jjj6ld:normal! gg0Vj<CR>",
+            "    c cccc\n        dddddd\n    e eeee", 6},
+        {"aaaaaaaa\n    b bbbb\n    c cccc\n        dddddd\n    e eeee",
+            "jjj6l<lt>:normal! kVj<CR>", "aaaaaaaa\n    b bbbb\nc cccc\ndddddd\n    e eeee", 25},
+        {"aaaaaaaa\n    b bbbb\n    c cccc\n        dddddd\n    e eeee", "jjj$d:normal! k0V<CR>",
+            "aaaaaaaa\n    b bbbb\n        dddddd\n    e eeee", 33},
+        {"aaaaaaaa\n    b bbbb\n    c cccc\n        dddddd\n    e eeee",
+            "0:onoremap ii :<lt>C-u>normal! k$Vj<lt>CR><CR>4G6ldiirx",
+            "aaaaaaaa\n    b bbbb\n    e xeee", 26},
+        {"aaaaaaaa\n    b bbbb\n    c cccc\n        dddddd\n    e eeee", "jjj6ld:normal! k0V<CR>j.",
+            "aaaaaaaa\n    b bbbb\n    e eeee", 26},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// `gv` after `p`, and its marks.
 static void an_area_that_was_replaced_is_selected_again(void) {
     static const typed_case cases[] = {
@@ -3277,6 +3329,8 @@ static const test_case cases[] = {TEST_CASE(an_undo_takes_the_place_of_the_last_
     TEST_CASE(an_area_that_ends_with_the_text_is_replaced_in_its_place),
     TEST_CASE(a_mark_goes_down_with_its_line),
     TEST_CASE(an_area_that_was_replaced_is_selected_again),
+    TEST_CASE(an_area_again_has_the_column_that_it_wanted),
+    TEST_CASE(an_operator_keeps_its_column_after_a_normal),
     TEST_CASE(a_motion_may_be_made_of_letters),
     TEST_CASE(a_motion_of_letters_may_end_with_the_text),
     TEST_CASE(an_insert_has_its_count_without_a_key_too), TEST_CASE(a_count_makes_an_area_as_large),

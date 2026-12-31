@@ -39,7 +39,7 @@ bool bk_vim_repeat_again(bk_vim_window *window, uint32_t count, uint32_t reg) {
     // Over an area the count is of its size.
     const uint32_t times = count > 0 && !is_area ? count : repeat->times;
     if (is_area) {
-        bk_vim_area_lose(window); // The next `.` has only its size too.
+        bk_vim_area_lose_keys(window); // The next `.` has only its size too.
         bk_vim_visual_repeat(window, repeat, count > 0 ? count : 1U);
     }
     if (times > 0) bk_vim_keys_number(&keys, times);

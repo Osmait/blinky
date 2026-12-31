@@ -30,6 +30,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   screen shows the cursor, as before. With a view, a window takes two more anchors of its document.
 - **Vim**: `gj` and `gk` go to the next row where the cursor may be. Under a hint that fills a row, as a long type, `gk` stayed in
   the same line for ever, and in Thai in a narrow view `gj` did, where a vowel or a tone starts a row.
+- **Vim**: `.` after an operator over an area that a `:` left, as the ``:normal! `[v`]`` of many mappings, runs that line again, and it
+  took another text. `gv` brings back the column where `j` and `k` go, also after `$`. After `>ii`, where `ii` is a mapping that takes
+  whole lines, the cursor is in the column where it was, and not in the one of the last key of the mapping.
 - Adding, changing or removing a zone costs the same however many its line has. With 4,000 in one line, as the lenses of a text
   that was deleted, changing all of them took 3.8 s, and now 3 ms.
 - Undo and redo find the cursors of their step at once, however large `undo_groups_max` is. Undoing 100,000 steps went over all

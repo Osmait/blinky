@@ -110,9 +110,10 @@ a view it takes two more, at the cursor that it shows.
   what they do in a line does not depend on the lines before it: `bk_vim_ex_goes_at_once` says when. The rest goes line by
   line. A test compares both ways, and only who listens to the document can tell one from the other.
 - **`.` over an area types its keys** (`area_keys.c`), as Neovim 0.13: after `viwd` it takes the word that is there. The keys of
-  each command stay when it is done, and the ones of a command that failed go away. A search is kept as its line was at
-  the end. What no key makes again, as an area of the mouse, of `gv` or of a page, leaves only its size, which is what
-  `1v` has too. If one of the keys fails while `.` types them, the rest is dropped, and Visual mode ends.
+  each command stay when it is done, and the ones of a command that failed go away. A line is kept as it was at the end, and an
+  area that a `:` left, as `:normal! wv`, is of that line and not of the keys inside of it. What no key makes again, as an area
+  of the mouse, of `gv` or of a page, leaves only its size, which is what `1v` has too. If one of the keys fails while `.` types
+  them, the rest is dropped, and Visual mode ends. One inside of a `:normal` ends only that `:normal`.
 - **No recursion.** Mappings, macros and `.` put their keys before the ones that wait. `:normal`, `:g` and a line with `|` push a frame, with
   how many keys waited below them; when only those are left, the frame goes on with its next line, or ends. The loop that
   takes keys is one, in `run.c`. It takes at most 1,000,000 for each one that a person types: then `E169`.

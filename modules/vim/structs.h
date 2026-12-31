@@ -179,7 +179,7 @@ typedef struct bk_vim_visual {
     bk_vim_mode mode;
     uint32_t start;
     uint32_t end;
-    bool to_end; // After `$`: a block takes each line up to its end.
+    uint32_t want; // The column that `j` wants. After `$` a block takes each line up to its end.
     bool is_set;
 } bk_vim_visual;
 
@@ -495,6 +495,7 @@ typedef struct bk_vim_held {
     bk_vim_place from;  // What the command itself changes does not move it, as in Vim.
     uint32_t from_byte; // The same when a call ends, or BK_VIM_NOWHERE if the text has none there.
     uint32_t frames;    // How many commands go around it.
+    uint32_t want;      // The column that was wanted before it, and not by a key of its command.
     bool is_held;
 } bk_vim_held;
 
@@ -691,10 +692,12 @@ typedef struct bk_vim_area_keys {
     uint32_t kept;   // The ones of the commands that are done. The rest is of the one that goes on.
     uint32_t window; // Whose they are.
     uint32_t below;  // How many keys waited before the ones of a `.` over an area.
+    uint32_t line;   // How many are up to the end of a `:` whose keys go on now, or zero.
     bool is_lost;    // They do not make the area again.
     bool is_line;    // The last key was of the line of a search,
     bool is_line_done; // and it was the one that does it.
     bool is_repeated;  // `.` types them now.
+    bool has_line;     // The keys that go on now are of a `:`, also if it did not fit.
 } bk_vim_area_keys;
 
 /// Which groups of the pattern of JavaScript are the ones of Vim. Zero is none.

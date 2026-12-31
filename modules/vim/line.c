@@ -112,6 +112,7 @@ static bool line_run(bk_vim_window *window) {
             .from = bk_vim_place_of(window, window->cursor),
             .from_byte = window->cursor,
             .frames = vim->frames_count,
+            .want = window->command_want,
             .is_held = window->pending.op != BK_VIM_OP_NONE};
     }
     bk_vim_pending_clear(window);
@@ -129,6 +130,7 @@ bool bk_vim_line_held(bk_vim_window *window) {
     if (mode != BK_VIM_NORMAL && !bk_vim_is_visual(mode)) return true;
     if (window->vim->blocked.number != 0) return true;
     window->pending = window->held.pending;
+    window->command_want = window->held.want;
     const bk_vim_operator op = window->pending.op;
     BK_ASSERT(op != BK_VIM_OP_NONE);
     if (bk_vim_is_visual(mode)) { // What the command left selected is the text.

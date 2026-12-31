@@ -20,7 +20,7 @@ static bool area_line_ends(uint32_t key) {
     return key == BK_VIM_KEY_ENTER || key == BK_VIM_CTRL('m') || key == BK_VIM_CTRL('j');
 }
 
-/// A key of the line of `/`. Only what the line has at its end counts, for it may have been
+/// A key of the line of `/` or `:`. Only what the line has at its end counts, for it may have been
 /// corrected, or taken from the history.
 static void area_line_key(bk_vim_window *window, uint32_t key) {
     bk_vim_area_keys *area = &window->vim->area_keys;
@@ -29,11 +29,47 @@ static void area_line_key(bk_vim_window *window, uint32_t key) {
     const bk_vim_command_line *typed = &window->line;
     const bool is_free = !typed->is_literal && typed->paste == BK_VIM_PASTE_NONE;
     area->is_line = true;
-    area->is_line_done = is_free && area_line_ends(key);
+    area->is_line_done = is_free && !typed->is_confirm && area_line_ends(key);
     if (!area->is_line_done || area->is_lost) return;
-    if (!bk_vim_is_visual(window->line_mode)) return;
+    // A `:` may leave an area, as `:normal! wv`. A `/` only makes one larger.
+    if (typed->kind != ':' && !bk_vim_is_visual(window->line_mode)) return;
+    if (typed->kind == ':' && area->kept == area->line) {
+        // Without its count, whose range is in the line. The one of a `.` goes before all of it.
+        area->record.count = area->kept;
+        bk_vim_record_key(&area->record, ':');
+    } else if (typed->kind == ':') { // It writes the range of the area again.
+        bk_vim_record_key(&area->record, BK_VIM_CTRL('u'));
+    }
     const bk_vim_text line = {.bytes = window->line.text.bytes, .size = window->line.text.size};
     bk_vim_record_line(&area->record, line);
+}
+
+/// Whether the keys of a line go on, as the ones of a `:normal`.
+static bool area_is_inside(const bk_vim_window *window) {
+    const bk_vim_area_keys *area = &window->vim->area_keys;
+    BK_ASSERT(area->line <= area->kept);
+    BK_ASSERT(area->has_line || area->line == 0);
+    return area->has_line && window->vim->frames_count > 0;
+}
+
+/// Leaves only the keys up to the end of the line, or none.
+static void area_to_line(bk_vim_area_keys *area) {
+    BK_ASSERT(area->line <= area->record.count);
+    BK_ASSERT(area->has_line || area->line == 0);
+    area->record.count = area->line;
+    area->record.is_full = false;
+    area->kept = area->line;
+}
+
+/// All that a line typed is done. If it left an area, `.` types the line again and not its keys, as
+/// Neovim: it may have a range.
+static void area_leave_line(bk_vim_area_keys *area) {
+    BK_ASSERT(area->has_line);
+    BK_ASSERT(area->record.keys != NULL);
+    area->is_lost = area->line == 0; // It did not fit.
+    area_to_line(area);
+    area->has_line = false;
+    area->line = 0;
 }
 
 void bk_vim_area_key(bk_vim_window *window, uint32_t key) {
@@ -41,6 +77,7 @@ void bk_vim_area_key(bk_vim_window *window, uint32_t key) {
     const bk_vim_pending *pending = &window->pending;
     BK_ASSERT(area->record.keys != NULL);
     BK_ASSERT(area->kept <= area->record.count);
+    if (area->has_line && !area_is_inside(window)) area_leave_line(area);
     if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) return;
     if (window->mode == BK_VIM_COMMAND_LINE) {
         if (area->window != window->id) bk_vim_area_lose(window);
@@ -50,8 +87,8 @@ void bk_vim_area_key(bk_vim_window *window, uint32_t key) {
     area->is_line = false;
     const bool is_first = pending->keys_count == 0 && pending->op == BK_VIM_OP_NONE;
     if (window->mode == BK_VIM_NORMAL && is_first) {
-        bk_vim_record_empty(&area->record);
-        area->kept = 0;
+        if (area->window != window->id) bk_vim_area_lose(window);
+        area_to_line(area);
         area->is_lost = false;
         area->window = window->id;
     }
@@ -92,14 +129,14 @@ static void area_keep(bk_vim_window *window) {
     BK_ASSERT(area->kept <= record->count);
     if (area->is_lost) return;
     if (record->is_full) { // Some keys are missing, also if the first ones of this command fit.
-        bk_vim_area_lose(window);
+        bk_vim_area_lose_keys(window);
         return;
     }
     if (record->count == area->kept) return;
     const uint32_t command = area_command(record, area->kept);
     const uint32_t key = record->keys[command];
     if (area_is_lost(record, command)) {
-        bk_vim_area_lose(window);
+        bk_vim_area_lose_keys(window);
     } else if (key == '@' || key == 'q') {
         record->count = area->kept; // The keys of a macro come one by one.
     } else {
@@ -123,6 +160,11 @@ void bk_vim_area_done(bk_vim_window *window, bool is_done) {
     } else {
         area->record.count = area->kept;
     }
+    const bool is_line = area->is_line && area->is_line_done && is_done && !is_again;
+    if (is_line && !area->has_line && window->vim->frames_count > 0) {
+        area->has_line = true;
+        area->line = area->is_lost ? 0U : area->kept;
+    }
     // The keys of a `.` are over.
     if (window->vim->typeahead.count <= area->below) area->is_repeated = false;
     BK_ASSERT(area->kept == area->record.count);
@@ -134,8 +176,21 @@ void bk_vim_area_lose(bk_vim_window *window) {
     BK_ASSERT(window->id > 0);
     bk_vim_record_empty(&area->record);
     area->kept = 0;
+    area->line = 0;
     area->is_lost = true;
     area->window = window->id;
+}
+
+void bk_vim_area_lose_keys(bk_vim_window *window) {
+    bk_vim_area_keys *area = &window->vim->area_keys;
+    BK_ASSERT(window->id > 0);
+    BK_ASSERT(area->record.keys != NULL);
+    if (area->window != window->id || !area_is_inside(window)) {
+        bk_vim_area_lose(window);
+        return;
+    }
+    area_to_line(area);
+    area->is_lost = true;
 }
 
 bool bk_vim_area_write(const bk_vim_window *window, bk_vim_repeat *record) {
@@ -143,9 +198,9 @@ bool bk_vim_area_write(const bk_vim_window *window, bk_vim_repeat *record) {
     BK_ASSERT(record->keys != area->record.keys);
     BK_ASSERT(record->count == 0);
     if (area->is_lost || area->record.is_full || area->window != window->id) return false;
-    // Without a key before the command, nobody typed `v`.
-    if (area->kept == 0) return false;
-    for (uint32_t index = 0; index < area->kept; index += 1) {
+    // Without a key before the command, nobody typed `v`. One of a line has the keys of that one.
+    if (area->kept == area->line) return false;
+    for (uint32_t index = area->line; index < area->kept; index += 1) {
         bk_vim_record_key(record, area->record.keys[index]);
     }
     record->is_selection = true;
@@ -173,6 +228,8 @@ bool bk_vim_area_again(bk_vim_window *window, const bk_vim_repeat *repeat, uint3
 void bk_vim_area_fails(bk_vim_window *window) {
     bk_vim_area_keys *area = &window->vim->area_keys;
     BK_ASSERT(window->buffer != NULL);
+    // It was a key of the `:normal` of a `.`, whose other keys go on with the area that it left.
+    if (area->is_repeated && window->vim->typeahead.count > area->below) return;
     if (area->is_repeated && bk_vim_is_visual(window->mode)) bk_vim_visual_close(window);
     area->is_repeated = false;
     BK_ASSERT(!area->is_repeated);

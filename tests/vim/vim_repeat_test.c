@@ -188,6 +188,78 @@ static void after_a_jump_only_the_last_part(void) {
     CHECK_ROWS(rows);
 }
 
+/// `.` types that line again, with its range, and not the keys that it did.
+static void an_area_that_a_line_left_is_of_the_line(void) {
+    static const repeat_row rows[] = {
+        {"one two three\nfive six seven\neight nine ten\none two", ":normal! wv<CR>dj0.",
+            "one wo three\nfive ix seven\neight nine ten\none two", 18},
+        {"one two three\nfive six seven\neight nine ten\none two", ":normal! wviw<CR>dj0.",
+            "one  three\nfive  seven\neight nine ten\none two", 16},
+        {"one two three\nfive six seven\neight nine ten\none two", ":normal! wv<CR>edj0.",
+            "one  three\nfive  seven\neight nine ten\none two", 16},
+        {"one two three\nfive six seven\neight nine ten\none two", ":normal! wviwdwv<CR>dj0.",
+            "one  hree\nfive  even\neight nine ten\none two", 16},
+        {"one two three\nfive six seven\neight nine ten\none two", "yiw:normal! `[v`]<CR>dj.",
+            "two three\nfive six seven\neight nine ten\none two", 0},
+        {"one two three\nfive six seven\neight nine ten\none two",
+            "wviw<Esc>j0:normal! gv<CR>djj0.", "one ree\nfive six seven\neight nine ten\none two",
+            4},
+        {"one two three\nfive six seven\neight nine ten\none two", ":normal! 2wv<CR>dj09.",
+            "one two hree\nfive six seven\neight nine ten\none two", 13},
+        {"one two three\nfive six seven\neight nine ten\none two", "3:normal! wv<CR>dgg0.",
+            "one two three\nfive six seven\neight ne ten\none two", 35},
+        {"one two three\nfive six seven\neight nine ten\none two", "2:<C-u>normal! wv<CR>dj0.",
+            "one wo three\nfive ix seven\neight nine ten\none two", 18},
+        {"one two three\nfive six seven\neight nine ten\none two", "ve:<C-u>normal! 0wviw<CR>dj$.",
+            "one  three\nfive  seven\neight nine ten\none two", 16},
+        {"one two three\nfive six seven\neight nine ten\none two", "ve:normal! wviw<CR>dj0.",
+            "one  three\nfive  seven\neight nine ten\none two", 16},
+        {"one two three\nfive six seven\neight nine ten\none two",
+            ":nnoremap Q :normal! wv<lt>CR><CR>Qdj0.j0.",
+            "one wo three\nfive ix seven\neight ine ten\none two", 33},
+        {"one two three\nfive six seven\neight nine ten\none two",
+            ":nnoremap Q :normal W<lt>CR>|nnoremap W wviw<CR>Qdj0.",
+            "one  three\nfive  seven\neight nine ten\none two", 16},
+        {"one two three\nfive six seven\neight nine ten\none two",
+            ":nmap Q :normal W<lt>CR><CR>:nnoremap W wviw<CR>Qdj0.",
+            "one  three\nfive  seven\neight nine ten\none two", 16},
+        {"one two three\nfive six seven\neight nine ten\none two", ":normal! wVj<CR>>jj.",
+            "\tone two three\n\tfive six seven\n\teight nine ten\n\tone two", 35},
+        {"one two three\nfive six seven\neight nine ten\none two", ":normal! wv<CR>cX<Esc>j0.",
+            "one Xwo three\nfive Xix seven\neight nine ten\none two", 19},
+        {"one two three\nfive six seven\neight nine ten\none two", ":normal! wviw<CR>rxj0.",
+            "one xxx three\nfive xxx seven\neight nine ten\none two", 19},
+        {"one two three\nfive six seven\neight nine ten\none two", ":keepjumps normal! wv<CR>dj0.",
+            "one wo three\nfive ix seven\neight nine ten\none two", 18},
+        {"one two three\nfive six seven\neight nine ten\none two", "qa:normal! wv<CR>edj0q0@a",
+            "one  three\nfive  seven\neight nine ten\none two", 23},
+        {"one two three\nfive six seven\neight nine ten\none two", ":g/two/normal! wv<CR>dG0.",
+            "one two three\nfive six seven", 14},
+        {"one two three\nfive six seven\neight nine ten\none two", ":normal! wv<CR>d:s/e/X/<CR>j0.",
+            "onX wo three\nfive ix seven\neight nine ten\none two", 18},
+        // The count of a `.` goes before the line as it was, with its range or without it.
+        {"one two x\nthree four x\nfive six x\nend end end\nlast one x",
+            "2:<C-u>normal! wv<CR>dj03.",
+            "one wo x\nthree four x\nfive six x\nend nd end\nlast one x", 37},
+        {"one two x\nthree four x\nfive six x\nend end end\nlast one x", "3:normal! wv<CR>dgg01.",
+            "one wo x\nthree four x\nfive ix x\nend end end\nlast one x", 4},
+        // The line fails in the middle, or leaves no area, and the operator is still there.
+        {"one two\nthree four\nfive six\nend", ":normal! V<CR>~4.<Esc>",
+            "ONE TWO\nthree four\nfive six\nend", 28},
+        {"one two\nthree four\nfive six\nend", ":normal! V<CR>U2.<Esc>",
+            "ONE TWO\nthree four\nfive six\nend", 8},
+        {"one two\nthree four\nfive six\nend", ":normal! V<CR>u2.<Esc>",
+            "one two\nthree four\nfive six\nend", 8},
+        {"one two\nthree four\nfive six\nend", "G:normal! Vj<CR>>.",
+            "one two\nthree four\nfive six\n\t\tend", 28},
+        {"one two\nthree four\nfive six\nend", ":normal! Vj<CR>>G.",
+            "\tone two\n\tthree four\nfive six\n\tend", 30},
+        {"one two\nthree four\nfive six\nend", ":normal! Vj<CR>rZG.",
+            "ZZZZZZZ\nZZZZZZZZZZ\nfive six\nZZZ", 28},
+    };
+    CHECK_ROWS(rows);
+}
+
 /// `repeat-count` and `repeat-normal` of `docs/DIVERGENCES.md`.
 static void what_is_another_way_on_purpose(void) {
     static const repeat_row rows[] = {
@@ -432,6 +504,7 @@ int main(void) {
         TEST_CASE(an_insert_types_its_arrows),
         TEST_CASE(after_a_jump_only_the_last_part),
         TEST_CASE(what_is_another_way_on_purpose),
+        TEST_CASE(an_area_that_a_line_left_is_of_the_line),
         TEST_CASE(another_window_has_its_own_area),
         TEST_CASE(an_area_of_the_mouse_has_its_size),
         TEST_CASE(a_command_of_a_plugin_is_over_an_area_too),

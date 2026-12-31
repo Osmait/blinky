@@ -241,10 +241,18 @@ const kinds = [
 	}],
 	// What `:normal` leaves open for its next line, and the lines that a `:g` still has to go to.
 	[2, () => `:${one(['%', '1,2', '2,3', '.,$', 'g/./', 'g/o/', 'v/\\w/'])}normal ${one(['vl', 'v', 'V', 'lv', 'vlo', 'vd', 'vj', 'Vj', 'V<C-v><Esc>', 'v$'])}<CR>${one(['', 'd<Esc>', 'x', 'y<Esc>'])}`],
+	// The last area again, with the column that it wanted, and over the one that is there.
+	[2, () => `${one(['', '$', 'w', '3l'])}${one(['v', 'V', '<C-v>'])}${one(['j', 'jj', 'k', '$', '$j', 'jl', 'w'])}${one(['<Esc>', '<Esc>gg', '<Esc>j$', 'y', '~', '>', '<Esc>vl'])}gv${one(['', 'j', 'k', 'jj', 'gvj', 'oj', 'Vj'])}${one(['d', '~', 'rZ', 'y', '<Esc>rZ', 'AZ'])}<Esc>`],
+	// An area that a line left: `.` types the line again, with its range or its count.
+	[2, () => `${one(['', '', '', '2'])}:${one(['', '', '<C-u>'])}normal! ${one(['wv', '2lv', 'viw', '\`[v\`]', 'gg0v', 'wviwywv', 'V', 'Vj', 'wvl'])}<CR>${one(['', '', 'e', 'l', 'j'])}${one(['d', '~', 'rZ', 'cZ<Esc>', '>'])}${one(['', 'j0', 'w', 'gg', '$'])}${one(['.', '.', '..', '2.', '4.'])}<Esc>`],
+	// The column after an operator over whole lines is the one of before the line that selects them.
+	[2, () => `${one(['3l', '$', 'w'])}${one(['>', '<lt>', 'd', 'y', 'gU'])}:normal! ${one(['kll', 'k$', 'gg0', 'k', 'j', '2h'])}${one(['V', 'Vj', 'Vk'])}<CR>${one(['', 'j', 'x', 'jx'])}`],
 	[2, () => `:${one(['g/^$/', 'v/\\w/', 'v/o/'])}${one(['', '', '1,2', '-1'])}normal ${one(['gJ', 'J', 'yyp', 'yyP', 'yyjp', 'jo', 'kO', 'dd', 'ddp', '2gJ'])}<CR>`],
 	[1, () => `ma:delm${one(['!', '! a', ' a', '', '!a', ' b'])}<CR>${one(['`ax', '\'ax'])}`],
 	[1, () => `/${pattern()}${maybe(5, () => '\\n')}<CR>${one(['n', 'N', 'cgnZ<Esc>.', 'dgn', 'vgnd', 'dgN', 'gnyP'])}`],
 ];
+/** What Neovim only does for keys that somebody types: `.` types again the line of a `:` that left an area. Each one is alone in its case. */
+const BY_A_PERSON = /^\d*:(<C-u>)?normal! .*\.<Esc>$/;
 const all = kinds.reduce((sum, [weight]) => sum + weight, 0);
 const command = () => {
 	let left = pick(all);
@@ -258,7 +266,9 @@ const cases = Array.from({ length: Number(count) }, () => {
 	const col = Buffer.byteLength(letters.slice(0, pick(Math.max(1, letters.length))).join(''));
 	// The registers have something, as what an error leaves for `.` is of nobody.
 	const first = ':let @a="two" | let @b="x\\ny\\n" | let @"="-1 z"<CR>';
-	const typed = Array.from({ length: 1 + pick(4) }, command);
+	const made = Array.from({ length: 1 + pick(4) }, command);
+	const person = made.find(one => BY_A_PERSON.test(one));
+	const typed = person === undefined ? made : [person];
 	// After a `:` of a CTRL-O, where an undo leaves the cursor depends on which keys Neovim saw at once.
 	const inside = typed.findIndex(one => one.includes('<C-o>:'));
 	const keys = typed.filter((one, index) => inside < 0 || index < inside || !/^\d*U?(u|<C-r>)|\.u$|^\d*g[-+]|^:(earlier|later)/.test(one));
@@ -272,7 +282,7 @@ const cases = Array.from({ length: Number(count) }, () => {
 	const dotted = (one, index) => has < 0 || index <= has ? one : one.replace(/^\d+\.$/, '.');
 	const moments = keys.some(one => /^\d*g[-+]|^:(earlier|later)/.test(one));
 	const undoes = moments || keys.some(one => /^\d*U?(u|<C-r>)|\.u$/.test(one));
-	return { lines, row, col, undoes, moments, keys: [first, ...keys.map(placed).map(dotted).filter(one => one !== '')] };
+	return { lines, row, col, undoes, moments, person: person !== undefined, keys: [first, ...keys.map(placed).map(dotted).filter(one => one !== '')] };
 });
 
 // Neovim -----------------------------------------------------------------------------------------
@@ -281,7 +291,12 @@ const cases = Array.from({ length: Number(count) }, () => {
 // Neovim of its own, as the last search, substitution, change and area would go on to the next one.
 const ASKS = `
 local case = vim.json.decode(vim.env.CASE)
-local function type_keys(keys) vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, true, true), 'xt', false) end
+-- With an \`x\` they are as the ones of a \`:normal\`, and without it Neovim goes on by itself until it waits for a key.
+local go_on
+local function type_keys(keys)
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, true, true), case.person and 't' or 'xt', false)
+  if case.person then coroutine.yield() end
+end
 vim.cmd('set nosmarttab nohlsearch noincsearch commentstring=//\\\\ %s nrformats=bin,octal,hex')
 vim.cmd('mapclear | mapclear!') -- Y, and * over an area, are mappings of Neovim.
 -- A text of no bytes has no line break either. And nobody waits for the disk.
@@ -293,6 +308,7 @@ vim.cmd('setlocal comments=s1:/*,mb:*,ex:*/,:///,:// commentstring=//\\\\ %s')
 vim.cmd('clearjumps | delmarks []')
 vim.api.nvim_win_set_cursor(0, { case.row + 1, case.col })
 local opened = vim.api.nvim_buf_get_name(0)
+go_on = coroutine.wrap(function()
 for at, keys in ipairs(case.keys) do
   type_keys(keys)
   vim.cmd('mode') -- An error that is still seen makes the next insert wait for a second.
@@ -324,6 +340,8 @@ end
 io.stdout:write(vim.json.encode({ lines = lines, mode = mode,
   row = cursor[1] - 1, col = cursor[2], vrow = area[2] - 1, vcol = area[3] - 1, regs = regs }))
 vim.cmd('qa!')
+end)
+if case.person then vim.api.nvim_create_autocmd('SafeState', { callback = function() go_on() end }) else go_on() end
 `;
 const TOGETHER = 8; // With 24 of them, each one waits seconds for the others to start.
 
