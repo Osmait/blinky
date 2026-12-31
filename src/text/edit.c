@@ -881,6 +881,17 @@ bool bk_document_is_taken_back(const bk_document *document, const bk_step *step)
     return history->undo_count > 0 && bk_record_content(bk_history_at(history, 0)) < step->content;
 }
 
+bool bk_document_is_last_step(const bk_document *document, const bk_step *step) {
+    const bk_history *history = &document->history;
+    BK_ASSERT(step->mark != 0);
+    BK_ASSERT(step->content <= document->content_count);
+    uint64_t first = 0; // Of the last step, which may have several records.
+    if (!step->has_record || !bk_document_group_content(document, &first)) return false;
+    const bk_record *record = step->is_of_author ? record_find(history, step->count, true)
+                                                 : record_find(history, step->content, false);
+    return record != NULL && bk_record_content(record) >= first;
+}
+
 bk_result bk_document_newline_set(
     bk_document *document, bool is_pair, bool continues, bk_answer *answer) {
     BK_ASSERT(document != NULL);

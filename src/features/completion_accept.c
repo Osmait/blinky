@@ -169,6 +169,15 @@ static bool late_is_after(const bk_completion_late *late, uint32_t line, uint32_
     return line > late->line || (line == late->line && column > late->column);
 }
 
+/// Whether the last step of undo is the one of the proposal, or the one of before it if it wrote
+/// nothing.
+static bool late_has_last_step(const bk_completion *self, const bk_completion_late *late) {
+    BK_ASSERT(late->is_on);
+    BK_ASSERT(late->has_place || late->line == 0);
+    if (!late->has_undo) return !late->has_place;
+    return bk_document_is_last_step(self->editor->document, &late->step);
+}
+
 bk_done bk_completion_late_edits(
     bk_completion *self, const bk_completion_edit *edits, uint32_t edits_count) {
     bk_completion_late *late = &self->late;
@@ -194,15 +203,20 @@ bk_done bk_completion_late_edits(
             return (bk_done){.result = BK_NOTHING_TO_DO};
         }
     }
+    // Only with the step of the proposal. The last one may be of the app now, with a tag of its
+    // own.
+    const bool is_of_other = !then.has_typed && !late_has_last_step(self, &then);
+    const bool is_apart = then.has_typed || is_of_other;
+    if (is_of_other) BK_SEEN(LATE_EDITS_APART);
     const bk_group_before group = bk_editor_group_before(self->editor);
-    if (then.has_typed) bk_document_group_close(self->editor->document);
+    if (is_apart) bk_document_group_close(self->editor->document);
     const bk_done done = accept_edits(self, edits, edits_count, NULL);
     if (!accept_is_in(&done)) {
         bk_editor_group_back(self->editor, &group);
         *late = then; // The app may give them again.
         return done;
     }
-    if (then.has_typed || then.has_stop) bk_document_group_close(self->editor->document);
+    if (is_apart || then.has_stop) bk_document_group_close(self->editor->document);
     // They are of the same undo.
     if (has_others) self->others.after = self->editor->document->content;
     bk_completion_did(self, BK_COMPLETION_EVENT_OTHER);

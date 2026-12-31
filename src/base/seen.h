@@ -44,6 +44,7 @@
     EACH(OTHER_WITHOUT_LETTERS) /* undo of a proposal that does not bring all of its letters */ \
     EACH(ACCEPT_BACK_WITH_OTHERS) /* a refused one, and the text has another number after it */ \
     EACH(ACCEPT_READ_ONLY) /* a proposal accepted in an editor that is read-only by now */ \
+    EACH(LATE_EDITS_APART) /* the late edits of a proposal, and the last step is of the app */ \
     EACH(ACCEPT_UNDONE) /* what comes after a proposal, back after an undo */ \
     EACH(SCOPES_TOUCH) /* two places to find in that became one */ \
     EACH(REPLACE_UNDONE) /* a replacement of all that goes back in the middle */ \

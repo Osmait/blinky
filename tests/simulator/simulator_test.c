@@ -112,6 +112,12 @@ static const struct {
         GETS_TO(REPLACE_CURSORS_BACK)},
     {"what is typed after an edit of the app went in its step of undo (#797)",
         "x0 vim_insert:0 type_apart:0 vim_keys:0", GETS_TO(VIM_STEP_IS_CUT)},
+    {"the late edits of a proposal went in the step of undo of the app (#802)",
+        "x0 type:0 resize:0 replace_all:0 edit:0 complete:9 accept:2bafc8f7 fits:0 type:0 "
+        "snapshot:0 find_go:0 "
+        "edit:6 snapshot:0 type:b7a format:0 accept:c8 room:0 snapshot:0 next_edit:0 occurrences:0 "
+        "edit:0",
+        GETS_TO(LATE_EDITS_APART)},
     {"keys that waited in another window wrote, and this one is read-only",
         "x12530b24 vim_line:6e3fcba4 open:23e40a window:712017e01d03c10e vim_keys:ca "
         "vim_half:50f613672b7e80a2",

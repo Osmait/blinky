@@ -103,6 +103,9 @@ bk_step bk_document_step(bk_document *document, uint64_t content, uint8_t mark);
 /// not if the undo of it was forgotten.
 bool bk_document_is_taken_back(const bk_document *document, const bk_step *step);
 
+/// Whether it is the last one that undo would take back: nobody opened another one after it.
+bool bk_document_is_last_step(const bk_document *document, const bk_step *step);
+
 /// Undo and redo one group. BK_NOTHING_TO_DO if there is none.
 bk_result bk_document_undo(bk_document *document, bk_answer *answer);
 bk_result bk_document_redo(bk_document *document, bk_answer *answer);

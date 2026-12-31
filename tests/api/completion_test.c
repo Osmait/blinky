@@ -9,7 +9,13 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
+
+/// Every order of up to four things, each one of six: none, or one of `late_edits_after`.
+#define LATE_KEYS_MAX 4U
+#define LATE_KEYS 1296U
+#define LATE_TEXT_BYTES 128U
 
 typedef struct proposals_world {
     view_world world;
@@ -453,6 +459,84 @@ static void late_edits_after_undo(void) {
     }
 }
 
+static blk_edit change_of(uint64_t start, uint64_t end, const char *text) {
+    return (blk_edit){
+        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+}
+
+static uint32_t undo_tag_of(const proposals_world *self) {
+    uint32_t tag = 0;
+    return blk_document_undo_tag(self->world.document, 0, &tag) == BLK_OK ? tag : UINT32_MAX;
+}
+
+static uint32_t text_of(const proposals_world *self, char *text, uint32_t size) {
+    uint64_t bytes = 0;
+    TEST_CHECK(blk_text_read(blk_document_text(self->world.document), 0, (uint8_t *)text, size - 1U,
+                   &bytes) == BLK_OK);
+    text[bytes] = 0;
+    return (uint32_t)bytes;
+}
+
+// Between a proposal and its late edits, `a` is typed, `u` and `r` are undo and redo, and the app
+// writes at the end: `e` with a tag of its own, and `c` as a part of the last step.
+static void late_edits_after(proposals_world *self, const char *keys) {
+    for (uint32_t index = 0; keys[index] != 0; index += 1) {
+        const char key = keys[index];
+        if (key == 'a') type(self, "a");
+        if (key == 'u' || key == 'r') (void)does(self, key == 'u' ? BLK_DO_UNDO : BLK_DO_REDO);
+        if (key != 'e' && key != 'c') continue;
+        char text[LATE_TEXT_BYTES];
+        const uint32_t size = text_of(self, text, sizeof(text));
+        const blk_edit edit = change_of(size, size, "\nE");
+        const blk_command command = {.size = sizeof(command),
+            .edits = &edit,
+            .count = 1,
+            .flags = key == 'c' ? BLK_COMMAND_CONTINUES : 0U,
+            .tag = key == 'c' ? 0U : 7U + index};
+        TEST_CHECK(blk_document_edit(self->world.document, &command, NULL) == BLK_OK);
+    }
+}
+
+// They are a part of the step of their proposal, or a step of their own. In the one of an app, its
+// tag would say that nobody wrote there later (#802).
+static void late_edits_go_in_no_step_of_others(void) {
+    static proposals_world self;
+    static const char kinds[] = "aeucr";
+    const blk_unit_edit late = {.range = {.line = 0}, .text = piece("my ")};
+    uint32_t apart = 0;
+    uint32_t joined = 0;
+    for (uint32_t number = 0; number < LATE_KEYS; number += 1) {
+        char keys[LATE_KEYS_MAX + 1U] = "";
+        char before[LATE_TEXT_BYTES];
+        char after[LATE_TEXT_BYTES];
+        // The number in base six, where zero is no key.
+        for (uint32_t left = number, at = 0; left > 0; left /= 6U) {
+            if (left % 6U != 0) keys[at++] = kinds[(left % 6U) - 1U];
+        }
+        proposals_open(&self, "end\nf");
+        with_others(&self, BLK_ACCEPT_LATE);
+        late_edits_after(&self, keys);
+        (void)text_of(&self, before, sizeof(before));
+        const uint32_t tag = undo_tag_of(&self);
+        if (blk_completion_late_edits(self.completion, &late, 1, NULL) == BLK_OK) {
+            const bool is_of_app = undo_tag_of(&self) >= 7U;
+            TEST_CHECK(blk_document_undo(self.world.document, NULL) == BLK_OK);
+            (void)text_of(&self, after, sizeof(after));
+            const bool is_apart = strcmp(before, after) == 0 && undo_tag_of(&self) == tag;
+            const bool is_joined = tag < 7U && strcmp(after, "end\nf") == 0;
+            if (is_of_app || (!is_apart && !is_joined)) {
+                (void)fprintf(stderr, "%s: [%s], and before them [%s]\n", keys, after, before);
+            }
+            TEST_CHECK(!is_of_app && (is_apart || is_joined));
+            apart += is_apart ? 1U : 0U;
+            joined += is_joined ? 1U : 0U;
+        }
+        proposals_close(&self);
+    }
+    TEST_CHECK(apart > LATE_KEYS / 4U);
+    TEST_CHECK(joined > 2U);
+}
+
 // What somebody else writes in the lines above, before the other edits come.
 typedef struct late_row {
     blk_edit change;
@@ -461,11 +545,6 @@ typedef struct late_row {
     blk_result result;
     const char *text;
 } late_row;
-
-static blk_edit change_of(uint64_t start, uint64_t end, const char *text) {
-    return (blk_edit){
-        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
-}
 
 // They go in only if nothing changed before their end: a range that somebody else wrote in, or
 // that lost its end, would take out what is there now (#603).
@@ -1218,6 +1297,7 @@ int main(void) {
         TEST_CASE(others_after_an_edit_of_somebody_else),
         TEST_CASE(others_after_late_edits),
         TEST_CASE(late_edits_after_undo),
+        TEST_CASE(late_edits_go_in_no_step_of_others),
         TEST_CASE(late_edits_over_what_changed),
         TEST_CASE(a_letter_that_accepts),
         TEST_CASE(what_a_read_only_editor_accepts),
