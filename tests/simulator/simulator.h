@@ -402,6 +402,7 @@ void sim_do_options(sim *self);
 void sim_do_vim_keys(sim *self);
 void sim_do_vim_half(sim *self);
 void sim_do_vim_phrase(sim *self);
+void sim_do_vim_shown(sim *self);
 void sim_do_vim_click_insert(sim *self);
 void sim_do_vim_insert(sim *self);
 void sim_do_vim_question(sim *self);

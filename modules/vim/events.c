@@ -179,7 +179,10 @@ bool bk_vim_request(bk_vim_window *window, const bk_vim_event *event, bk_vim_tex
         vim->blocked = (bk_vim_blocked){.number = asked.number,
             .window = window->id,
             .request = asked.request,
-            .reg = asked.reg};
+            .reg = asked.reg,
+            .is_line = asked.request == BLK_VIM_REQUEST_COMMAND &&
+                       (asked.flags & BLK_VIM_EVENT_OF_KEYS) == 0,
+            .is_quiet = vim->is_quiet};
     }
     return true;
 }

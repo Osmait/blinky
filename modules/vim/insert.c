@@ -659,6 +659,26 @@ void bk_vim_insert_leave_command(bk_vim_window *window) {
     window->insert.one_command = 0;
 }
 
+void bk_vim_insert_go(bk_vim_window *window, bk_vim_window *next) {
+    const bk_vim_insert *insert = &window->insert;
+    const bool is_open = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
+    const bool replaces = is_open ? window->mode == BK_VIM_REPLACE : insert->one_command_replaces;
+    const uint32_t frames = is_open ? window->vim->frames_count : insert->one_command_frames;
+    const uint32_t keys = is_open ? UINT32_MAX : insert->one_command_keys;
+    const bool goes_on = is_open || insert->one_command != 0;
+    BK_ASSERT(next->mode == BK_VIM_NORMAL);
+    BK_ASSERT(next->insert.one_command == 0);
+    if (is_open) bk_vim_insert_leave(window);
+    if (window->mode == BK_VIM_NORMAL) bk_vim_insert_leave_command(window);
+    if (!goes_on) return;
+    insert_wait_command(next, 2);
+    next->insert.one_command_frames = frames;
+    next->insert.one_command_keys = keys;
+    next->insert.one_command_replaces = replaces;
+    next->insert.one_command_at_end = false;
+    next->wants_again = true; // The end of a line that a `$` wanted there was for `j`.
+}
+
 void bk_vim_insert_after_command(bk_vim_window *window) {
     bk_vim_insert *insert = &window->insert;
     BK_ASSERT(insert->one_command <= 2);

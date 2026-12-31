@@ -453,6 +453,8 @@ elseif(PART STREQUAL "vim")
   drive(vim_again.txt "one two\nthree" "wcwsix${escape}j0.:wq${enter}" "one six\nsix")
   drive(vim_quit.txt "one" "x:q${enter}:q!${enter}" "one")
   drive(vim_undo.txt "one two" "dwu:x${enter}" "one two")
+  # What comes after a `:w` is done when the file is saved, and it is not in it.
+  drive(vim_after.txt "one\ntwo" ":w|d${enter}:q!${enter}" "one\ntwo")
   drive(vim_keys.txt "one\ntwo" "${escape}[B${escape}[C${escape}[3~A${tab}é${escape}:wq${enter}" "one\nto\té")
   # A letter of two characters is one: an emoji with its tone of skin.
   drive(vim_letters.txt "ab👍🏽cd" "r👍🏽wct👍🏽Z${escape}:wq${enter}" "👍🏽Z👍🏽cd")

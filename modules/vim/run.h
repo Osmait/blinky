@@ -39,6 +39,10 @@ bool bk_vim_run_spend(bk_vim_window *window);
 /// nobody typed.
 void bk_vim_run_abort(bk_vim_window *window);
 
+/// The app could not do the command that waited for its answer: what is left of its line and the
+/// `:g` around it end, as when a command of here fails.
+void bk_vim_run_refuse(bk_vim_window *window, const bk_vim_blocked *blocked);
+
 /// Ends the changes that a command left open, as one that failed does. The ones of an insert, or of
 /// a `:g` or a `:normal` around it, stay.
 void bk_vim_run_finish(bk_vim_window *window);
@@ -46,6 +50,13 @@ void bk_vim_run_finish(bk_vim_window *window);
 /// Forgets the keys that wait, what the app has to answer and the commands around them, of
 /// whichever window they are.
 void bk_vim_run_forget_all(struct blk_vim *vim);
+
+/// Whatever is open in a window ends there, as Escape does.
+void bk_vim_run_to_normal(bk_vim_window *window);
+
+/// The app shows `next` by now: the keys that wait, what is left of the commands around them and an
+/// insert go on there, and all that was open in the other window ends.
+void bk_vim_run_go(bk_vim_window *window, bk_vim_window *next);
 
 /// Which mappings are good in the state of a window. Zero is none.
 uint32_t bk_vim_run_map_mode(const bk_vim_window *window);

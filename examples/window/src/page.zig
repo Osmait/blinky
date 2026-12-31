@@ -276,7 +276,7 @@ pub const Page = struct {
             }
             if (!waits) continue;
             const still = if (page.data.files.vim) |*same| same else return;
-            still.answer(event.request_number, "", is_failed, now_ms(context));
+            still.answer_in(page.model_of().vim_window, event.request_number, "", is_failed, now_ms(context));
         }
     }
 

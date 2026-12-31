@@ -123,6 +123,11 @@ a view it takes two more, at the cursor that it shows.
   knows its own keys in the same way. What a person types while the app looks for something goes below all of them, and
   `typeahead.c` adds it to each of those numbers. The loop that takes keys is one, in `run.c`. It takes at most 1,000,000 for
   each one that a person types: then `E169`. An answer of the app, and the end of a wait, go on with the same count.
+- **Another window.** All that waits is of one window, `keys_window`. When the app answers a command or an action with another one, it
+  all goes there at once, `bk_vim_run_go`: the keys, the frames, which open their changes in the new window, and the CTRL-O of an
+  insert. The one that was left ends what it had open, so its step of undo is closed. The lines of a `:g` are places of a text: with
+  another text there are none left. A command that nobody defined waits only if something comes after it, so what a person types key
+  by key waits for nothing.
 - **A macro with a count.** `typeahead.c`. The keys of one turn wait, and below them a mark with how many turns are left and
   one copy of the keys, which gives the next turn. So `99999@a` takes as much as `2@a`, and when a command fails all of it
   goes away with the keys. A mapping that needs one key more than the turn has takes it from the next one. `@:` is the same.
@@ -212,7 +217,8 @@ mode, the registers and the first line of the screen, and then the 572 of `parit
 ones of `parity/recorded/vim-objects.tsv`, which are text objects, puts and borders of words in texts made by chance. A
 case that differs on purpose is in `tests/known/vim.txt`, which has 8, or in `tests/known/vim_codemirror.txt`, and its
 reason in `docs/DIVERGENCES.md`.
-`tests/vim/module_test.c` has what is not Vim: limits, requests, and what the app does.
+`tests/vim/module_test.c` has what is not Vim: limits, requests, and what the app does. `tests/vim/vim_files_test.c` is an app with
+several files, and compares with Neovim where the keys go after a command that shows another one.
 `tests/vim/vim_keys_test.c` has keys of Vim that are not recorded, compared with Vim and Neovim by hand, and
 `tests/vim/vim_screen_test.c` has the keys of rows where lines are not measured or are hidden.
 

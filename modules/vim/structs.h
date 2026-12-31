@@ -810,6 +810,8 @@ typedef struct bk_vim_blocked {
     uint32_t reg;
     uint32_t keys_again; // How many keys of the command wait to be done again.
     bool is_unit;        // All of the unit of `room.h` is done again, and not only its keys.
+    bool is_line;        // A command of a line, and not of keys as `gf`.
+    bool is_quiet;       // After a `:silent!`: if it fails, nothing around it hears of it.
 } bk_vim_blocked;
 
 typedef enum bk_vim_frame_kind {

@@ -166,6 +166,13 @@ void sim_vim_did(
     }
 }
 
+/// The window that an answer says, for a command or an action that shows another one, as `:edit` or
+/// CTRL-W do. It may be the same one, or NULL for none.
+static sim_editor *vim_shown(sim *self, uint32_t kind) {
+    if (kind != BLK_VIM_REQUEST_COMMAND && kind != BLK_VIM_REQUEST_ACTION) return NULL;
+    return sim_choose(self, 2) == 0 ? NULL : vim_any(self);
+}
+
 static void vim_answer_event(sim *self, const sim_event *event) {
     sim_editor *editor = sim_editor_of(self, event->who);
     const bool is_last = event->request == self->vim_request;
@@ -183,15 +190,25 @@ static void vim_answer_event(sim *self, const sim_event *event) {
         if (reply.is_failed != 0) editor->of->may_forget = true;
     }
     if (sim_choose(self, 4) == 3) reply.message = sim_piece("said");
+    sim_editor *shown = vim_shown(self, kind);
+    if (shown != NULL) reply.window_number = shown->window;
     self->time += KEY_TIME;
-    sim_say(self, "answer to vim, number %u, failed %u", event->request, reply.is_failed);
+    sim_say(self, "answer to vim, number %u, failed %u, window %u", event->request, reply.is_failed,
+        shown == NULL ? 0U : shown->number);
     // It may be forgotten already: by Escape, by another window that closed. Then nothing goes on,
     // and the window sees with its next key what the others did in the text.
     const bool goes_on = is_last && editor != NULL && editor->window != 0 &&
                          (vim_state(self, editor).flags & BLK_VIM_STATE_WAITING) != 0;
-    sim_vim_did(self, goes_on ? editor : NULL, "blk_vim_answer",
+    const bool moves = goes_on && shown != NULL && shown->of != editor->of;
+    const uint64_t version = moves ? editor->of->model.version : 0U;
+    sim_editor *there = goes_on && shown != NULL ? shown : editor;
+    sim_vim_did(self, goes_on ? there : NULL, "blk_vim_answer",
         blk_vim_answer(self->vim, event->request, &reply, self->time),
         VIM_ALLOWED | SIM_BIT(BLK_INVALID));
+    if (!moves || self->has_ended) return;
+    // What waited is done in the text that is shown, and nothing of it in the one that was left.
+    TEST_CHECK(editor->of->model.version == version);
+    TEST_CHECK(vim_state(self, editor).mode == BLK_VIM_NORMAL);
 }
 
 void sim_vim_look(sim *self) {
@@ -356,6 +373,31 @@ void sim_do_vim_phrase(sim *self) {
         editor = sim_editor_of(self, number);
         if (editor == NULL || editor->window == 0) return;
         vim_type(self, editor, phrase.steps[step]);
+    }
+}
+
+/// A command that may show another window, with something after it, which is done there. The app
+/// answers at once, or something else happens before.
+void sim_do_vim_shown(sim *self) {
+    static const char *const keys[] = {":edit b<CR>dd", ":edit b|d<CR>ix<Esc>",
+        ":g/o/edit b|d<CR>x", ":g/a/d|bnext<CR>p", ":2,3normal ga0x<CR>x", "gfx", "x<C-w>fia<Esc>",
+        "ga2x", "i<C-o>:edit b<CR>b<Esc>", "R<C-o>gab<Esc>", "d:edit b<CR>x", "qagaxq2@a",
+        ":Ask|s/a/b/<CR>u", ":g/a/Ask<CR>:1d<CR>", "3ix<C-o>ga;<Esc>.",
+        ":silent! g/o/new|normal! Ax<CR>"};
+    sim_editor *editor = vim_any(self);
+    if (editor == NULL) return;
+    vim_type(self, editor, "<Esc>");
+    if (!self->has_ended) {
+        vim_type(self, editor, keys[sim_choose(self, sizeof(keys) / sizeof(keys[0]))]);
+    }
+    uint32_t answers = sim_choose(self, 4) * 2U;
+    while (answers > 0 && !self->has_ended && self->vim_asks != 0) {
+        const sim_editor *asked = sim_editor_of(self, self->vim_asks);
+        if (asked == NULL || asked->window == 0) return;
+        if ((vim_state(self, asked).flags & BLK_VIM_STATE_WAITING) == 0) return;
+        const sim_event event = {.who = self->vim_asks, .request = self->vim_request};
+        vim_answer_event(self, &event);
+        answers -= 1;
     }
 }
 

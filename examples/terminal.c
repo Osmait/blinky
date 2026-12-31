@@ -2620,7 +2620,9 @@ static void vim_open(app *self) {
         const uint32_t least = strcmp(name, "wq") == 0 ? 2U : 1U;
         // What writes may have a name and some lines, which the example answers itself.
         const uint32_t more = BLK_VIM_COMMAND_RANGE | BLK_VIM_COMMAND_ARGUMENTS;
-        const uint32_t flags = BLK_VIM_COMMAND_BANG | (strcmp(name, "quit") == 0 ? 0U : more);
+        // What comes after `:w` is not in the file yet when it is saved.
+        const uint32_t usual = BLK_VIM_COMMAND_BANG | BLK_VIM_COMMAND_WAITS;
+        const uint32_t flags = usual | (strcmp(name, "quit") == 0 ? 0U : more);
         (void)blk_vim_command_define(self->vim, piece_of(name), least, flags);
     }
     result = blk_vim_window_open(

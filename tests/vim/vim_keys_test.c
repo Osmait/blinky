@@ -22,6 +22,7 @@ static void check_typed(const typed_case *cases, uint32_t count) {
     for (uint32_t index = 0; index < count; index += 1) {
         vim_world world;
         vim_world_open(&world, vim_piece(cases[index].text), 0, (vim_world_size){0});
+        world.gives_room = true; // And it answers the commands that are not here.
         TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
         vim_world_check(&world, cases[index].after, cases[index].cursor);
         vim_world_close(&world);

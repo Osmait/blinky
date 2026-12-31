@@ -80,10 +80,8 @@ static void file_close(app *self, uint32_t index) {
     one->window = 0;
 }
 
-static void app_start(app *self) {
-    static const char *const names[FILES] = {"src/a.c", "b.txt", "/c d/\u00e9.md"};
-    static const char *const texts[FILES] = {
-        "one 1\n  one 2\none 3\none 4", "two 1\n  two 2\ntwo 3", "three"};
+static void app_start_with(
+    app *self, const char *const names[FILES], const char *const texts[FILES]) {
     *self = (app){.memory = {0}};
     const blk_vim_options options = {
         .size = sizeof(options), .allocator = app_allocator(&self->memory)};
@@ -93,6 +91,13 @@ static void app_start(app *self) {
         (void)snprintf(self->files[index].text, TEXT_MAX, "%s", texts[index]);
         file_open(self, index, true);
     }
+}
+
+static void app_start(app *self) {
+    static const char *const names[FILES] = {"src/a.c", "b.txt", "/c d/\u00e9.md"};
+    static const char *const texts[FILES] = {
+        "one 1\n  one 2\none 3\none 4", "two 1\n  two 2\ntwo 3", "three"};
+    app_start_with(self, names, texts);
 }
 
 static void app_end(app *self) {
@@ -223,6 +228,343 @@ static void a_key_is_of_the_window_where_it_was_typed(void) {
         TEST_CHECK(strcmp(self.files[1].text, "  two 2\ntwo 3") == 0);
         app_end(&self);
     }
+}
+
+/// The number of the file of a name, or FILES.
+static uint32_t app_file_of(const app *self, blk_piece name) {
+    for (uint32_t index = 0; index < FILES; index += 1) {
+        const char *own = self->files[index].name;
+        if (strlen(own) != name.text_bytes) continue;
+        if (memcmp(own, name.text, (size_t)name.text_bytes) == 0) return index;
+    }
+    return FILES;
+}
+
+/// What an app does with a request that shows another file. False, and nothing else, if it cannot.
+static bool app_shows(app *self, const blk_vim_event *event) {
+    const uint32_t bytes = (uint32_t)event->name.text_bytes;
+    const char *name = (const char *)event->name.text;
+    if (bytes == 5 && memcmp(name, "bnext", 5) == 0) {
+        self->shown = (self->shown + 1U) % FILES;
+        return true;
+    }
+    const uint32_t found = app_file_of(self, event->text);
+    if (found == FILES) return false;
+    self->shown = found;
+    return true;
+}
+
+/// An app as the one of `docs/guide/vim.md`: it does what Vim asks, one request after another, and
+/// says which window it shows by then.
+static void app_play(app *self, const char *keys) {
+    const uint32_t window = self->files[self->shown].window;
+    self->time += 1;
+    TEST_CHECK(
+        blk_vim_keys(self->vim, window, vim_piece(keys), BLK_VIM_KEYS_MAP, self->time) == BLK_OK);
+    blk_vim_event event = {.size = sizeof(event)};
+    while (blk_vim_event_next(self->vim, &event) == BLK_OK) {
+        if (event.kind != BLK_VIM_EVENT_REQUEST) continue;
+        blk_vim_reply reply = {.size = sizeof(reply)};
+        reply.is_failed = app_shows(self, &event) ? 0U : 1U;
+        reply.window_number = self->files[self->shown].window;
+        TEST_CHECK(blk_vim_answer(self->vim, event.request_number, &reply, self->time) == BLK_OK);
+    }
+}
+
+static void app_start_letters(app *self) {
+    static const char *const names[FILES] = {"a", "b", "c"};
+    static const char *const texts[FILES] = {
+        "a1 b\na2 b\na3 b\na4 b", "b1 x\nb2 x\nb3 x\nb4 x", "c"};
+    app_start_with(self, names, texts);
+}
+
+static bool app_has(const app *self, uint32_t index, const char *expected) {
+    char now[TEXT_MAX];
+    file_read(&self->files[index], now);
+    if (strcmp(now, expected) == 0) return true;
+    (void)fprintf(stderr, "file %u: [%s]\n", index, now);
+    return false;
+}
+
+/// The keys after a command that shows another file go there, as in Vim: they are of who types, and
+/// not of the window where they began (#812). What Neovim 0.13.0 does, with these files.
+static const struct {
+    const char *keys;
+    const char *texts[2];
+    uint32_t shown;
+    uint32_t mode;
+    uint64_t cursor;
+} shown_rows[] = {
+    {":edit b<CR>x", {"a1 b\na2 b\na3 b\na4 b", "1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {":nnoremap gn :edit b<C-v><CR>GoTODO <C-v><Esc><CR>gn",
+        {"a1 b\na2 b\na3 b\na4 b", "b1 x\nb2 x\nb3 x\nb4 x\nTODO "}, 1, 0, 24},
+    {"qax:edit b<CR>x:edit a<CR>q@a", {" b\na2 b\na3 b\na4 b", " x\nb2 x\nb3 x\nb4 x"}, 0, 0, 0},
+    {"qax:edit b<CR>x:edit a<CR>q2@a", {"b\na2 b\na3 b\na4 b", "x\nb2 x\nb3 x\nb4 x"}, 0, 0, 0},
+    {":nnoremap gn :bnext<C-v><CR>dd<CR>gn", {"a1 b\na2 b\na3 b\na4 b", "b2 x\nb3 x\nb4 x"}, 1, 0,
+        0},
+    {":edit b|d<CR>", {"a1 b\na2 b\na3 b\na4 b", "b2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    // Undo goes to the first edit there, as nothing was typed in that file.
+    {":buffer b|normal! jwx<CR>u", {"a1 b\na2 b\na3 b\na4 b", "b1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 8},
+    {":g/[23]/buffer b|normal! jx<CR>u", {"a1 b\na2 b\na3 b\na4 b", "b1 x\nb2 x\nb3 x\nb4 x"}, 1, 0,
+        5},
+    {":edit b|d|edit a|2d<CR>x", {"a1 b\n3 b\na4 b", "b2 x\nb3 x\nb4 x"}, 0, 0, 5},
+    {":g/a[23]/edit b|d<CR>x", {"a1 b\na2 b\na3 b\na4 b", "2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {":g/a[23]/d|edit b<CR>x", {"a1 b\na3 b\na4 b", "1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {":g/a[23]/edit b|s/$/!/<CR>x", {"a1 b\na2 b\na3 b\na4 b", "1 x!\nb2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {":2,3normal :buffer b<C-v><CR>x<CR>", {"a1 b\na2 b\na3 b\na4 b", "1 x\nb2 x\n3 x\nb4 x"}, 1, 0,
+        9},
+    {":2,3normal :buffer b<C-v><CR>x<CR>:edit a<CR>x",
+        {"a1 b\n2 b\na3 b\na4 b", "1 x\nb2 x\n3 x\nb4 x"}, 0, 0, 5},
+    {":normal :edit b<C-v><CR>Az<CR>x", {"a1 b\na2 b\na3 b\na4 b", "b1 x\nb2 x\nb3 x\nb4 x"}, 1, 0,
+        3},
+    {":normal :edit b<C-v><CR>dd<CR>u", {"a1 b\na2 b\na3 b\na4 b", "b1 x\nb2 x\nb3 x\nb4 x"}, 1, 0,
+        0},
+    {"i<C-o>:edit b<CR>new<Esc>u", {"a1 b\na2 b\na3 b\na4 b", "b1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {"3ix<C-o>:edit b<CR>y<Esc>", {"xa1 b\na2 b\na3 b\na4 b", "yb1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {"R<C-o>:edit b<CR>new<Esc>", {"a1 b\na2 b\na3 b\na4 b", "newx\nb2 x\nb3 x\nb4 x"}, 1, 0, 2},
+    {"d:edit b<CR>x", {"a1 b\na2 b\na3 b\na4 b", "1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {"v:<C-u>edit b<CR>jx", {"a1 b\na2 b\na3 b\na4 b", "b1 x\n2 x\nb3 x\nb4 x"}, 1, 0, 5},
+    {"vj:<C-u>edit b<CR>x", {"a1 b\na2 b\na3 b\na4 b", "1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {"2x:edit b<CR>.", {" b\na2 b\na3 b\na4 b", " x\nb2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {"x:edit b<CR>xu:edit a<CR>u", {"a1 b\na2 b\na3 b\na4 b", "b1 x\nb2 x\nb3 x\nb4 x"}, 0, 0, 0},
+    {":edit b<CR>jx:edit a<CR>x:edit b<CR>x", {"1 b\na2 b\na3 b\na4 b", "b1 x\n x\nb3 x\nb4 x"}, 1,
+        0, 5},
+    {"yy:edit b<CR>p", {"a1 b\na2 b\na3 b\na4 b", "b1 x\na1 b\nb2 x\nb3 x\nb4 x"}, 1, 0, 5},
+    {":s/a/z/|edit b|s/b/z/<CR>", {"z1 b\na2 b\na3 b\na4 b", "z1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {":nnoremap gn $gfx<CR>gn", {"a1 b\na2 b\na3 b\na4 b", "1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {"$gfGoTODO<Esc>", {"a1 b\na2 b\na3 b\na4 b", "b1 x\nb2 x\nb3 x\nb4 x\nTODO"}, 1, 0, 23},
+    {"i<C-o>:edit b<CR>new<Esc>", {"a1 b\na2 b\na3 b\na4 b", "newb1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 2},
+    {"i<C-o>:edit b<CR>new<Esc>u", {"a1 b\na2 b\na3 b\na4 b", "b1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {"i<C-o>:edit b<CR>new<C-o>:edit a<CR>old<Esc>",
+        {"olda1 b\na2 b\na3 b\na4 b", "newb1 x\nb2 x\nb3 x\nb4 x"}, 0, 0, 2},
+    {"3ix<C-o>:edit b<CR>y<Esc>", {"xa1 b\na2 b\na3 b\na4 b", "yb1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {"A;<C-o>:edit b<CR>;<Esc>", {"a1 b;\na2 b\na3 b\na4 b", ";b1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {"R<C-o>:edit b<CR>new<Esc>", {"a1 b\na2 b\na3 b\na4 b", "newx\nb2 x\nb3 x\nb4 x"}, 1, 0, 2},
+    {"R<C-o>:edit b|d<CR>new<Esc>", {"a1 b\na2 b\na3 b\na4 b", "newx\nb3 x\nb4 x"}, 1, 0, 2},
+    {":inoremap jk <C-v><C-o>:edit b<C-v><CR>new<CR>ijk<Esc>",
+        {"a1 b\na2 b\na3 b\na4 b", "newb1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 2},
+    {":nnoremap gn :edit b<C-v><CR>Go<CR>gnword<Esc>",
+        {"a1 b\na2 b\na3 b\na4 b", "b1 x\nb2 x\nb3 x\nb4 x\nword"}, 1, 0, 23},
+    {"yy:edit b<CR>p:edit a<CR>p", {"a1 b\na1 b\na2 b\na3 b\na4 b", "b1 x\na1 b\nb2 x\nb3 x\nb4 x"},
+        0, 0, 5},
+    {":edit b<CR>jmx:edit a<CR>:edit b<CR>G`xx",
+        {"a1 b\na2 b\na3 b\na4 b", "b1 x\n2 x\nb3 x\nb4 x"}, 1, 0, 5},
+    {":g/a[23]/normal :edit b<C-v><CR>x<CR>", {"a1 b\na2 b\na3 b\na4 b", "1 x\nb2 x\nb3 x\nb4 x"},
+        1, 0, 0},
+    {":g/a[23]/edit b<CR>x", {"a1 b\na2 b\na3 b\na4 b", "1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {"i<C-o>:normal :edit b<C-v><CR>x<CR>new<Esc>",
+        {"a1 b\na2 b\na3 b\na4 b", "new1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 2},
+    {"c2l<C-o>:edit b<CR>q<Esc>.", {" b\na2 b\na3 b\na4 b", "qqb1 x\nb2 x\nb3 x\nb4 x"}, 1, 0, 0},
+    {"$i<C-o>:edit b|normal $<CR>z<Esc>", {"a1 b\na2 b\na3 b\na4 b", "b1 xz\nb2 x\nb3 x\nb4 x"}, 1,
+        0, 4},
+};
+
+static void the_keys_go_where_the_app_goes(void) {
+    for (uint32_t index = 0; index < sizeof(shown_rows) / sizeof(shown_rows[0]); index += 1) {
+        app self;
+        app_start_letters(&self);
+        app_play(&self, shown_rows[index].keys);
+        const blk_vim_state state = app_state(&self);
+        const uint32_t shown = self.shown;
+        bool is_right = shown == shown_rows[index].shown && state.mode == shown_rows[index].mode &&
+                        state.cursor == shown_rows[index].cursor;
+        for (uint32_t file = 0; file < 2; file += 1) {
+            if (!app_has(&self, file, shown_rows[index].texts[file])) is_right = false;
+        }
+        if (!is_right) {
+            (void)fprintf(stderr, "%s: file %u, mode %u, cursor %u\n", shown_rows[index].keys,
+                shown, state.mode, (uint32_t)state.cursor);
+        }
+        TEST_CHECK(is_right);
+        app_end(&self);
+    }
+}
+
+/// Whatever somebody left open in the other window, the keys are of Normal mode there, as they are
+/// in Vim after `:edit`.
+static void the_other_window_starts_in_normal_mode(void) {
+    static const char *const lefts[] = {"", "i", "R", "A", "v", "Vj", "<C-v>j", ":s/x", "/x", "d",
+        "\"a", "3", "f", "<C-w>", ":s/x/y/c<CR>", "i<C-o>", "i<C-v>", "<C-\\>"};
+    for (uint32_t index = 0; index < sizeof(lefts) / sizeof(lefts[0]); index += 1) {
+        app self;
+        app_start_letters(&self);
+        self.shown = 1;
+        app_play(&self, lefts[index]);
+        self.shown = 0;
+        app_play(&self, "x:edit b<CR>ggdd:edit a<CR>x");
+        const bool is_right = app_has(&self, 0, " b\na2 b\na3 b\na4 b") &&
+                              app_has(&self, 1, "b2 x\nb3 x\nb4 x");
+        if (!is_right) (void)fprintf(stderr, "after %s\n", lefts[index]);
+        TEST_CHECK(is_right);
+        TEST_CHECK(app_state(&self).mode == BLK_VIM_NORMAL);
+        self.shown = 1;
+        TEST_CHECK(app_state(&self).mode == BLK_VIM_NORMAL);
+        app_end(&self);
+    }
+}
+
+/// `blk_vim_escape` does the same in its window: a CTRL-\\ that waited took the next key.
+static void nothing_waits_after_an_escape_of_the_app(void) {
+    static const char *const lefts[] = {"i", "v", "d", "f", "3", "\"a", ":s", "<C-w>", "<C-\\>"};
+    for (uint32_t index = 0; index < sizeof(lefts) / sizeof(lefts[0]); index += 1) {
+        app self;
+        app_start_letters(&self);
+        app_play(&self, lefts[index]);
+        TEST_CHECK(blk_vim_escape(self.vim, self.files[0].window, 2) == BLK_OK);
+        app_play(&self, "x");
+        TEST_CHECK(app_has(&self, 0, "1 b\na2 b\na3 b\na4 b"));
+        app_end(&self);
+    }
+}
+
+/// The app has the keys of its windows, as CTRL-W, in actions that wait.
+static void an_action_may_go_to_another_window(void) {
+    app self;
+    app_start_letters(&self);
+    const blk_piece name = vim_piece("bnext");
+    TEST_CHECK(
+        blk_vim_action_define(self.vim, name, BLK_VIM_ACTION_WAITS, (blk_piece){0}) == BLK_OK);
+    TEST_CHECK(blk_vim_map(self.vim, BLK_VIM_MAP_NORMAL, vim_piece("<C-w>w"),
+                   vim_piece("<Plug>(bnext)")) == BLK_OK);
+    app_play(&self, "qqx<C-w>wxq");
+    TEST_CHECK(app_has(&self, 0, "1 b\na2 b\na3 b\na4 b"));
+    TEST_CHECK(app_has(&self, 1, "1 x\nb2 x\nb3 x\nb4 x"));
+    self.shown = 0;
+    app_play(&self, "@q");
+    TEST_CHECK(self.shown == 1);
+    TEST_CHECK(app_has(&self, 0, " b\na2 b\na3 b\na4 b"));
+    TEST_CHECK(app_has(&self, 1, " x\nb2 x\nb3 x\nb4 x"));
+    app_end(&self);
+}
+
+/// The request of a line, and whether it waits. Only what comes after it needs the answer.
+static uint32_t app_asks(app *self, const char *keys, bool *waits) {
+    const uint32_t window = self->files[self->shown].window;
+    self->time += 1;
+    TEST_CHECK(
+        blk_vim_keys(self->vim, window, vim_piece(keys), BLK_VIM_KEYS_MAP, self->time) == BLK_OK);
+    blk_vim_event event = {.size = sizeof(event)};
+    uint32_t number = 0;
+    while (blk_vim_event_next(self->vim, &event) == BLK_OK) {
+        if (event.kind != BLK_VIM_EVENT_REQUEST) continue;
+        TEST_CHECK(number == 0);
+        number = event.request_number;
+        *waits = (event.flags & BLK_VIM_EVENT_WAITS) != 0;
+    }
+    TEST_CHECK(number > 0);
+    return number;
+}
+
+/// The same answer to a request, and to each one that comes after it. It gives how many there were.
+static uint32_t app_answers(app *self, uint32_t number, const blk_vim_reply *reply) {
+    uint32_t answered = 0;
+    while (number != 0) {
+        TEST_CHECK(blk_vim_answer(self->vim, number, reply, self->time) == BLK_OK);
+        answered += 1;
+        TEST_CHECK(answered < 100);
+        number = 0;
+        blk_vim_event event = {.size = sizeof(event)};
+        while (blk_vim_event_next(self->vim, &event) == BLK_OK) {
+            if (event.kind == BLK_VIM_EVENT_REQUEST) number = event.request_number;
+        }
+    }
+    return answered;
+}
+
+static void what_comes_after_a_command_waits_for_the_app(void) {
+    static const struct {
+        const char *keys;
+        bool waits;
+        const char *text; // If the app stays there.
+        const char *failed;
+    } rows[] = {// An error takes the keys of a mapping away, and not the ones that somebody typed.
+        {":write<CR>", false, "a1 b\na2 b\na3 b\na4 b", "a1 b\na2 b\na3 b\na4 b"},
+        {":write|d<CR>", true, "a2 b\na3 b\na4 b", "a1 b\na2 b\na3 b\na4 b"},
+        {":d|write<CR>", false, "a2 b\na3 b\na4 b", "a2 b\na3 b\na4 b"},
+        {":silent! write|d<CR>", true, "a2 b\na3 b\na4 b", "a2 b\na3 b\na4 b"},
+        {":g/a[23]/write|d<CR>", true, "a1 b\na4 b", "a1 b\na2 b\na3 b\na4 b"},
+        {":g/a[23]/write<CR>x", true, "a1 b\na2 b\n3 b\na4 b", "a1 b\n2 b\na3 b\na4 b"},
+        {":2,3normal :write<C-v><CR>x<CR>", true, "a1 b\n2 b\n3 b\na4 b", "a1 b\na2 b\na3 b\na4 b"},
+        {":silent! g/a[23]/write|d<CR>", true, "a1 b\na4 b", "a1 b\na4 b"},
+        {":nnoremap gn :silent! write<C-v><CR>x<CR>gn", true, "1 b\na2 b\na3 b\na4 b",
+            "1 b\na2 b\na3 b\na4 b"},
+        {":write<CR>x", true, "1 b\na2 b\na3 b\na4 b", "1 b\na2 b\na3 b\na4 b"},
+        {"d:write<CR>x", true, "1 b\na2 b\na3 b\na4 b", "1 b\na2 b\na3 b\na4 b"},
+        {":nnoremap gn :write<C-v><CR>x<CR>gn", true, "1 b\na2 b\na3 b\na4 b",
+            "a1 b\na2 b\na3 b\na4 b"},
+        {"iz<C-o>:write<CR>y<Esc>", true, "zya1 b\na2 b\na3 b\na4 b", "zya1 b\na2 b\na3 b\na4 b"}};
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        for (uint32_t is_failed = 0; is_failed < 2; is_failed += 1) {
+            app self;
+            app_start_letters(&self);
+            bool waits = false;
+            const uint32_t number = app_asks(&self, rows[index].keys, &waits);
+            TEST_CHECK(waits == rows[index].waits);
+            const blk_vim_reply reply = {.size = sizeof(reply), .is_failed = is_failed};
+            TEST_CHECK(app_answers(&self, number, &reply) > 0);
+            const char *expected = is_failed != 0 ? rows[index].failed : rows[index].text;
+            const bool is_right = app_has(&self, 0, expected);
+            if (!is_right) (void)fprintf(stderr, "%s, %u\n", rows[index].keys, is_failed);
+            TEST_CHECK(is_right);
+            TEST_CHECK((app_state(&self).flags & BLK_VIM_STATE_WAITING) == 0);
+            app_end(&self);
+        }
+    }
+}
+
+static void an_answer_says_a_window_that_is_there(void) {
+    app self;
+    app_start_letters(&self);
+    bool waits = false;
+    const uint32_t number = app_asks(&self, ":edit b|d<CR>x", &waits);
+    TEST_CHECK(waits);
+    blk_vim_reply reply = {.size = sizeof(reply), .window_number = 99};
+    TEST_CHECK(blk_vim_answer(self.vim, number, &reply, 2) == BLK_INVALID);
+    reply.window_number = self.files[1].window;
+    reply.reserved_more = 1;
+    TEST_CHECK(blk_vim_answer(self.vim, number, &reply, 2) == BLK_UNSUPPORTED);
+    TEST_CHECK((app_state(&self).flags & BLK_VIM_STATE_WAITING) != 0);
+    // The message shows where the person looks. The rest of the line ends, and the key that
+    // somebody typed is done there.
+    reply.reserved_more = 0;
+    reply.is_failed = 1;
+    reply.message = vim_piece("read only");
+    TEST_CHECK(blk_vim_answer(self.vim, number, &reply, 2) == BLK_OK);
+    TEST_CHECK(app_state(&self).message.text_bytes == 0);
+    self.shown = 1;
+    TEST_CHECK(app_says(&self, "read only"));
+    TEST_CHECK(app_has(&self, 0, "a1 b\na2 b\na3 b\na4 b"));
+    TEST_CHECK(app_has(&self, 1, "1 x\nb2 x\nb3 x\nb4 x"));
+    // Also the one of a request that nothing waited for.
+    self.shown = 0;
+    const uint32_t last = app_asks(&self, ":edit b<CR>", &waits);
+    TEST_CHECK(!waits);
+    reply.message = vim_piece("4 lines");
+    TEST_CHECK(blk_vim_answer(self.vim, last, &reply, 3) == BLK_OK);
+    self.shown = 1;
+    TEST_CHECK(app_says(&self, "4 lines"));
+    app_end(&self);
+}
+
+/// Two windows of one text: `:split` without a name. A `:g` goes on, for its lines are there too.
+static void a_window_of_the_same_text_has_the_same_lines(void) {
+    app self;
+    app_start_letters(&self);
+    uint32_t window = 0;
+    blk_editor *editor = NULL;
+    const blk_editor_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&self.memory),
+        .document = self.files[0].document};
+    TEST_CHECK(blk_editor_create(&options, &editor) == BLK_OK);
+    TEST_CHECK(blk_vim_window_open(self.vim, options.document, editor, NULL, &window) == BLK_OK);
+    bool waits = false;
+    const uint32_t number = app_asks(&self, ":g/a[134]/split|d<CR>:write<CR>x", &waits);
+    const blk_vim_reply reply = {.size = sizeof(reply), .window_number = window};
+    TEST_CHECK(app_answers(&self, number, &reply) == 4);
+    TEST_CHECK(app_has(&self, 0, "2 b"));
+    TEST_CHECK(blk_vim_window_close(self.vim, window) == BLK_OK);
+    blk_editor_destroy(editor);
+    app_end(&self);
 }
 
 static void a_mark_of_another_file_is_of_no_operator(void) {
@@ -486,6 +828,13 @@ static void the_marks_are_where_a_slow_model_says(void) {
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_mark_goes_to_another_file),
         TEST_CASE(a_key_is_of_the_window_where_it_was_typed),
+        TEST_CASE(the_keys_go_where_the_app_goes),
+        TEST_CASE(the_other_window_starts_in_normal_mode),
+        TEST_CASE(nothing_waits_after_an_escape_of_the_app),
+        TEST_CASE(an_action_may_go_to_another_window),
+        TEST_CASE(what_comes_after_a_command_waits_for_the_app),
+        TEST_CASE(an_answer_says_a_window_that_is_there),
+        TEST_CASE(a_window_of_the_same_text_has_the_same_lines),
         TEST_CASE(a_mark_of_another_file_is_of_no_operator),
         TEST_CASE(a_file_without_a_name_has_only_its_own),
         TEST_CASE(the_marks_of_all_the_files_are_shown),

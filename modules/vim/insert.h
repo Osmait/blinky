@@ -85,5 +85,9 @@ void bk_vim_insert_leave_command(bk_vim_window *window);
 /// After each key: the command of CTRL-O ended, so it goes back to insert.
 void bk_vim_insert_after_command(bk_vim_window *window);
 
+/// The app shows another window in the middle of an insert, or of the command of its CTRL-O. As in
+/// Vim, the insert goes on there: `next` has it when that command ends.
+void bk_vim_insert_go(bk_vim_window *window, bk_vim_window *next);
+
 /// What `'autoindent'` puts in a new line, with the indentation of another one up to a column.
 bk_vim_text bk_vim_insert_indent(const bk_vim_window *window, bk_vim_place place);

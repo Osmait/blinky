@@ -42,6 +42,7 @@ static void check_rows(const commands_row *rows, uint32_t count) {
         const commands_row *row = &rows[index];
         vim_world world;
         vim_world_open(&world, vim_piece(row->text), 0, (vim_world_size){0});
+        world.gives_room = true; // And it answers the commands that are not here.
         (void)vim_world_keys(&world, row->keys);
         (void)vim_world_text(&world, after, sizeof(after));
         const blk_vim_state state = vim_world_state(&world);

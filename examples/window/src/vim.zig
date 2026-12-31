@@ -281,7 +281,14 @@ pub const Vim = struct {
     }
 
     pub fn answer(vim: *Vim, request: u32, message: []const u8, is_failed: bool, now_ms: u64) void {
+        vim.answer_in(0, request, message, is_failed, now_ms);
+    }
+
+    /// The same after a command or an action, which may show another file: the keys that wait go to the
+    /// window that is shown by then.
+    pub fn answer_in(vim: *Vim, window: u32, request: u32, message: []const u8, is_failed: bool, now_ms: u64) void {
         var reply = sized(c.blk_vim_reply);
+        reply.window_number = window;
         reply.is_failed = @intFromBool(is_failed);
         reply.message = piece_of(message);
         _ = c.blk_vim_answer(vim.engine, request, &reply, now_ms);

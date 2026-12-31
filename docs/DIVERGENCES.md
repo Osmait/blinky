@@ -383,8 +383,12 @@ them starts to work, so the list stays true.
 - CTRL-\ CTRL-N and CTRL-\ CTRL-G leave any mode. With another key, CTRL-\ writes nothing in an insert, where Vim writes a
   control letter. CTRL-\ CTRL-O and CTRL-\ `e` take both keys and say that they are not here.
 - The marks `0` to `9` are not there, for nothing is kept of the last time that the app was open: `'0` is E20.
-- `` `A `` and `'A` in another file ask the app for it, and what a macro does after them is still in the window where it was.
-  Only the keys go there: `:'A` from another file is E20, and in Neovim it goes.
+- `` `A `` and `'A` in another file ask the app for it. Only the keys go there: `:'A` from another file is E20, and in Neovim it
+  goes.
+- After a command that shows another file, as `:edit`, `gf` or `:split`, the rest of a mapping, of a macro and of a line goes on in
+  the window that the app says in its answer, as in Vim, and in the one that asked if it says none. When nothing comes after the
+  command, each window has its own mode: `<C-o>:edit b<CR>` goes back to Insert mode in the window that asked, and what is typed
+  next in the other one is of Normal mode. In Vim the insert goes on in `b`.
 - `gf` does not look for the file: the app does, and says if it is not there. So `2gf`, for the second one with that name,
   is always E347. The letters of a name are the ones of `'isfname'` without a change, and nothing is added to it.
 - `gx` opens what is under the cursor, and does not know the links of Markdown nor the ones of a server. Without a name it

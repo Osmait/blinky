@@ -8,4 +8,4 @@
 BK_APP_STRUCT(vim_options, allocator, 88)
 BK_APP_STRUCT(vim_state, missing_bytes, 128)
 BK_APP_STRUCT_GROWN(vim_event, missing_bytes, 120, column)
-BK_APP_STRUCT(vim_reply, message, 48)
+BK_APP_STRUCT_GROWN(vim_reply, message, 48, reserved_more)

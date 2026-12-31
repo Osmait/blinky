@@ -375,10 +375,21 @@ static bool ex_may_have(bk_vim_window *window, const bk_vim_ex_command *command)
     return true;
 }
 
+/// Whether something comes after a command: the rest of its line, another line of a `:g`, or keys.
+/// The app may show another file, and it is done there.
+static bool ex_has_more(const struct blk_vim *vim, const bk_vim_ex_command *command) {
+    uint32_t around = vim->frames_count;
+    BK_ASSERT(command->id == BK_VIM_EX_APP);
+    BK_ASSERT(around <= BK_VIM_FRAMES_MAX);
+    if (around > 0 && vim->frames[around - 1U].kind == BK_VIM_FRAME_LINE) around -= 1; // Its own.
+    return command->has_rest || around > 0 || vim->typeahead.count > 0;
+}
+
 /// A command of the app.
 static bool ex_ask(bk_vim_window *window, const bk_vim_ex_command *command) {
     const bk_vim_ex_range *range = &command->range;
-    const bool waits = (command->modes & BLK_VIM_COMMAND_WAITS) != 0;
+    const bool waits = command->is_defined ? (command->modes & BLK_VIM_COMMAND_WAITS) != 0
+                                           : ex_has_more(window->vim, command);
     BK_ASSERT(command->id == BK_VIM_EX_APP);
     BK_ASSERT(range->last <= bk_vim_row_last(window));
     if (command->is_defined && (command->modes & BLK_VIM_COMMAND_ARGUMENTS) == 0 &&

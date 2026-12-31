@@ -18,14 +18,12 @@
 #include "vim/lines.h"
 #include "vim/notation.h"
 #include "vim/operators.h"
-#include "vim/pending.h"
 #include "vim/registers.h"
 #include "vim/room.h"
 #include "vim/run.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/typeahead.h"
-#include "vim/visual.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -254,14 +252,7 @@ blk_result blk_vim_escape(blk_vim *vim, uint32_t window_number, uint64_t time_ms
     window->held.is_held = false;
     bk_vim_room_answered(vim, false);
     bk_vim_run_start(window, time_ms);
-    if (window->mode == BK_VIM_COMMAND_LINE) bk_vim_line_cancel(window);
-    if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
-        bk_vim_insert_leave(window);
-    }
-    window->insert.one_command = 0;
-    bk_vim_visual_close(window);
-    bk_vim_pending_clear(window);
-    bk_vim_run_finish(window); // The line that a question was of is still open.
+    bk_vim_run_to_normal(window);
     BK_ASSERT(window->change_depth == 0);
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
     BK_ASSERT(vim->typeahead.count == 0);
@@ -280,6 +271,47 @@ blk_result blk_vim_window_follow(blk_vim *vim, uint32_t window_number, uint32_t 
     return bk_vim_run_end_told(window, is_still);
 }
 
+/// The answer to a request that nothing waits for: only its message says something. `shown` is the
+/// window that the app says, or NULL.
+static blk_result calls_told(struct blk_vim *vim, uint32_t request_number, bk_vim_window *shown,
+    uint32_t level, bk_vim_text message) {
+    BK_ASSERT(level == BK_VIM_SAYS || level == BK_VIM_FAILS);
+    BK_ASSERT(vim->request_next > 0);
+    if (request_number == 0 || request_number >= vim->request_next) return BLK_INVALID;
+    const bk_vim_asked *asked = &vim->asked[request_number % BK_VIM_ASKED];
+    if (asked->number != request_number || message.size == 0) return BLK_OK;
+    bk_vim_window *there = shown != NULL ? shown : bk_vim_call_window(vim, asked->window);
+    if (there != NULL) bk_vim_say(there, level, message);
+    return BLK_OK;
+}
+
+/// What the app gave of the clipboard is in its register. With `fits` it is not too large for it.
+static void calls_clipboard(
+    struct blk_vim *vim, const bk_vim_blocked *blocked, bk_vim_register_text kept, bool fits) {
+    bk_vim_register_text now = {0};
+    BK_ASSERT(blocked->request == BLK_VIM_REQUEST_CLIPBOARD_READ);
+    BK_ASSERT(kept.kind <= BK_VIM_BLOCK);
+    // A clipboard does not say how wide a block is, but the one that was written here is known.
+    if (bk_vim_register_read(&vim->registers, blocked->reg, &now) && now.kind == kept.kind &&
+        bk_vim_text_is(now.text, kept.text)) {
+        kept.width = now.width;
+    }
+    if (!fits || !bk_vim_register_write(&vim->registers, blocked->reg, &kept)) {
+        vim->scratch.is_full = true;
+    }
+    // Or the command that asked for it is not there any more.
+    vim->clipboard_is_fresh = blocked->is_unit || blocked->keys_again > 0;
+}
+
+/// Whether what waited for an answer goes on in the window that the app says. The clipboard and the
+/// room are for the command that asked, and that one is in its middle.
+static bool calls_goes(const bk_vim_blocked *blocked) {
+    BK_ASSERT(blocked->number != 0);
+    BK_ASSERT(blocked->window != 0);
+    return blocked->request == BLK_VIM_REQUEST_COMMAND ||
+           blocked->request == BLK_VIM_REQUEST_ACTION;
+}
+
 blk_result blk_vim_answer(
     blk_vim *vim, uint32_t request_number, const blk_vim_reply *reply, uint64_t time_ms) {
     BK_ASSERT(vim != NULL);
@@ -289,54 +321,44 @@ blk_result blk_vim_answer(
     bk_vim_text message = {0};
     const blk_result known = bk_app_vim_reply_read(&own, reply);
     if (known != BLK_OK) return known;
-    if (own.reserved != 0) return BLK_UNSUPPORTED;
+    if (own.reserved != 0 || own.reserved_more != 0) return BLK_UNSUPPORTED;
     if (own.text_kind > BLK_VIM_BLOCK) return BLK_UNSUPPORTED;
     // One that does not fit ends what waits for it, as if it were too large for the command.
     const bool fits = own.text.text_bytes <= vim->registers.room;
     if (fits && !bk_vim_call_text(own.text, vim->registers.room, &text)) return BLK_INVALID;
     if (!bk_vim_call_text(own.message, vim->scratch.size, &message)) return BLK_INVALID;
-    const uint32_t number = vim->blocked.number;
+    bk_vim_window *shown = bk_vim_call_window(vim, own.window_number);
+    if (own.window_number != 0 && shown == NULL) return BLK_INVALID;
     const uint32_t level = own.is_failed != 0 ? BK_VIM_FAILS : BK_VIM_SAYS;
-    if (request_number == 0 || request_number != number) {
-        // Nothing waited for it: only its message says something.
-        if (request_number == 0 || request_number >= vim->request_next) return BLK_INVALID;
-        const bk_vim_asked *asked = &vim->asked[request_number % BK_VIM_ASKED];
-        if (asked->number != request_number || message.size == 0) return BLK_OK;
-        bk_vim_window *there = bk_vim_call_window(vim, asked->window);
-        if (there != NULL) bk_vim_say(there, level, message);
-        return BLK_OK;
+    if (request_number == 0 || request_number != vim->blocked.number) {
+        return calls_told(vim, request_number, shown, level, message);
     }
-    bk_vim_window *window = &vim->windows[vim->blocked.window - 1U];
-    bk_vim_run_resume(window, time_ms); // A click before the answer finds what still waits for it.
-    window->missing_bytes = 0;
-    if (own.is_failed != 0) bk_vim_run_forget_asked(window);
+    bk_vim_window *asked = &vim->windows[vim->blocked.window - 1U];
+    bk_vim_run_resume(asked, time_ms); // A click before the answer finds what still waits for it.
+    asked->missing_bytes = 0;
+    if (own.is_failed != 0) bk_vim_run_forget_asked(asked);
     const bk_vim_blocked blocked = vim->blocked;
     vim->blocked = (bk_vim_blocked){0};
+    bk_vim_window *window = shown != NULL && calls_goes(&blocked) ? shown : asked;
+    if (window != asked) bk_vim_run_go(asked, window);
     if (message.size > 0) bk_vim_say(window, level, message);
     if (blocked.request == BLK_VIM_REQUEST_ROOM) {
         bk_vim_room_answered(vim, own.is_failed != 0);
     } else if (own.is_failed != 0 && blocked.is_unit) {
         bk_vim_room_refuse_clipboard(vim);
     } else if (own.is_failed != 0) {
-        bk_vim_run_abort(window);
+        bk_vim_run_refuse(window, &blocked);
     } else if (blocked.request == BLK_VIM_REQUEST_CLIPBOARD_READ) {
-        bk_vim_register_text kept = {.text = bk_vim_text_breaks(&vim->scratch, text, false),
+        const bk_vim_register_text kept = {.text = bk_vim_text_breaks(&vim->scratch, text, false),
             .kind = (bk_vim_kind)own.text_kind};
-        bk_vim_register_text now = {0};
-        // A clipboard does not say how wide a block is, but the one that was written here is known.
-        if (bk_vim_register_read(&vim->registers, blocked.reg, &now) && now.kind == kept.kind &&
-            bk_vim_text_is(now.text, kept.text)) {
-            kept.width = now.width;
-        }
-        if (!fits || !bk_vim_register_write(&vim->registers, blocked.reg, &kept)) {
-            vim->scratch.is_full = true;
-        }
-        // Or the command that asked for it is not there any more.
-        vim->clipboard_is_fresh = blocked.is_unit || blocked.keys_again > 0;
+        calls_clipboard(vim, &blocked, kept, fits);
     }
     vim->keys_window = window->id;
+    if (calls_goes(&blocked)) bk_vim_insert_after_command(window); // It was the one of a CTRL-O.
     bk_vim_run(vim, false);
-    return bk_vim_run_end(window);
+    const blk_result done = bk_vim_run_end(window);
+    const blk_result left = window != asked ? bk_vim_run_end(asked) : BLK_OK;
+    return done != BLK_OK ? done : left;
 }
 
 blk_result blk_vim_command(blk_vim *vim, uint32_t window_number, blk_piece line, uint64_t time_ms) {

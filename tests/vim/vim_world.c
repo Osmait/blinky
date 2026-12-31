@@ -208,6 +208,11 @@ blk_result vim_world_give_room(vim_world *self, blk_result result) {
         const bool is_said = event.kind == BLK_VIM_EVENT_MESSAGE ||
                              event.kind == BLK_VIM_EVENT_BELL;
         if (is_said) self->said += 1;
+        // This app has no command, and what comes after one goes on where it is.
+        if (event.request == BLK_VIM_REQUEST_COMMAND && (event.flags & BLK_VIM_EVENT_WAITS) != 0) {
+            const blk_vim_reply done = {.size = sizeof(done)};
+            last = blk_vim_answer(self->vim, event.request_number, &done, self->time);
+        }
         if (event.kind != BLK_VIM_EVENT_REQUEST || event.request != BLK_VIM_REQUEST_ROOM) continue;
         TEST_CHECK((event.flags & BLK_VIM_EVENT_WAITS) != 0);
         TEST_CHECK(event.missing_bytes > 0);
@@ -278,6 +283,7 @@ void vim_world_rows(const vim_row *rows, uint32_t count) {
         vim_world world;
         vim_world_open(
             &world, vim_piece(row->text), 0, (vim_world_size){.columns = 80, .rows = 22});
+        world.gives_room = true; // And it answers the commands that are not here.
         (void)vim_world_keys(&world, row->keys);
         (void)vim_world_text(&world, after, sizeof(after));
         const blk_vim_state state = vim_world_state(&world);

@@ -277,7 +277,10 @@ uint32_t blk_vim_matches(blk_vim *vim, uint32_t window_number, uint64_t start, u
 // that it types by itself: the ones of a register, of a macro or of a mapping.
 #define BLK_VIM_REQUEST_ROOM 5U
 
-#define BLK_VIM_EVENT_WAITS 1U // Nothing goes on until `blk_vim_answer`.
+// Nothing goes on until `blk_vim_answer`. A command that nobody defined waits if something comes
+// after it: another one after a `|`, or the keys of a mapping or of a macro. They are done with
+// what the app did, in the window of the answer.
+#define BLK_VIM_EVENT_WAITS 1U
 #define BLK_VIM_EVENT_BANG 2U
 #define BLK_VIM_EVENT_HAS_RANGE 4U // `start`, `end` and the lines have something.
 #define BLK_VIM_EVENT_HAS_COUNT 8U // Somebody typed it, or it is the line of a file.
@@ -325,6 +328,10 @@ typedef struct blk_vim_reply {
     uint32_t reserved;
     blk_piece text;    // Of the clipboard. A `\r\n` in it is one line break.
     blk_piece message; // For the last line. It may be empty.
+    // Of a command or an action: the window that the app shows by now, or zero for the one that
+    // asked.
+    uint32_t window_number;
+    uint32_t reserved_more;
 } blk_vim_reply;
 
 // Then it does what waited for it, where the cursor is by then: somebody may have clicked
@@ -332,6 +339,14 @@ typedef struct blk_vim_reply {
 // that ended for a selection takes no register. A request that does not wait may be answered too,
 // for its message, which shows in the window that made it. It shows nowhere if that window was
 // closed, or after 64 more requests. BLK_INVALID if that request is not known.
+//
+// With `window_number`, what waited goes on in that window, as in Vim, where the keys are of who
+// types and not of a window: the rest of a mapping, of a macro and of a line. So an app says it
+// after any request that may show another file or move to another window, as `:edit`, `:split`,
+// `gf` or an action of its own. That window starts in Normal mode, but an insert that waits for the
+// command of its CTRL-O goes on there. A `:g` does no more lines if that text is another one. The
+// message shows there too. Closing the window that asked forgets what waits: an app answers before
+// it. BLK_INVALID if there is no such window, and then the request still waits.
 blk_result blk_vim_answer(
     blk_vim *vim, uint32_t request_number, const blk_vim_reply *reply, uint64_t time_ms);
 
@@ -368,7 +383,9 @@ blk_result blk_vim_action_define(blk_vim *vim, blk_piece name, uint32_t flags, b
 #define BLK_VIM_COMMAND_RANGE 1U
 #define BLK_VIM_COMMAND_BANG 2U
 #define BLK_VIM_COMMAND_ARGUMENTS 4U
-#define BLK_VIM_COMMAND_WAITS 8U // The keys after it wait for the answer.
+// What comes after it waits for the answer. One that may show another window has it, for what comes
+// after goes on there.
+#define BLK_VIM_COMMAND_WAITS 8U
 
 // A command for `:`, which may be typed with its first `name_bytes_min` letters. It takes only what
 // its flags say: lines before it, a `!`, or a text after it. With another thing it fails as in Vim,

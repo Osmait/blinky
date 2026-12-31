@@ -45,6 +45,18 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Several people**: a proposal that has no room after its other edits went in, or a BLK_FINDING_REPLACE_ALL that stops in the
   middle, when the last thing that another person did changed nothing in this text, as deleting what was deleted here too. It
   **stopped the program**. Now it is as if nobody had asked for it, and the cursors are where they were.
+- **Vim**: after a command that shows another file, the rest of a mapping, of a macro or of a line goes on in that file, as in Vim. With
+  `:nnoremap gn :edit notes.txt<CR>Go`, the `Go` **wrote in the file that the person had left**, which nobody saw. For this the app says the
+  window that it shows in `window_number`, which is new at the end of `blk_vim_reply`: **set it in the answer to every command and
+  action that may show another window**. With zero they go on in the window that asked, as before. The guide says how.
+- **Vim**: a command of `:` that the app did not define with `blk_vim_command_define`, as `:edit`, `:split` or `:w`, **waits for its answer**
+  (`BLK_VIM_EVENT_WAITS`) if something comes after it: `:w|d` and a mapping with `:w<CR>x` changed the text before the app could save it. An
+  app that answered only some of the requests with that flag has to answer all of them. One that it defined waits only with
+  `BLK_VIM_COMMAND_WAITS`, as before.
+- **Vim**: when the app says that a command that waited has failed (`is_failed`), the rest of its line is not done, and a `:g` that has it
+  ends, as in Vim. After `:silent!` both go on. And the insert of a CTRL-O goes on after a command that waited, whose next keys
+  were taken as commands.
+- **Vim**: `blk_vim_escape` forgets a CTRL-\ that waited for its second key. It took the next key that was typed.
 - `blk_pattern_find_after` looks for a pattern in a document as if another text was before one of its places: a look behind, `^` and
   `\b` see it. It is for who writes several changes at once and wants the next match as after the ones that wait. It is under
   `BLK_UNSTABLE`.

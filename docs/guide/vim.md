@@ -43,7 +43,9 @@ static blk_piece piece(const char *text) {
 static void app_start(app *self) {
     const blk_vim_options vim = {.size = sizeof(vim), .allocator = app_allocator};
     check(blk_vim_create(&vim, &self->vim), "make the engine");
-    check(blk_vim_command_define(self->vim, piece("write"), 1, BLK_VIM_COMMAND_BANG), "add :w");
+    // What comes after a `:w` waits until the file is saved, and is not in it.
+    const uint32_t flags = BLK_VIM_COMMAND_BANG | BLK_VIM_COMMAND_WAITS;
+    check(blk_vim_command_define(self->vim, piece("write"), 1, flags), "add :w");
 }
 
 static void app_open(app *self, const char *name, const char *text) {
@@ -79,6 +81,22 @@ the project. If it is not there, the message of the answer says so: `BLK_VIM_EVE
 is of the text, and `:edit`, which may make a new file, does not have it. With an `F` in the place of the `f`, the line that is
 written after the name comes too: `a.c:12` opens in the line 12. Then `event.flags` has `BLK_VIM_EVENT_HAS_COUNT` and
 `event.count` the line, from 1 on.
+
+### The window that is shown
+
+In Vim the keys are of who types, and not of a window: after `:edit notes.txt` in a mapping or in a macro, the rest of its keys
+go to the notes. So the app says in **`window_number` of its answer** which window it shows by then. The keys that wait, the
+rest of a line as `:edit b.c|d`, and the insert that a CTRL-O was typed in go on there. Without it they go on in the window
+that asked, and **they write in a file that nobody sees**.
+
+It is for any request that may show another window: `:edit`, `gf`, `:split`, `:bnext`, `:bdelete`, or an action for CTRL-W w. An
+app may say it in all of its answers, as this page does. For that the request has to wait:
+
+- A command that the app did not define waits by itself when something comes after it.
+- One that the app defined waits with `BLK_VIM_COMMAND_WAITS`, and an action with `BLK_VIM_ACTION_WAITS`.
+
+The other window starts in Normal mode. If the text is another one, a `:g` does no more lines. An app that closes the window
+that asked, as for `:bdelete`, answers first: what waits is forgotten with its window.
 
 ### Marks between files
 
@@ -164,6 +182,7 @@ static void app_answer(app *self, const blk_vim_event *event) {
     } else {
         reply.is_failed = 1;
     }
+    reply.window_number = self->file->window; // The keys that wait go to the file that is shown.
     check(blk_vim_answer(self->vim, event->request_number, &reply, self->time_ms), "answer");
 }
 
@@ -295,6 +314,16 @@ int main(void) {
     app_keys(&self, ":edit b.c<CR>");
     app_message(&self);
 
+    // The rest of a mapping, and of a macro, goes to the file that is shown.
+    app_keys(&self, ":nnoremap gn :edit notes.txt<C-v><CR>Go<CR>");
+    app_keys(&self, "gnfour<Esc>:edit a.c<CR>");
+    app_keys(&self, "gg0qax:edit notes.txt<CR>x:edit a.c<CR>q");
+    app_keys(&self, "@a");
+    text_print(blk_document_text(self.files[0].document));
+    text_print(blk_document_text(self.files[1].document));
+    (void)printf("\n");
+    app_keys(&self, ":edit notes.txt<CR>");
+
     app_keys(&self, "o(https://a.org/b?c=1).<Esc>0gx");
     app_keys(&self, "ofile:///a<Esc>0gx");
     app_message(&self);
@@ -326,6 +355,20 @@ the app shows a.c, line 2, column 0
 the app shows notes.txt
 the app shows a.c, line 2, column 4
 There is no such file
+the app shows notes.txt
+the app shows a.c
+the app shows notes.txt
+the app shows a.c
+the app shows notes.txt
+the app shows a.c
+t a;
+int b;
+one four
+threefrom another app
+see a.c:2
+
+fo
+the app shows notes.txt
 a browser opens https://a.org/b?c=1
 Only https:// opens here
 for (k; k < 4; k++) f();

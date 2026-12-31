@@ -428,6 +428,76 @@ void bk_vim_run_forget_all(struct blk_vim *vim) {
     BK_ASSERT(vim->typeahead.count == 0);
 }
 
+void bk_vim_run_refuse(bk_vim_window *window, const bk_vim_blocked *blocked) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(blocked->number != 0);
+    BK_ASSERT(vim->blocked.number == 0);
+    if (blocked->is_quiet) return;
+    const uint32_t frames = vim->frames_count;
+    const bool has_line = frames > 0 && vim->frames[frames - 1U].kind == BK_VIM_FRAME_LINE;
+    if (blocked->is_line && has_line) bk_vim_frame_drop(vim);
+    uint32_t around = vim->frames_count;
+    while (around > 0 && vim->frames[around - 1U].kind == BK_VIM_FRAME_LINE) around -= 1;
+    if (blocked->is_line && around > 0 && vim->frames[around - 1U].kind == BK_VIM_FRAME_GLOBAL) {
+        while (vim->frames_count > around) bk_vim_frame_drop(vim);
+        vim->frames[around - 1U].has_failed = true;
+    }
+    window->is_failed = true;
+    bk_vim_run_abort(window);
+    bk_vim_run_finish(window);
+    run_jump_ends(window);
+}
+
+void bk_vim_run_to_normal(bk_vim_window *window) {
+    BK_ASSERT(window->buffer != NULL);
+    if (window->mode == BK_VIM_COMMAND_LINE) bk_vim_line_cancel(window);
+    if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
+        bk_vim_insert_leave(window);
+    }
+    window->insert.one_command = 0;
+    window->held.is_held = false;
+    window->has_slash = false;
+    bk_vim_visual_close(window);
+    bk_vim_pending_clear(window);
+    bk_vim_run_finish(window); // The line that a question was of is still open.
+    BK_ASSERT(window->mode == BK_VIM_NORMAL);
+}
+
+/// What is left of a line, of a `:normal` or of a `:g` is of the window where it goes on.
+static void run_frames_go(bk_vim_window *window, bk_vim_window *next) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    for (uint32_t index = 0; index < vim->frames_count; index += 1) {
+        bk_vim_frame *frame = &vim->frames[index];
+        BK_ASSERT(frame->window == window->id);
+        BK_ASSERT(frame->kind != BK_VIM_FRAME_REPEAT); // It writes, and asks the app for nothing.
+        frame->window = next->id;
+        bk_vim_change_begin(next);
+        frame->change_depth = next->change_depth;
+        // Nothing was typed there, so undo goes to where its first edit is, as after an undo.
+        next->change_is_undone = true;
+        if (frame->lines == NULL || next->buffer == window->buffer) continue;
+        // Its lines were of the other text. As in Vim, no line of this one has the pattern.
+        frame->line_at = 0;
+        frame->lines_count = 0;
+        frame->is_lost = false;
+    }
+}
+
+void bk_vim_run_go(bk_vim_window *window, bk_vim_window *next) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(window != next);
+    BK_ASSERT(vim->blocked.number == 0);
+    bk_vim_follow(next, (bk_vim_told){0}); // The app may have put the cursor in some place.
+    bk_vim_run_to_normal(next);            // Somebody may have left it in the middle of something.
+    run_frames_go(window, next);
+    bk_vim_insert_go(window, next);
+    bk_vim_run_to_normal(window);
+    bk_vim_jump_ends(window);
+    vim->keys_window = next->id;
+    BK_ASSERT(window->change_depth == 0);
+}
+
 void bk_vim_run_forget_asked(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
     bk_vim_blocked *blocked = &vim->blocked;
