@@ -41,6 +41,7 @@ static blk_result editor_once(
     const bool is_busy = sim_is_busy(self, of);
     const bool was_open = editor->is_open;
     const uint32_t content = of->model.content;
+    const uint32_t content_last = of->model.content_last;
     if (!was_open) editor->opened_hash = sim_hash(of->model.text, of->model.text_bytes);
     *answer = (blk_editor_answer){.size = sizeof(*answer)};
     const blk_result done = blk_editor_do(editor->editor, command, answer);
@@ -65,6 +66,12 @@ static blk_result editor_once(
         (SIM_COMMAND & ~SIM_BIT(BLK_BUSY)) | (is_busy ? SIM_BIT(BLK_BUSY) : 0U) |
             SIM_BIT(BLK_INVALID) | SIM_BIT(BLK_UNSUPPORTED) | changes);
     if (!self->has_ended) TEST_CHECK((answer->is_edited == 1) == (content != of->model.content));
+    // Undo and redo write nothing: the text is one of before, with its number, so there is
+    // something to redo, or to undo again (#803).
+    const bool is_history = command->kind == BLK_DO_UNDO || command->kind == BLK_DO_REDO ||
+                            command->kind == BLK_DO_SEQUENCE_CANCEL;
+    if (is_history && !self->has_ended)
+        TEST_CHECK(!sim_content_is_after(of->model.content, content_last));
     // What waited goes away whole.
     const bool is_cancelled = was_open && !editor->is_open &&
                               command->kind == BLK_DO_SEQUENCE_CANCEL;

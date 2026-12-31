@@ -335,6 +335,51 @@ static void a_line_of_a_name_moves(void) {
     editor_world_close(&self);
 }
 
+/// Undo writes nothing: a step of before the ranges came goes back alone, and can be done again.
+typedef struct undone_case {
+    const char *text;
+    uint32_t place;    // Of the cursor, for the first command.
+    bk_do_kind kind;   // It is of before the ranges.
+    const char *typed; // By it.
+    bool is_undone;    // Before the ranges too, so what comes after them is a redo.
+    bk_link ranges[2];
+    const char *linked; // The text when they come.
+    const char *after;  // The text after the undo, or after the redo.
+} undone_case;
+
+static void an_undo_writes_in_no_other(void) {
+    static const undone_case rows[] = {
+        {"<div>x</>", 8, BK_DO_TYPE, "div", false, {{8, 11}, {1, 4}}, "<div>x</div>", "<div>x</>"},
+        {"foo x\n x", 6, BK_DO_PASTE, "foo", false, {{0, 3}, {6, 9}}, "foo x\nfoo x", "foo x\n x"},
+        {"ab x ab", 2, BK_DO_TYPE, "c", true, {{0, 2}, {5, 7}}, "ab x ab", "abc x ab"},
+        {"abc x ab", 2, BK_DO_DELETE_RIGHT, NULL, false, {{0, 2}, {5, 7}}, "ab x ab", "abc x ab"},
+    };
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        const undone_case *row = &rows[index];
+        editor_world self;
+        editor_world_open(&self, row->text, 8, 64);
+        const bk_reader reader = bk_document_reader(self.document);
+        const bk_spot at = bk_spot_at(&reader, row->place);
+        const bk_selection place = {.anchor = at, .place = at};
+        (void)bk_editor_select(&self.editor, &place, 1);
+        TEST_CHECK(run(&self, row->kind, row->typed) == BK_OK);
+        if (row->is_undone) TEST_CHECK(run(&self, BK_DO_UNDO, NULL) == BK_OK);
+        editor_world_text(&self, row->linked);
+        TEST_CHECK(bk_links_set(&self.editor, row->ranges, 2, NULL, NULL) == BK_OK);
+        TEST_CHECK(self.editor.links.count == 2);
+        const bk_do_kind first = row->is_undone ? BK_DO_REDO : BK_DO_UNDO;
+        const bk_do_kind then = row->is_undone ? BK_DO_UNDO : BK_DO_REDO;
+        for (uint32_t turn = 0; turn < 2; turn += 1) {
+            TEST_CHECK(run(&self, first, NULL) == BK_OK);
+            editor_world_text(&self, row->after);
+            TEST_CHECK(self.editor.links.count == 0); // They are not the same any more.
+            TEST_CHECK(run(&self, then, NULL) == BK_OK);
+            editor_world_text(&self, row->linked);
+        }
+        editor_world_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case tests[] = {
         TEST_CASE(as_the_tests_of_monaco),
@@ -345,6 +390,7 @@ int main(void) {
         TEST_CASE(others_change_a_range),
         TEST_CASE(others_change_a_range_and_go_on),
         TEST_CASE(a_line_of_a_name_moves),
+        TEST_CASE(an_undo_writes_in_no_other),
     };
     return test_run(tests, sizeof(tests) / sizeof(tests[0]));
 }

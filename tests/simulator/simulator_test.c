@@ -112,6 +112,9 @@ static const struct {
         GETS_TO(REPLACE_CURSORS_BACK)},
     {"what is typed after an edit of the app went in its step of undo (#797)",
         "x0 vim_insert:0 type_apart:0 vim_keys:0", GETS_TO(VIM_STEP_IS_CUT)},
+    {"undo wrote what it took back in the other linked range too (#803)",
+        "x0 sequence:0 vim_keys:ab2a621003026631 link:0 history:c",
+        GETS_TO(LINK_CHANGED_BY_OTHERS)},
     {"the late edits of a proposal went in the step of undo of the app (#802)",
         "x0 type:0 resize:0 replace_all:0 edit:0 complete:9 accept:2bafc8f7 fits:0 type:0 "
         "snapshot:0 find_go:0 "

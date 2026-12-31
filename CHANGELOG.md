@@ -75,6 +75,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   command**, and with an insert with a count they stopped the program. They go after it, and before what was typed later.
 - **Vim**: `p` and `P` over an area, as `<C-v>jly` and then `jlvp`, in a document with little room left. The area **went away and
   nothing took its place**, and the app was not asked for room. Now it is asked for all that both need, before anything goes.
+- An undo or a redo writes in no other linked range (`blk_editor_link`). If the step was of before the link, `BLK_DO_UNDO` copied what it
+  left to the others, so `<div>x</div>` ended as `<>x</>`, and there was **nothing to redo**.
 - **Vim**: an app that answers `BLK_VIM_REQUEST_ROOM` with `is_failed` is asked once for each key that a person types. `<C-r>"` in Insert
   mode, `<C-r>.`, `<C-a>`, a macro and a mapping asked again **for each letter** that they type, a thousand times in a document that is
   almost full. And `<C-r>"` asks for the room of all of its letters at once, as `<C-r>a` does.

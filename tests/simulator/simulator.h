@@ -44,6 +44,7 @@ typedef struct sim_model {
     uint32_t first_bytes;
     uint64_t version;
     uint32_t content;
+    uint32_t content_last; // The highest one that there was: each edit takes a new one.
     uint32_t contents_count;
     bool is_too_long; // Nothing else is looked at.
     struct {
@@ -304,6 +305,8 @@ void sim_look(sim *self);
 void sim_frame_look(sim *self, sim_editor *editor);
 void sim_widths_give(sim *self, sim_editor *editor);
 
+/// Whether an edit gave this number after the other one. After the last one of 32 bits comes zero.
+bool sim_content_is_after(uint32_t content, uint32_t other);
 void sim_model_open(sim_model *self, const blk_document *document, blk_piece text);
 void sim_model_follow(sim_model *self, blk_document *document);
 uint64_t sim_hash(const uint8_t *bytes, uint64_t bytes_count);

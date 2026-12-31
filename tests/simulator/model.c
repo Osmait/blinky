@@ -134,12 +134,17 @@ static uint32_t model_read(blk_document *document, uint8_t *bytes, uint32_t byte
     return (uint32_t)copied;
 }
 
+bool sim_content_is_after(uint32_t content, uint32_t other) {
+    return content != other && content - other < UINT32_MAX / 2U;
+}
+
 void sim_model_open(sim_model *self, const blk_document *document, blk_piece text) {
     blk_document_info info = {.size = sizeof(info)};
     TEST_CHECK(blk_document_info_get(document, &info) == BLK_OK);
     TEST_CHECK(text.text_bytes <= SIM_TEXT_MAX);
     self->version = info.version;
     self->content = info.content;
+    self->content_last = info.content;
     self->contents_count = 0;
     self->is_too_long = false;
     self->text_bytes = (uint32_t)text.text_bytes;
@@ -171,5 +176,6 @@ void sim_model_follow(sim_model *self, blk_document *document) {
     self->text_bytes = now_bytes;
     self->version = info.version;
     self->content = info.content;
+    if (sim_content_is_after(info.content, self->content_last)) self->content_last = info.content;
     model_content_check(self);
 }

@@ -53,6 +53,10 @@ void bk_links_look(bk_editor *editor);
 /// them: what is written next in the first one would put all of it in the others.
 void bk_links_check(bk_editor *editor);
 
+/// After an undo or a redo by this editor, which writes nothing: what it changed in the first one
+/// does not go to the others, or there would be a new step, and nothing to redo (#803).
+void bk_links_undone(bk_editor *editor);
+
 /// `_syncRanges`, after a command: the others get the text of the first one, in the same group of
 /// undo. They all go if that is not a word any more, if there is no room to write it, or if the
 /// cursor is not there. True if it edited, so the cursors have to settle. `answer`, of the command,

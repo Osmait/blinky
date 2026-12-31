@@ -189,6 +189,13 @@ void bk_links_check(bk_editor *editor) {
     bk_links_end(editor);
 }
 
+void bk_links_undone(bk_editor *editor) {
+    BK_ASSERT(editor->links.count <= editor->links.ranges_max);
+    BK_ASSERT(!editor->document->is_locked);
+    editor->links.is_due = false; // It took back what waited too, or it is not of these ranges.
+    bk_links_check(editor);
+}
+
 void bk_links_look(bk_editor *editor) {
     bk_links *self = &editor->links;
     BK_ASSERT(self->count <= self->ranges_max);

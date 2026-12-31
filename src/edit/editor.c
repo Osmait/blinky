@@ -1160,7 +1160,7 @@ static bk_done editor_undo(bk_editor *editor, bool is_redo) {
     done.result = is_redo ? bk_document_redo(editor->document, &done.answer)
                           : bk_document_undo(editor->document, &done.answer);
     bk_tokens_follow(&editor->tokens);
-    if (done.result == BK_OK) bk_links_look(editor);
+    if (done.result == BK_OK) bk_links_undone(editor);
     editor->is_restored = false;
     uint32_t count = 0;
     const bool is_lost = done.result == BK_OK && bk_author_is_on(editor->document) &&
