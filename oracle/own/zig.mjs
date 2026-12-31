@@ -1,4 +1,4 @@
-// Zig. It started as the grammar of atomis, which also has the MIT license.
+// Zig. It started as the grammar of another project of the owner of Blinky, which also has the MIT license.
 export const about = { id: 'zig', aliases: ['Zig', 'zig'], mimetypes: ['text/x-zig'], extensions: ['.zig', '.zon'] };
 
 export const conf = {

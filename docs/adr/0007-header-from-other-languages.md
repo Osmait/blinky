@@ -6,7 +6,7 @@
 
 ## Context
 
-gpuzi is written in Zig, atomis in Rust, and the web needs WASM. The rules of the API were written before anybody used
+gpuzi is written in Zig, another app in Rust, and the web needs WASM. The rules of the API were written before anybody used
 them. E5 asked whether one header works for all of them before phase 1 makes it public.
 
 ## What was done

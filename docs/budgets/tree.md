@@ -1,6 +1,7 @@
 # Sketch: the tree with sums
 
-Plan: step 3 of section 12, D3, D4. What E2 and E1 left: `docs/adr/0004` and `0003`.
+Plan: step 3 of section 12, D3, D4. What E2 and E1 left: `docs/adr/0004-recover-memory-block-by-block.md` and
+`docs/adr/0003-view-as-spans-of-lines.md`.
 
 ## What it is
 

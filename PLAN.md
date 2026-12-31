@@ -8,9 +8,8 @@ What nobody has checked is in section 14.
 
 **Codes.** Each criterion has one in brackets, such as `[G1.2]`, so that a check can point to it.
 
-Sources: the research on Monaco ([plan](https://claude.ai/artifact/Bk5iSBXs85oBkvFkzY9RCS),
-[parity and API](https://claude.ai/artifact/XPr3xSEB9Pa5faqj5Ts6Hu)), the code of Monaco, and the
-repositories `gpuzi`, `lib-code` (libeditor 0.2.0) and `atomis-native`. The code follows the
+Sources: the research on Monaco (two pages, about its parts and about its API, that are not here), the code of Monaco, and
+three other projects of the owner: `gpuzi`, `lib-code` (libeditor 0.2.0) and the native client of an app. The code follows the
 [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md) of TigerBeetle (section 5).
 
 ## 1. What we are building
@@ -20,7 +19,7 @@ folding, wrapping, completion, diff, LSP. An app gives it keys and memory, and g
 The model is libghostty-vt.
 
 - **Behaviour** comes from Monaco, which is MIT. Where Monaco and this library differ, it is written down.
-- **First app:** gpuzi, through a separate package. **Second:** the native client of atomis.
+- **First app:** gpuzi, through a separate package. **Second:** the native client.
 - **Not in the core:** drawing, fonts, windows, threads, timers, processes, files and network.
 
 **Large features before 1.0:** text from right to left is done (`docs/adr/0016-text-from-right-to-left.md`), and so are editing
@@ -56,7 +55,7 @@ first day, so E1 is one of the two experiments that can stop the project.
 | Vim corpus: 22,376 cases checked against Neovim 0.12.5, as JSON | |
 | Unicode table generators, LSP design, list of known gaps | |
 
-libeditor stays frozen at 0.2.0, with fixes only. `atomis-native` keeps using it until phase 7, and can go back to
+libeditor stays frozen at 0.2.0, with fixes only. The native client keeps using it until phase 7, and can go back to
 it after that. Whether to archive it is decided later, by the owner (O7).
 
 ## 3. Principles
@@ -73,7 +72,7 @@ it after that. Whether to archive it is decided later, by the owner (O7).
 ## 4. Architecture
 
 ```
- Apps:      gpuzi-code (Zig)  |  terminal example (C)  |  atomis-native (Rust)  |  web (WASM)
+ Apps:      gpuzi-code (Zig)  |  terminal example (C)  |  native client (Rust)  |  web (WASM)
                                         |
  API:       one C header per module · opaque handles · allocator of the app
                                         |
@@ -105,7 +104,7 @@ Each layer includes only the ones below. CI checks the includes.
 | D9 | **Assertions stay on in every mode.** A failure calls a handler of the app and then the program stops. The handler can read the last snapshot of each document, to save it in another file | A library must not corrupt its host in silence, nor lose what a person wrote. The app must say that this copy may be damaged |
 | D10 | **CMake is the main build**, plus a thin `build.zig` for gpuzi | C users expect it, and a new Zig version cannot stop the library |
 | D11 | **Monarch is the main source of tokens**, and runs inside the core. The state of each line is kept for the whole file, and the tokens only near what is seen. **One language inside another is part of the design from the start**: the state is a stack that says which language it is in. tree-sitter is optional, up to a size. The app can also give tokens (`blk_editor_tokens_set`). No TextMate | It goes line by line, so it can answer inside a key, and it says the same as Monaco. Of the 83 grammars of `monaco-editor`, 10 hold other languages inside, such as HTML and Markdown |
-| D12 | **LSP without input or output**: bytes in, bytes out | It works over a process, or over the WebSocket of atomis |
+| D12 | **LSP without input or output**: bytes in, bytes out | It works over a process, or over the WebSocket of an app |
 | D13 | **The letters of a person are never normalized.** Only valid UTF-8 is kept; when loading, the app chooses between refusing a bad file and replacing what is wrong with U+FFFD. Cursors move by grapheme (UAX #29), so combined letters and joined emoji are one step | Normalizing would change the file without asking. Monaco has its own table of graphemes: each difference goes to `docs/DIVERGENCES.md` |
 | D14 | **The core gives what a screen reader needs**: the text around the cursor, the selection, the line, and what each edit added or removed. The app speaks to the system | Monaco supports screen readers, and adding it later touches every command |
 | D15 | **`edit` is written from the first day against two interfaces**: a projection, which at first changes nothing, and a source of tokens. A command decides with the tokens of the text **as it is now**, and Monarch brings the line up to date inside it, with a limit of steps. If that is not enough, it answers `BLK_NEEDS_TOKENS` with the line. The app runs more steps and continues, or asks to go on without tokens. **It never waits for tree-sitter nor uses its answer** | In Monaco the cursor moves in coordinates of the view, and closing pairs, Enter and indentation ask for tokens. The same keys must write the same text, so what is missing is never decided in silence. What the app chooses is saved in recordings |
@@ -117,7 +116,7 @@ Each layer includes only the ones below. CI checks the includes.
 | D21 | **The core receives commands, not keys.** The app turns keys into commands. Only the `vim` module receives keys | Shortcuts depend on the app and on the system |
 | D22 | **An edit of several documents** has a group number that the app gives. Each document undoes its part, and the app asks the others | In Monaco this lives outside the editor, in its undo service. A rename through LSP needs it, so undo has it from phase 1 |
 | D23 | **SIMD with the vector extensions of gcc and clang**, only inside `base`, and each function beside a simple version that must give the same | Opening a file counts lines and checks UTF-8 byte by byte. libeditor does the same in Zig, and it also works in WASM |
-| D24 | **Languages without a grammar in Monaco have their own**: JSON, Zig, TOML, Make and CMake. The one of Zig comes from atomis | Monaco colours JSON with its own scanner, so that one can be compared. The others have no oracle, and the ledger says so |
+| D24 | **Languages without a grammar in Monaco have their own**: JSON, Zig, TOML, Make and CMake. The one of Zig comes from the native client | Monaco colours JSON with its own scanner, so that one can be compared. The others have no oracle, and the ledger says so |
 
 ### Rules of the API
 
@@ -418,7 +417,7 @@ with an example to play with. Before each one, its sketch is written [T21]. T1 t
 | **5b · Completion and hints → 0.7** | Models of completion, hints, ghost text, code actions, rename and symbols, filled by the app | With the same proposals, the order and what is inserted equal Monaco [G5.5]; an edit of several documents is undone in all of them [G5.6] |
 | **5c · LSP → 0.8** | The `lsp` module | Every row of `lsp.json` for 1.0 passes its tests against a simulated server [G5.2]; what zls, clangd and rust-analyzer offer also works against them [G5.3] |
 | **6 · gpuzi → 0.9** | `gpuzi-code`: keyboard, mouse, selection, IME, completion, hover, find | The owner edits this project with it for a week [G6.1]; ≤ 1 ms p99 of CPU in the core per frame [G6.2] |
-| **7 · Vim and atomis → 0.10** | `vim` module; `atomis-native` moves from libeditor | The 22,376 Vim cases pass, with known exceptions listed [G7.1]; the 196 checks of `atomis-native` pass [G7.2]; two weeks of real use with the new core, and libeditor one option away [G7.3] |
+| **7 · Vim and the native client → 0.10** | `vim` module; the native client moves from libeditor | The 22,376 Vim cases pass, with known exceptions listed [G7.1]; the 196 checks of the native client pass [G7.2]; two weeks of real use with the new core, and libeditor one option away [G7.3] |
 | **8 · 1.0** | The rest of the 83 grammars, WASM package, documentation, stable API | The inventory is complete: no row is missing or pending [G8.1]; two versions in a row without breaking the API [G8.2]; two real apps in use [G8.3]; **100% of what was promised for 1.0 passes its tests** [G8.4] |
 | **9 · Before 1.0 too** | The four features of `docs/FUTURE.md`, with the rest of the AI suggestions of Monaco | Complete parity: no row says *after 1.0* [G9.1] |
 
@@ -593,7 +592,7 @@ After phase 0:
 | O4 | Who writes the code | The assistant writes and explains each phase, as in gpuzi | Phase 0 |
 | O5 | Regex engine | Ours for everything. On December 19 it was going to be PCRE2 for find, and on December 22 the owner chose no dependency | Done |
 | O11 | Source of colours and line endings | Monarch first, and `\n` inside (D11, D19). Accepted on December 19 | Done |
-| O6 | Replacing Monaco in the web version of atomis | Not before 1.0; decide with the WASM package of phase 8 | Phase 8 |
+| O6 | Replacing Monaco in the web version of that app | Not before 1.0; decide with the WASM package of phase 8 | Phase 8 |
 | O7 | What happens to libeditor | Decide after G7.3, with the experience of real use | End of phase 7 |
 | O8 | How much faster than Monaco | **Decided on December 22, 2026: 2× at p99 in opening, a key and scroll**, in the file of 52,000 lines, and no scenario slower. Monaco was not measured yet | Done |
 | O9 | Notebooks of LSP after 1.0 | **Decided on December 23, 2026: no, they are done in phase 5c.** The proposal was to wait, because none of the planned apps has them | Done |

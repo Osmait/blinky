@@ -6,7 +6,7 @@ invisible letters. Unicode calls it a grapheme (UAX #29). The cursor moves by gr
 ## Parts
 
 - **`data/unicode/`** has files of Unicode as they were published. Nobody edits them.
-- **`tools/unicode/`** reads them and writes `src/base/unicode_tables.c`. A test runs it again and compares, so the table
+- **`tools/unicode/`** reads them and writes `src/base/unicode_tables.h`. A test runs it again and compares, so the table
   is never edited by hand either.
 - **`base/grapheme.h`** has the rules. It receives one code point after the other and says where a grapheme ends. It does
   not know where they come from.

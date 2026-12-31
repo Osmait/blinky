@@ -6,7 +6,7 @@
 
 ## Problem
 
-D4 leaves brackets to choose in phase 4, between the tree of the text (`src/base/tree`) and one of their own. Monaco has
+D4 leaves brackets to choose in phase 4, between the tree of the text (`src/base/tree.h`) and one of their own. Monaco has
 a third way: a syntax tree of pairs, with lists that are (2,3)-trees, and a parser that takes again the nodes that an
 edit did not touch.
 
