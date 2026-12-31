@@ -39,7 +39,8 @@ const browser = spawn(chromium, ["--headless", "--remote-debugging-pipe", "--no-
     "--no-first-run", "--disable-extensions", "--disable-background-networking", "--disable-sync",
     // It never leaves this computer.
     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", `--user-data-dir=${profile}`,
-    "about:blank"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
+    // A group of its own, so that all of its processes can be ended.
+    "about:blank"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], detached: true });
 
 // The protocol of the browser -----------------------------------------------------------------------
 
@@ -366,8 +367,20 @@ async function ordered() {
     const places = await evaluate(`[...document.querySelectorAll("#rows .row")[0].children].map(
         (run) => [parseFloat(run.style.left), parseFloat(run.style.width)])`);
     const letterWidth = places[0][1] / 4;
-    letters.forEach(([letter, left], column) => assert.ok(
-        Math.abs(left - column * letterWidth) < letterWidth / 4, `${letter} is at ${left}`));
+    // Each one goes after the ones at its left. Few fonts for code have Hebrew, and then it comes
+    // from another one, whose letters may each have a width of their own.
+    const widths = await evaluate(`(() => {
+        const pen = document.createElement("canvas").getContext("2d");
+        const { fontSize, fontFamily } = getComputedStyle(document.getElementById("screen"));
+        pen.font = fontSize + " " + fontFamily;
+        return [..."say )3( םולש now"].map((letter) => pen.measureText(letter).width);
+    })()`);
+    let place = 0;
+    letters.forEach(([letter, left], column) => {
+        assert.ok(Math.abs(left - place) < letterWidth / 4,
+            `${letter} is painted at ${left}, and it is at ${place}`);
+        place += widths[column];
+    });
     // The third line goes from right to left, against its side.
     const [, [, last, one]] = await lettersOf(2);
     const right = await evaluate(`document.getElementById("code").clientWidth`);
@@ -558,13 +571,13 @@ try {
     failure = error;
 }
 const ended = new Promise((resolve) => { browser.on("exit", resolve); });
+// Before the rest, which may fail too.
+if (failure !== null) console.error(failure);
 if (browser.exitCode === null) {
-    browser.kill();
+    // One that lives longer than the first goes on writing in the folder.
+    process.kill(-browser.pid, "SIGKILL");
     await ended;
 }
 server.close();
-fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
-if (failure !== null) {
-    console.error(failure);
-    process.exit(1);
-}
+fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+if (failure !== null) process.exit(1);
