@@ -191,6 +191,7 @@ every other difference is. [What was measured](docs/criteria.md) has the rest.
 | Look for a function | [`include/blinky.h`](include/blinky.h), whose comments say everything about each one |
 | See a whole app | [`examples/terminal.c`](examples/terminal.c), an editor in a terminal, and [`examples/web/`](examples/web/), one in a web page |
 | Know how it is made | [The architecture](docs/ARCHITECTURE.md), and [the decisions](docs/adr/) with their reasons |
+| See all of it as a web site, or change the site | [`site/`](site/README.md) makes it from these same pages, with an editor to try and `llms.txt` for agents: `node site/build.mjs` |
 | Ask, tell an error or send a change | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Tell a hole of security | [SECURITY.md](SECURITY.md) |
 

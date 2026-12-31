@@ -6,7 +6,7 @@
 # - gcc in 32 bits: the library and its modules are built, for the warnings of a small `size_t`.
 # - clang with sanitizers: the tests of the folders that changed, and the lint of the files that
 #   changed. Building all of it takes minutes, and that is what `ci.cmake` is for.
-# - The package for the web, if something of it changed.
+# - The package for the web, and the web site, if something of them changed.
 #
 # With AREA it is only the sanitizers over the tests of those folders, changed or not, and the lint:
 # what is asked after every change.
@@ -70,7 +70,7 @@ foreach(file IN LISTS changed)
   if(file MATCHES "^(src|modules|tests)/([a-z]+)/")
     list(APPEND areas ${CMAKE_MATCH_2})
   endif()
-  if(file MATCHES "^(web|examples/web|tests/web)/" OR file STREQUAL "docs/guide/web.md")
+  if(file MATCHES "^(web|examples/web|tests/web|site)/" OR file STREQUAL "docs/guide/web.md")
     set(has_web TRUE)
   endif()
   if(file MATCHES "\\.c$")

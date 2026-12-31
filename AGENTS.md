@@ -87,6 +87,7 @@ The times are of a computer of 12 threads.
 | `cmake --workflow --preset check` | Clang with every rule, and the tests with ASan and UBSan | Some 10 minutes |
 | `cmake -P cmake/compare.cmake` | New cases of Monaco and Neovim, other ones each day, played here. It needs the compiled Monaco of `oracle/README.md` | Some 15 minutes |
 | `cmake -P cmake/without.cmake` | Takes away the correction of each commit that solves an issue, or says `Now caught by`, since `origin/main`, and says which ones no test sees. **Before publishing** | A minute or two each |
+| `node site/build.mjs && node site/serve.mjs` | Makes the web site in `build/site`, and gives it at `http://127.0.0.1:8000/`. The preset `wasm` has to be built before, and it also makes the site and tests it. **After changing `site/`, or the list of the guide** | Some seconds |
 | `cmake -P cmake/window.cmake` | The tests of `examples/window`, which no preset builds. It needs `zig` and `build/gpuzi`. For a change of the public API | Some 4 minutes the first time, and then less |
 | `cmake -P cmake/night.cmake` | `compare`, every pair of actions, the rules and the cost of every command, `window`, and eight minutes of each fuzzer. Only here, and never on GitHub | A night |
 
@@ -108,6 +109,6 @@ catches.
 | `tools/promise/` | Compares the stable part of `blinky.h` with the one of each release that `data/api/` keeps |
 | `tools/unicode/` | Writes `src/base/unicode_tables.h` from `data/unicode/`, with the target `unicode_tables` |
 | `web/` | The package for the web: a layer in C over `blinky.h`, and its JavaScript |
-| `site/` | The web site, which a tool there makes from `docs/` |
+| `site/` | The web site, which a tool there makes from `docs/`: a home page with a Blinky inside, the documentation, and `llms.txt`. `site/README.md` says the rest |
 | `docs/guide/` | For who uses Blinky. The code of each page is compiled and run by a test |
 | `cmake/` | Warnings, checks, and the list of everything that CI runs |

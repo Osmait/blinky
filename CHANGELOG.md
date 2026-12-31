@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- `site/` has the web site, which is not in any address yet: a home page with a Blinky to try, all the documentation with a search, and
+  `llms.txt` for agents. The preset `wasm` makes it, or `node site/build.mjs` after it ([how](site/README.md)). Nothing of it goes in an app.
 - An app that builds Blinky with its own code does not get our warnings: they are only for who works on Blinky (`BLK_DEVELOPER`). With the
   clang of Apple there were 501.
 - The package for the web has `LICENSE` and `THIRD_PARTY_NOTICES.md`, which an app that carries it has to keep. What an app has to say is
