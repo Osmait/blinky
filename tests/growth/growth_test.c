@@ -22,8 +22,14 @@
 // What is left for later may start at some size, so it may cost this more for each line, about as
 // much as reading and folding it again.
 #define WORK_LATER 1000U
-// What one call that was told to read 1,000 lines may take, however few the small text left.
+// What one call that was told to read 1,000 lines may take, however few the small text left. For
+// the same work gcc counts from 2.1 to 2.8 times as many pieces of code as clang, which joins some
+// of them before.
+#ifdef __clang__
 #define WORK_CALL 8000000U
+#else
+#define WORK_CALL 20000000U
+#endif
 // What it takes to sort all the cursors three times: to go over them, to join them and to show
 // them.
 #define WORK_SORT 45000000U

@@ -69,7 +69,10 @@ static void write_one(written *self, growth_text kind, uint32_t line, uint32_t s
     if (kind == GROWTH_LONG) write_line(self, "word(1) ");
     if (kind == GROWTH_LETTERS) write_line(self, "a");
     if (kind == GROWTH_SPACES) write_line(self, " ");
-    if (kind == GROWTH_FLAGS) write_line(self, "\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8");
+    if (kind == GROWTH_FLAGS) {
+        // With one, only the large text is over the size where a long line is looked at in pieces.
+        write_line(self, "\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8\xF0\x9F\x87\xAB\xF0\x9F\x87\xB7");
+    }
     if (kind == GROWTH_SIGNS) write_line(self, "+ ");
     if (kind == GROWTH_PAIRS) write_line(self, "()");
     if (kind == GROWTH_APART) write_line(self, line % 2U == 0 ? "()" : "+ ");
