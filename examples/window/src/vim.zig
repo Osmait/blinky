@@ -182,8 +182,9 @@ pub const Vim = struct {
         return wrong;
     }
 
-    /// Null if there are too many.
-    fn window_of(vim: *Vim, model: *Model) ?u32 {
+    /// The one of a file, which opens if nobody had shown it, and says its options. A command of
+    /// another one may wait meanwhile, as the `:edit` that shows this file. Null if there are too many.
+    pub fn window_of(vim: *Vim, model: *Model) ?u32 {
         if (model.vim_window != 0) return model.vim_window;
         const result = c.blk_vim_window_open(vim.engine, model.document, model.editor, model.view, &model.vim_window);
         if (result != c.BLK_OK) {

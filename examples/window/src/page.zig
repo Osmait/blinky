@@ -277,7 +277,14 @@ pub const Page = struct {
             }
             if (!waits) continue;
             const still = if (page.data.files.vim) |*same| same else return;
-            still.answer_in(page.model_of().vim_window, event.request_number, "", is_failed, now_ms(context));
+            // The keys that wait are of the file that is shown. If Vim has no window for it they go away, or
+            // they would write in the one of before, which nobody sees.
+            const window = still.window_of(page.model_of()) orelse {
+                page.say("Vim has no room for so many files", .{});
+                still.answer(event.request_number, "", true, now_ms(context));
+                continue;
+            };
+            still.answer_in(window, event.request_number, "", is_failed, now_ms(context));
         }
     }
 

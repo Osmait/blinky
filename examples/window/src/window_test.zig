@@ -1858,6 +1858,55 @@ test "Vim goes with the clipboard, the folds, the files and the find of the wind
     try std.testing.expectEqual(count, stage.files.list.items.len);
 }
 
+test "what comes after `:edit` goes on in a file that nobody had shown, with its indentation" {
+    const text = "def one():\n  a\n";
+    for ([_][2][]const u8{
+        .{ "|>", "  def one():\n  a\n" },
+        .{ "|2>|1d", "    a\n" },
+        .{ "|s/one/two/", "def two():\n  a\n" },
+    }) |case| {
+        var own: Project = undefined;
+        try open_with_vim(&own, &.{ .{ "one.txt", "one\n" }, .{ "two.py", text } });
+        defer own.close();
+        const stage = &own.stage;
+        const before = stage.model;
+        var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+        try type_keys(stage, try std.fmt.bufPrint(&room, ":e {s}/two.py", .{own.at}));
+        try type_keys(stage, case[0]);
+        try stage.press("enter");
+        stage.model = &stage.files.current().model;
+        try expect_text(stage.model, case[1]);
+        try expect_text(before, "one\n");
+    }
+}
+
+test "what comes after `:edit` writes in no file if Vim has no window for the one that is shown" {
+    var own: Project = undefined;
+    try open_with_vim(&own, &.{.{ "0.txt", "0 a\n" }});
+    defer own.close();
+    const stage = &own.stage;
+    // One more than the windows that it has. Nothing comes after the name of the other ones.
+    for (1..65) |number| {
+        const before = &stage.files.current().model;
+        var name_room: [16]u8 = undefined;
+        const name = try std.fmt.bufPrint(&name_room, "{d}.txt", .{number});
+        var text_room: [16]u8 = undefined;
+        try own.write(name, try std.fmt.bufPrint(&text_room, "{d} a\n", .{number}));
+        var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+        try type_keys(stage, try std.fmt.bufPrint(&room, ":e {s}/{s}", .{ own.at, name }));
+        const is_last = number == 64;
+        if (is_last) try type_keys(stage, "|s/a/b/");
+        try stage.press("enter");
+        stage.model = &stage.files.current().model;
+        try std.testing.expect(before != stage.model);
+        try std.testing.expectEqual(is_last, stage.model.vim_window == 0);
+        if (!is_last) continue;
+        try expect_text(before, "63 a\n");
+        try expect_text(stage.model, "64 a\n");
+        try expect_said(&own, "Vim has no room for so many files");
+    }
+}
+
 test "a command of Vim after a search takes one line, and not the fold where the search went" {
     const with_one = "a\n\tb\n\tc2\nd\n\te";
     for (0..2) |turn| {
