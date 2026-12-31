@@ -122,8 +122,13 @@ static void run_search_long(growth_world *world, const growth_row *row) {
     const blk_finding_asked asked = {
         .size = sizeof(asked), .flags = row->flags, .text = {.text = text, .text_bytes = size}};
     TEST_CHECK(blk_finding_change(world->finding, &asked) == BLK_OK);
-    // Small parts, so that one more or less is not a large part of them.
-    while (blk_finding_step(world->finding, 200) != 1) growth_frame(world);
+    // Small parts, and a frame after the last one too, so that one more or less is not a large part
+    // of them: with one frame and then seven, what is four times as much looked like five.
+    bool is_done = false;
+    while (!is_done) {
+        is_done = blk_finding_step(world->finding, 50) == 1;
+        growth_frame(world);
+    }
 }
 
 /// A text of one letter, and an eighth of it with another letter just before the end: each place
