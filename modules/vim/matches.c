@@ -134,8 +134,8 @@ bool bk_vim_match_slow(bk_vim_window *window) {
 
 /// Where the last one of some cuts that took part is, or `place` if none did. Each alternative of a
 /// pattern may have its own.
-static uint32_t matches_cut(
-    const blk_range *groups, uint32_t count, uint32_t cuts, uint32_t place) {
+static uint64_t matches_cut(
+    const blk_range *groups, uint32_t count, uint32_t cuts, uint64_t place) {
     uint64_t last = UINT64_MAX;
     BK_ASSERT(count <= BLK_PATTERN_GROUPS_MAX);
     BK_ASSERT((cuts & 1U) == 0); // The first one is the whole match.
@@ -144,7 +144,7 @@ static uint32_t matches_cut(
         if ((cuts >> group & 1U) == 0 || start == UINT64_MAX) continue;
         if (last == UINT64_MAX || start > last) last = start;
     }
-    return last == UINT64_MAX ? place : (uint32_t)last;
+    return last == UINT64_MAX ? place : last;
 }
 
 /// Whether a match has the end of the last line, though the text has no line break there.
@@ -167,13 +167,40 @@ static bool matches_has_end(const bk_vim_window *window, const bk_vim_match *mat
     return false;
 }
 
+/// The place of the document of one that counts from the start of `before`. One in it has none: it
+/// is where the document goes on, and `behind` is how many bytes before that.
+static uint32_t matches_place(const bk_vim_before *before, uint64_t place, uint16_t *behind) {
+    const uint32_t size = before->text.size;
+    BK_ASSERT(before->cut_bytes <= size);
+    BK_ASSERT(size <= UINT16_MAX);
+    *behind = 0;
+    if (place >= size) return before->start + (uint32_t)(place - size);
+    const uint32_t at = place < before->cut_bytes ? before->cut_bytes : (uint32_t)place;
+    *behind = (uint16_t)(size - at);
+    return before->start;
+}
+
 bk_vim_found bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_match *match) {
+    BK_ASSERT(window->vim != NULL);
+    BK_ASSERT(match != NULL);
+    return bk_vim_match_next_after(window, NULL, from, match);
+}
+
+bk_vim_found bk_vim_match_next_after(
+    bk_vim_window *window, const bk_vim_before *before, uint32_t from, bk_vim_match *match) {
+    const bk_vim_before none = {0};
     const bk_vim_search *search = &window->vim->search;
+    if (before == NULL) before = &none;
     blk_range groups[BLK_PATTERN_GROUPS_MAX];
     uint32_t count = 0;
     BK_ASSERT(search->is_compiled);
-    const blk_result found = blk_pattern_find(
-        search->compiled, blk_document_text(window->buffer->document), from, groups, &count);
+    BK_ASSERT(before->start <= from);
+    const blk_pattern_before goes_before = {
+        .text = {.text = before->text.bytes, .text_bytes = before->text.size},
+        .start = before->start};
+    const uint64_t first = (uint64_t)from - before->start + before->text.size;
+    const blk_result found = blk_pattern_find_after(search->compiled,
+        blk_document_text(window->buffer->document), &goes_before, first, groups, &count);
     BK_ASSERT(found != BLK_INVALID); // It is a place of the text.
     if (found == BLK_NOTHING_TO_DO) return BK_VIM_FOUND_NONE;
     if (found != BLK_OK) return BK_VIM_FOUND_SLOW;
@@ -182,13 +209,21 @@ bk_vim_found bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_matc
         const uint32_t own = of->all[group];
         const bool has_part = (group == 0 || own > 0) && own < count &&
                               groups[own].start != UINT64_MAX;
-        match->starts[group] = has_part ? (uint32_t)groups[own].start : BK_VIM_NOWHERE;
-        match->ends[group] = has_part ? (uint32_t)groups[own].end : BK_VIM_NOWHERE;
+        match->starts[group] = BK_VIM_NOWHERE;
+        match->ends[group] = BK_VIM_NOWHERE;
+        match->behind_starts[group] = 0;
+        match->behind_ends[group] = 0;
+        if (!has_part) continue;
+        match->starts[group] = matches_place(
+            before, groups[own].start, &match->behind_starts[group]);
+        match->ends[group] = matches_place(before, groups[own].end, &match->behind_ends[group]);
     }
-    match->start = match->starts[0];
-    match->end = match->ends[0];
-    match->start = matches_cut(groups, count, of->starts, match->start);
-    match->end = matches_cut(groups, count, of->ends, match->end);
+    uint16_t behind = 0;
+    match->behind = before->text;
+    match->start = matches_place(
+        before, matches_cut(groups, count, of->starts, groups[0].start), &behind);
+    match->end = matches_place(
+        before, matches_cut(groups, count, of->ends, groups[0].end), &behind);
     if (match->end < match->start) match->end = match->start;
     match->takes_end = matches_has_end(window, match, groups, count);
     // So whoever goes on from its end, or a letter after an empty one, does go on.
@@ -292,15 +327,28 @@ static void matches_add(matches_build *build, bk_vim_text text) {
     }
 }
 
-static void matches_add_group(
-    const bk_vim_window *window, matches_build *build, const bk_vim_match *match, uint32_t group) {
+bk_vim_text bk_vim_match_group(
+    const bk_vim_window *window, const bk_vim_match *match, uint32_t group) {
     BK_ASSERT(group < 10U);
     const uint32_t start = group == 0 ? match->start : match->starts[group];
     const uint32_t end = group == 0 ? match->end : match->ends[group];
-    if (start == BK_VIM_NOWHERE) return;
+    if (start == BK_VIM_NOWHERE) return (bk_vim_text){0};
     BK_ASSERT(start <= end);
+    if (group == 0 || match->behind_starts[group] == 0) return bk_vim_copy(window, start, end);
+    const uint32_t size = match->behind.size;
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    bk_vim_build_add(&build, bk_vim_text_part(match->behind, size - match->behind_starts[group],
+                                 size - match->behind_ends[group]));
+    bk_vim_build_add(&build, bk_vim_copy(window, start, end));
+    return bk_vim_build_text(&build);
+}
+
+static void matches_add_group(
+    const bk_vim_window *window, matches_build *build, const bk_vim_match *match, uint32_t group) {
+    BK_ASSERT(build->out.scratch != NULL);
+    BK_ASSERT(!build->is_match);
     build->is_match = true;
-    matches_add(build, bk_vim_copy(window, start, end));
+    matches_add(build, bk_vim_match_group(window, match, group));
     build->is_match = false;
 }
 

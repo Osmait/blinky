@@ -29,6 +29,10 @@ start is near. The limit is in the op, and it is asked when
 what is inside has matched: one that starts too far is one more way that fails, so the others are tried. It costs a step for
 each letter from the start to the place.
 
+The text of a run may have other letters before the pieces of the document (`before`), for `:s` of Vim: what there will be there
+once all is written. They are one more piece, the first one, so only taking another piece costs more: a compare. The room
+has where they are and not the run, as a find box keeps a run of its own and has less than 512 bytes.
+
 Nothing is recursive. The parser keeps what is open in an array, and so does the builder.
 
 ## Memory

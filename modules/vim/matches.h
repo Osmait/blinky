@@ -36,6 +36,15 @@ typedef enum bk_vim_found {
 /// The first match that starts at a place or after it. It only looks: who asks says what is wrong.
 bk_vim_found bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_match *match);
 
+/// The same in a text that has something else before a place, which is not after `from`. NULL is
+/// the document as it is.
+bk_vim_found bk_vim_match_next_after(
+    bk_vim_window *window, const bk_vim_before *before, uint32_t from, bk_vim_match *match);
+
+/// The text of a group, from 0 to 9. It is empty if the group has nothing.
+bk_vim_text bk_vim_match_group(
+    const bk_vim_window *window, const bk_vim_match *match, uint32_t group);
+
 /// Says that the pattern takes too long. Always false.
 bool bk_vim_match_slow(bk_vim_window *window);
 

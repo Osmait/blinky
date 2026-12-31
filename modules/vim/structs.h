@@ -517,11 +517,23 @@ typedef struct bk_vim_command_line {
     bool has_area;   // It was opened from an area, and `want` is the column of that one.
 } bk_vim_command_line;
 
+/// A text that goes before a place of the document, and is not the one that the document has there.
+typedef struct bk_vim_before {
+    bk_vim_text text;
+    uint32_t start;     // The place.
+    uint32_t cut_bytes; // The first ones of the text, that only say that there was more.
+} bk_vim_before;
+
 typedef struct bk_vim_match {
     uint32_t start; // As `\zs` and `\ze` leave it.
     uint32_t end;
     uint32_t starts[10]; // Of the whole match and of `\1` to `\9`, or BK_VIM_NOWHERE.
     uint32_t ends[10];
+    // A group of a look behind may start, or be, in a text that is not in the document yet. How
+    // many bytes there are from there to the end of that text, or zero.
+    bk_vim_text behind;
+    uint16_t behind_starts[10];
+    uint16_t behind_ends[10];
     bool takes_end; // The end of the last line is of it, though the text has no line break there.
 } bk_vim_match;
 

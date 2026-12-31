@@ -266,6 +266,9 @@ What nobody has recorded, and is not as Vim either:
 - `\zs` and `\ze` inside of what is only looked at, as `\(a\zs\)\@<=b` or before a `\&`, cut nothing. Vim does the same,
   but for a `\ze` in a `\@=` that ends the pattern: `a\(b\ze\)\@=` matches `ab` there and `a` here. Its two engines do not
   agree on these, and with the old one `\(\zsa\ze\)\@<=b` never ends in `:s///g`.
+- After `:s` joins a line with the next one, a look behind sees the last 1,024 bytes of what is before, at least, and in Vim the
+  whole line and the one above. With the flag `c` it also sees what a `y` before wrote in the same line, and in Vim that is
+  not written yet: `:s/a\|-\|\(x.*\)\@<=b/x/gc` and `yyy` over `a-b` is `xxx` here and `xxb` there.
 - `:sort` with a pattern looks at the text, so `\n` may be in it. Vim looks at each line alone.
 - `\=` in a replacement and `:let` take strings, numbers of base ten, registers as `@a`, and in a replacement `submatch(0)`
   to `submatch(9)`, joined with `.` or `..`. There is no other expression: it is E15 and the text stays as it was, where

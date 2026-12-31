@@ -4249,6 +4249,21 @@ blk_result blk_pattern_set(
 blk_result blk_pattern_find(blk_pattern *pattern, const blk_text *text, uint64_t from,
     blk_range groups[BLK_PATTERN_GROUPS_MAX], uint32_t *groups_count);
 
+// A text in the place of what a document has up to a byte.
+typedef struct blk_pattern_before {
+    blk_piece text;
+    uint64_t start; // The byte of the document that goes after it.
+} blk_pattern_before;
+
+// The same in another text: the one of `before`, and then what `text` has from its `start` on. It
+// is for who replaces one match after another and does not write yet: it is what there will be
+// there, so a `^` or a look behind see that, and not what goes away. `from` and the groups are
+// places of that text, counted from its first byte. BLK_INVALID also if `before` is not UTF-8.
+// NULL is nothing, and a start of 0.
+blk_result blk_pattern_find_after(blk_pattern *pattern, const blk_text *text,
+    const blk_pattern_before *before, uint64_t from, blk_range groups[BLK_PATTERN_GROUPS_MAX],
+    uint32_t *groups_count);
+
 // How many columns a letter takes where they are counted: 2 for the ones of East Asia and most
 // emoji, as `editor.column` of Monaco does, and 1 for any other.
 uint32_t blk_letter_columns(uint32_t point);

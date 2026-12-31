@@ -131,14 +131,27 @@ static bk_pattern_known *known_add(
 
 // The window -------------------------------------------------------------------------------------
 
+// How many bytes of the text go before the pieces.
+static inline uint32_t before_bytes_of(const matcher *self) {
+    return self->room->before.size_bytes;
+}
+
 // Takes the piece of the document that has the byte at a place, or the one before it.
 static void window_move(matcher *self, uint32_t at, bool is_before) {
     BK_ASSERT(self->pieces != NULL);
     BK_ASSERT(is_before ? at > 0 : at < self->size);
+    const uint32_t first = before_bytes_of(self);
+    if ((is_before ? at - 1U : at) < first) {
+        self->window = self->room->before.text;
+        self->window_first = 0;
+        self->window_bytes = first;
+        return;
+    }
     const bk_byte place = {self->pieces_start + at};
     const bk_chunk before = bk_reader_chunk_before(self->pieces, place);
     const bk_chunk after = bk_reader_chunk_after(self->pieces, place);
-    const uint32_t before_bytes = before.size_bytes < at ? before.size_bytes : at;
+    const uint32_t most = at - first;
+    const uint32_t before_bytes = before.size_bytes < most ? before.size_bytes : most;
     const uint32_t left = self->size - at;
     const uint32_t after_bytes = after.size_bytes < left ? after.size_bytes : left;
     const uint8_t *text = after.text;
@@ -786,6 +799,17 @@ static bool bytes_are_equal(
     return true;
 }
 
+// What follows a place, up to where its piece ends.
+static bk_chunk chunk_after(const matcher *self, uint32_t at) {
+    BK_ASSERT(self->pieces != NULL);
+    BK_ASSERT(at <= self->size);
+    const uint32_t first = before_bytes_of(self);
+    if (at >= first) {
+        return bk_reader_chunk_after(self->pieces, (bk_byte){self->pieces_start + at});
+    }
+    return (bk_chunk){.text = &self->room->before.text[at], .size_bytes = first - at};
+}
+
 // Whether two parts of the text have the same bytes.
 static bool parts_are_equal(matcher *self, uint32_t left, uint32_t right, uint32_t size) {
     BK_ASSERT(left + size <= self->size);
@@ -799,9 +823,8 @@ static bool parts_are_equal(matcher *self, uint32_t left, uint32_t right, uint32
             &self->window[right - self->window_first], size);
     }
     for (uint32_t done = 0; done < size;) {
-        const uint32_t start = self->pieces_start + done;
-        const bk_chunk one = bk_reader_chunk_after(self->pieces, (bk_byte){start + left});
-        const bk_chunk other = bk_reader_chunk_after(self->pieces, (bk_byte){start + right});
+        const bk_chunk one = chunk_after(self, left + done);
+        const bk_chunk other = chunk_after(self, right + done);
         uint32_t part = one.size_bytes < other.size_bytes ? one.size_bytes : other.size_bytes;
         if (part > size - done) part = size - done;
         self->steps += PIECES_STEPS;
@@ -1214,6 +1237,7 @@ static uint32_t needle_find(matcher *self, uint32_t from, uint32_t end) {
 static uint32_t line_start(matcher *self, uint32_t place) {
     BK_ASSERT(place >= self->start);
     BK_ASSERT(place < self->size);
+    BK_ASSERT(before_bytes_of(self) == 0);
     uint32_t at = place;
     while (at > self->start && *text_before(self, at) != '\n') {
         const bool is_far = place - at >= LINE_BYTES_NEAR && self->pieces != NULL;
@@ -1310,6 +1334,10 @@ void bk_pattern_run_open(bk_pattern_run *run, const bk_pattern *pattern, bk_patt
     BK_ASSERT(text->from <= text->size_bytes);
     BK_ASSERT(text->text != NULL || text->pieces != NULL || text->size_bytes == 0);
     BK_ASSERT(text->text == NULL || text->pieces == NULL);
+    const uint32_t before_bytes = text->before.size_bytes;
+    BK_ASSERT(before_bytes <= text->size_bytes);
+    BK_ASSERT(before_bytes == 0 || text->pieces != NULL);
+    BK_ASSERT(before_bytes == 0 || (pattern->flags & BK_PATTERN_LINE_BY_LINE) == 0);
     BK_ASSERT(pattern->ops_count > 0);
     BK_ASSERT(pattern->groups <= BK_PATTERN_GROUPS_MAX);
     *run = (bk_pattern_run){
@@ -1319,7 +1347,7 @@ void bk_pattern_run_open(bk_pattern_run *run, const bk_pattern *pattern, bk_patt
         .places = places,
         .window = text->text,
         .window_bytes = text->pieces == NULL ? text->size_bytes : 0,
-        .pieces_start = text->pieces_start,
+        .pieces_start = text->pieces_start - before_bytes,
         .size = text->size_bytes,
         .start = text->from,
         .is_anchored = text->is_anchored,
@@ -1327,6 +1355,7 @@ void bk_pattern_run_open(bk_pattern_run *run, const bk_pattern *pattern, bk_patt
         .can_mark = !pattern->has_references && pattern->loops == 0,
     };
     marks_forget(run);
+    room->before = text->before;
     // Who looks for where it starts may go over all of it.
     room->reach = text->is_anchored ? text->from : text->size_bytes;
 }

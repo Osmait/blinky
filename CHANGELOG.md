@@ -45,6 +45,13 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Several people**: a proposal that has no room after its other edits went in, or a BLK_FINDING_REPLACE_ALL that stops in the
   middle, when the last thing that another person did changed nothing in this text, as deleting what was deleted here too. It
   **stopped the program**. Now it is as if nobody had asked for it, and the cursors are where they were.
+- `blk_pattern_find_after` looks for a pattern in a document as if another text was before one of its places: a look behind, `^` and
+  `\b` see it. It is for who writes several changes at once and wants the next match as after the ones that wait. It is under
+  `BLK_UNSTABLE`.
+- **Vim**: `:s` that joins lines goes on as Vim does. The rest of a line that was joined does not start again: `:%s/^ *\|\n//g` took
+  the blanks of all the lines, where Vim leaves the ones after a line that was joined, and `:%s/^\s*\n/-/` made one line of several
+  empty ones, where Vim makes one of each two. `\<`, `\>` and a look behind see there what was written, and a look behind over the end
+  of a line sees the one above as it is by then. The same with the flag `c`.
 - **Vim**: a class of control letters takes no line break. `:g/[[:cntrl:]]/d` **deleted every line of the file**, `:%s/[[:cntrl:]]//g` and
   `:%s/[\x00-\x1f]//g` joined them all, and `:g/a/s/[[:cntrl:]]/x/` stopped the program. The same for any range that goes over the letter
   10, as `[\t- ]`, for `\%x0a` and `\%d10`, and for `\k` with such an `'iskeyword'`. As in Vim that letter is a zero byte of the line,

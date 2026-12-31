@@ -7,6 +7,7 @@
 #include "vim/kept.h"
 #include "vim/letters.h"
 #include "vim/lines.h"
+#include "vim/matches.h"
 #include "vim/notation.h"
 #include "vim/put.h"
 #include "vim/registers.h"
@@ -218,11 +219,7 @@ static bool values_group(values_reader *reader) {
     if (values_byte(rest, at) != ')') return false;
     reader->at += at + 1U;
     const uint32_t group = (uint32_t)digit - '0';
-    const uint32_t start = group == 0 ? match->start : match->starts[group];
-    const uint32_t end = group == 0 ? match->end : match->ends[group];
-    if (start == BK_VIM_NOWHERE) return true; // It has nothing.
-    BK_ASSERT(start <= end);
-    bk_vim_build_add(&reader->out, bk_vim_copy(reader->window, start, end));
+    bk_vim_build_add(&reader->out, bk_vim_match_group(reader->window, match, group));
     BK_ASSERT(reader->at <= reader->text.size);
     return true;
 }

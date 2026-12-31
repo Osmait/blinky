@@ -282,6 +282,8 @@ const sweep_command sweep_commands[] = {
     KEYS(":%s/$/;/<CR>"),
     KEYS(":%s/\\s\\+$//<CR>"),
     KEYS(":%s/a*/x/g<CR>"),
+    KEYS(":%s/^ *\\|\\n/x/g<CR>"),
+    KEYS(":%s/a\\|\\(x\\n\\)\\@<lt>=./x/<CR>"),
     KEYS(":g/a/d<CR>"),
     KEYS(":g/^/t.<CR>"),
     KEYS(":g/^/m0<CR>"),

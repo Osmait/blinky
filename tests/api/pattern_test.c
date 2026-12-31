@@ -249,6 +249,58 @@ static void a_look_behind_may_have_a_limit(void) {
     world_close(&world);
 }
 
+// What goes before is a part of the text as any other: it finds the same as in a document that has
+// it all.
+static void what_goes_before_is_of_the_text(void) {
+    static const char *const sources[] = {"^b", "\\<b", "\\>", "(?<=(b.*))a", "(?<=^(.*))b",
+        "(?<!a)b", "(a)(?=\\n)|(?<=(\\n))b", "(?<![^])", "(?<=(b)a*)\\1", "(?<=(.)(.*))\\2", "[a]",
+        "$", "(?<=\\1(a+))b", "."};
+    static const char *const words[] = {
+        "a", "b", "\n", "ab", "aaa", "e\xCC\x81", "\xCC\x81", "\xC3\xB1"};
+    const uint32_t flags = BLK_PATTERN_LINES | BLK_PATTERN_UNICODE | BLK_PATTERN_WHOLE_LETTERS |
+                           BLK_PATTERN_WORDS;
+    test_random random = {.state = 809};
+    uint32_t none = 'x';
+    uint32_t found = 0;
+    for (uint32_t run = 0; run < 3000; run += 1) {
+        char parts[3][128] = {{0}}; // What goes away, what is before, and the rest.
+        for (uint32_t part = 0; part < 3; part += 1) {
+            for (uint32_t count = test_random_next(&random) % 9U; count > 0; count -= 1) {
+                test_text_add(parts[part], 128, words[test_random_next(&random) % 8U]);
+            }
+        }
+        char split[256] = {0};
+        char whole[256] = {0};
+        test_text_add(split, 256, parts[0]);
+        test_text_add(split, 256, parts[2]);
+        test_text_add(whole, 256, parts[1]);
+        test_text_add(whole, 256, parts[2]);
+        static pattern_world one;
+        static pattern_world other;
+        world_open(&one, split);
+        world_open(&other, whole);
+        blk_pattern_words_set(one.pattern, kind_of, &none);
+        blk_pattern_words_set(other.pattern, kind_of, &none);
+        const char *source = sources[run % (sizeof(sources) / sizeof(sources[0]))];
+        TEST_CHECK(world_set(&one, source, flags) == BLK_OK);
+        TEST_CHECK(world_set(&other, source, flags) == BLK_OK);
+        const blk_pattern_before before = {
+            .text = {.text = (const uint8_t *)parts[1], .text_bytes = strlen(parts[1])},
+            .start = strlen(parts[0])};
+        for (uint64_t from = 0; from <= strlen(whole) + 1U; from += 1) {
+            const blk_result result = blk_pattern_find_after(one.pattern,
+                blk_document_text(one.document), &before, from, one.groups, &one.count);
+            TEST_CHECK(result == world_find(&other, from));
+            TEST_CHECK(one.count == other.count);
+            TEST_CHECK(memcmp(one.groups, other.groups, one.count * sizeof(blk_range)) == 0);
+            if (result == BLK_OK) found += 1;
+        }
+        world_close(&one);
+        world_close(&other);
+    }
+    TEST_CHECK(found > 3000);
+}
+
 static void what_is_asked_is_checked(void) {
     static pattern_world world;
     world_open(&world, "a\xC3\xB1o");
@@ -260,6 +312,23 @@ static void what_is_asked_is_checked(void) {
     TEST_CHECK(world_find(&world, 0) == BLK_OK);
     TEST_CHECK(world_find(&world, 2) == BLK_INVALID); // Inside of a letter.
     TEST_CHECK(world_find(&world, 5) == BLK_INVALID);
+    const blk_text *text = blk_document_text(world.document);
+    const blk_piece good = {.text = (const uint8_t *)"\xC3\xB1", .text_bytes = 2};
+    const blk_pattern_before bad = {.text = {.text = (const uint8_t *)"\xB1", .text_bytes = 1}};
+    static const struct {
+        uint64_t start;
+        uint64_t from;
+        blk_result result;
+    } places[] = {{0, 0, BLK_OK}, {0, 1, BLK_INVALID}, {0, 2, BLK_OK}, {1, 2, BLK_NOTHING_TO_DO},
+        {2, 2, BLK_INVALID}, {0, 4, BLK_INVALID}, {4, 2, BLK_NOTHING_TO_DO}, {4, 3, BLK_INVALID},
+        {5, 2, BLK_INVALID}, {UINT64_MAX, 2, BLK_INVALID}, {0, UINT64_MAX, BLK_INVALID}};
+    for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
+        const blk_pattern_before before = {.text = good, .start = places[index].start};
+        TEST_CHECK(blk_pattern_find_after(world.pattern, text, &before, places[index].from,
+                       world.groups, &world.count) == places[index].result);
+    }
+    TEST_CHECK(blk_pattern_find_after(world.pattern, text, &bad, 1, world.groups, &world.count) ==
+               BLK_INVALID);
     TEST_CHECK(world_set(&world, "(", 0) == BLK_INVALID);
     TEST_CHECK(world_find(&world, 0) == BLK_INVALID); // Nor after one that is wrong.
     static char large[(1U << 16U) + 2U];
@@ -291,6 +360,7 @@ int main(void) {
     nothing_is_found_inside_of_a_letter();
     the_app_says_what_a_word_is();
     a_look_behind_may_have_a_limit();
+    what_goes_before_is_of_the_text();
     what_is_asked_is_checked();
     a_letter_has_columns();
     return 0;

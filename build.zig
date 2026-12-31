@@ -441,6 +441,7 @@ const together = [_][]const u8{
 const vim = [_][]const u8{
     "modules/vim/area_keys.c",
     "modules/vim/answers.c",
+    "modules/vim/behind.c",
     "modules/vim/blocks.c",
     "modules/vim/brackets.c",
     "modules/vim/calls.c",

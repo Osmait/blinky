@@ -8,6 +8,7 @@
 #include "base/assert.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
+#include "base/utf8.h"
 #include "edit/columns.h"
 #include "rules/lexer.h"
 #include "rules/pattern.h"
@@ -132,19 +133,26 @@ blk_result blk_pattern_set(
     return BLK_OK;
 }
 
-blk_result blk_pattern_find(blk_pattern *pattern, const blk_text *text, uint64_t from,
+// Whether `from` is a place of what `before` and the text from its start on are together.
+static bool pattern_is_place(
+    const bk_reader *reader, const blk_pattern_before *before, uint64_t from) {
+    const blk_piece *text = &before->text;
+    if (!bk_reader_is_place(reader, before->start)) return false;
+    BK_ASSERT(text->text != NULL || text->text_bytes == 0);
+    if (from < text->text_bytes) return !bk_utf8_is_tail(text->text[from]);
+    const uint64_t size = bk_reader_end(reader).of[BK_SUM_BYTES];
+    BK_ASSERT(before->start <= size);
+    const uint64_t after = from - text->text_bytes;
+    return after <= size - before->start && bk_reader_is_place(reader, before->start + after);
+}
+
+static blk_result pattern_find(api_pattern *self, const bk_pattern_text *where,
     blk_range groups[BLK_PATTERN_GROUPS_MAX], uint32_t *groups_count) {
-    api_pattern *self = pattern_of(pattern);
-    const bk_reader *reader = bk_api_reader(text);
-    const uint32_t size = bk_reader_end(reader).of[BK_SUM_BYTES];
-    BK_ASSERT(groups != NULL);
-    BK_ASSERT(groups_count != NULL);
-    *groups_count = 0;
-    if (!self->is_made || from > size || !bk_reader_is_place(reader, from)) return BLK_INVALID;
-    const bk_pattern_text where = {.pieces = reader, .size_bytes = size, .from = (uint32_t)from};
     uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
-    self->room.steps_left = STEPS_LEAST + ((uint64_t)size * STEPS_PER_BYTE);
-    const bk_match_result found = bk_pattern_match(&self->made, &self->room, &where, places);
+    BK_ASSERT(self->is_made);
+    BK_ASSERT(where->from <= where->size_bytes);
+    self->room.steps_left = STEPS_LEAST + ((uint64_t)where->size_bytes * STEPS_PER_BYTE);
+    const bk_match_result found = bk_pattern_match(&self->made, &self->room, where, places);
     if (found == BK_MATCH_NONE) return BLK_NOTHING_TO_DO;
     if (found == BK_MATCH_GAVE_UP) return BLK_LIMIT_REACHED;
     BK_ASSERT(found == BK_MATCH_FOUND);
@@ -156,6 +164,38 @@ blk_result blk_pattern_find(blk_pattern *pattern, const blk_text *text, uint64_t
     }
     *groups_count = self->made.groups;
     return BLK_OK;
+}
+
+blk_result blk_pattern_find_after(blk_pattern *pattern, const blk_text *text,
+    const blk_pattern_before *before, uint64_t from, blk_range groups[BLK_PATTERN_GROUPS_MAX],
+    uint32_t *groups_count) {
+    api_pattern *self = pattern_of(pattern);
+    const bk_reader *reader = bk_api_reader(text);
+    const blk_pattern_before none = {0};
+    if (before == NULL) before = &none;
+    const blk_piece *first = &before->text;
+    BK_ASSERT(groups != NULL);
+    BK_ASSERT(groups_count != NULL);
+    *groups_count = 0;
+    if (!self->is_made || !bk_api_text_is_good(first->text, first->text_bytes)) return BLK_INVALID;
+    if (!pattern_is_place(reader, before, from)) return BLK_INVALID;
+    const uint64_t size = first->text_bytes + bk_reader_end(reader).of[BK_SUM_BYTES] -
+                          before->start;
+    if (size >= UINT32_MAX) return BLK_LIMIT_REACHED;
+    return pattern_find(self,
+        &(bk_pattern_text){.pieces = reader,
+            .pieces_start = (uint32_t)before->start,
+            .before = {.text = first->text, .size_bytes = (uint32_t)first->text_bytes},
+            .size_bytes = (uint32_t)size,
+            .from = (uint32_t)from},
+        groups, groups_count);
+}
+
+blk_result blk_pattern_find(blk_pattern *pattern, const blk_text *text, uint64_t from,
+    blk_range groups[BLK_PATTERN_GROUPS_MAX], uint32_t *groups_count) {
+    BK_ASSERT(pattern != NULL);
+    BK_ASSERT(text != NULL);
+    return blk_pattern_find_after(pattern, text, NULL, from, groups, groups_count);
 }
 
 uint32_t blk_letter_columns(uint32_t point) {

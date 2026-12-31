@@ -163,8 +163,172 @@ static void no_class_takes_a_line_break(void) {
     TEST_CHECK(wrong == 0);
 }
 
+/// Vim writes a match that takes the end of its line, and goes on in what is written and the rest
+/// of the line. So a line that was joined does not start again.
+static void a_joined_line_does_not_start_again(void) {
+    static const vim_row rows[] = {
+        {"> a\n> b", ":%s/^> \\|\\n//g<CR>", "a> b", 0},
+        {"a\n  b\n  c", ":%s/^\\s\\+\\|\\n//g<CR>", "a  b  c", 0},
+        {"one,\n  two,\n  three", ":%s/^ *\\|,\\n/;/g<CR>", ";one;  two;  three", 0},
+        {"a\n\n\nb", ":%s/^\\n/;/<CR>", "a\n;\nb", 2},
+        {"a\n  \n  \nb", ":%s/^\\s*\\n/-/<CR>", "a\n-  \nb", 2},
+        {"a\nb\nb", ":%s/\\n\\|\\<b/x/g<CR>", "axbxbx", 0},
+        {"a\nb\nc", ":%s/\\n/,/<CR>", "a,b,c,", 0},
+        {"a\nb\na", ":%s/a\\n\\|b/x/<CR>", "xx\nx", 3},
+        {"a\nb b\na", ":%s/a\\n\\|b/x/<CR>", "xx b\nx", 5},
+        {"a\nb\nb", ":%s/\\n\\|\\>/x/g<CR>", "axbxbx", 0},
+        {"a\nb\nb", ":%s/\\n\\|^/x/g<CR>", "xaxbxbx", 0},
+        {"a\nb\nb", ":%s/\\n\\|^b/\\r/g<CR>", "a\n\n\n\n\n", 6},
+        {"a\nb\nb", ":%s/\\n\\|^b/y\\r/g<CR>", "ay\ny\ny\ny\ny\n", 11},
+        {"a\nb\nb", ":%s/\\n\\|^b/\\ry/g<CR>", "a\nyb\nyb\ny", 8},
+        {"a\nab\nb", ":%s/a\\n\\|^a/\\r/g<CR>", "\n\nb\nb", 2},
+        {"a\nb\n\nc\nd", ":%s/\\n\\|^$/-/g<CR>", "a-b--c-d-", 0},
+        {"a\n\n\nb", ":%s/\\n\\zs^/;/g<CR>", "a\n\n\nb", 0},
+        {"a\nb\nc", ":%s/\\n\\zs./x/g<CR>", "a\nx\nx", 4},
+        {"a\nb\nc", ":%s/^.\\n/x/<CR>", "xb\nx", 3},
+        {"a\nb\nc\nd", ":%s/^.\\n/x/g<CR>", "xb\nxd", 3},
+        {"a\nb\nc\nd", ":1,2s/^.\\n/x/<CR>", "xb\nc\nd", 0},
+        {"a\nb\nc\nd", ":1s/^.\\n\\|b/x/g<CR>", "xb\nc\nd", 0},
+        {"a\nb\nc\nd", ":1,2s/\\n\\|^b/x/g<CR>", "axbxc\nd", 0},
+        {"> a\n> b", ":%s/^> \\|\\n//gn<CR>", "> a\n> b", 0},
+    };
+    ROWS(rows);
+}
+
+/// The same, with other ranges and other texts.
+static void a_joined_line_has_what_is_written(void) {
+    static const vim_row rows[] = {
+        {"> a\n> b\nc", ":%s/^> \\|\\n//gn<CR>", "> a\n> b\nc", 0},
+        {"a\n\n\nb", ":%s/^\\n/;/n<CR>", "a\n\n\nb", 0},
+        {"> a\n> b\n> a\n> b", ":g/a/s/^> \\|\\n//g<CR>", "a> b\na> b", 5},
+        {"a\n\n\nb\n\n\nc", ":g/^$/s/^\\n/;/<CR>", "a\n;\nb\n;\nc", 6},
+        {"a \xC3\xA9\n\xCC\x81"
+         "b\nb",
+            ":%s/\\n\\|\\<b/x/g<CR>",
+            "a \xC3\xA9x\xCC\x81"
+            "bxbx",
+            0},
+        {"a b\n b\nb", ":%s/ \\|\\n\\|\\<b/y/g<CR>", "ayyyyyyby", 0},
+        {"foo\nbar\nbaz", ":%s/\\<b\\|\\n/-/g<CR>", "foo--ar--az-", 0},
+        {"foo\nbar\nbaz", ":%s/\\<b\\|\\n/o/g<CR>", "fooobarobazo", 0},
+        {"foo\nbar\nbaz", ":%s/\\<b\\|o\\n//g<CR>", "fobar\naz", 6},
+        {"foo\nbar\nbaz", ":%s/\\>\\|o\\n//g<CR>", "fobar\nbaz", 6},
+        {"a\nb", ":%s/\\n\\|\\%^b/x/g<CR>", "axbx", 0},
+        {"a\nb", ":%s/\\%^a\\n\\|\\%^b//g<CR>", "", 0},
+        {"a\nb", ":%s/\\%^a\\n\\|^b//g<CR>", "", 0},
+        {"a\nb\nc", ":%s/^a\\n\\|^b\\n\\|^c//g<CR>", "", 0},
+        {"a\n\nb", ":%s/\\n\\|\\_^b/x/g<CR>", "axxbx", 0},
+        {"  a\n  b\n  c", ":2,3s/^ *\\|\\n//g<CR>", "  a\nb  c", 4},
+        {"a\n  b\n  c", ":%s/\\n\\|\\%^\\|^ */x/g<CR>", "xax  bx  cx", 0},
+        {"one\n  two\n\tthree\nfour", ":%s/^\\s*\\|\\n/ /g<CR>", " one   two \tthree four ", 1},
+        {"foo\nfoo bar\nfoo", ":%s/\\n\\|\\<foo\\>/,/g<CR>u", "foo\nfoo bar\nfoo", 0},
+        {"a\nb", ":%s/\\%^b\\|a\\n/x/g<CR>", "xb", 0},
+        {"\nb\nb", ":%s/^b\\|^\\n/x/g<CR>", "xb\nx", 3},
+        {"\nb\nb", ":%s/^b\\|^\\n//g<CR>", "\n", 1},
+        {"a\nbb\nb\nb", ":g/a/.,+1s/\\n\\|\\<b/x/g<CR>", "axbbxb\nb", 0},
+        {"a\nb\nb", ":%s/\\n\\|\\<b/x/g<CR>u:&&<CR>", "axb\nb", 0},
+        {"a\nb\nb", ":%s/\\n\\|\\<b/x/gn<CR>", "a\nb\nb", 0},
+    };
+    ROWS(rows);
+}
+
+/// A look behind sees what was put there, also in the line above, which Vim writes before.
+static void a_look_behind_sees_what_is_written(void) {
+    static const vim_row rows[] = {
+        {"a\nb\nb", ":%s/\\n\\|\\(a\\n\\)\\@<=b/x/g<CR>", "axbxbx", 0},
+        {"a\nb\nb", ":%s/\\n\\|\\(x\\)\\@<=b/x/g<CR>", "axxxxx", 0},
+        {"a\nb\nb", ":%s/\\n\\|\\(x\\)\\@<=b/[\\1]/g<CR>", "a[]b[]b[]", 0},
+        {"a\nb\nb", ":%s/\\n\\|\\(a\\n\\)\\@<=b/[\\1]/g<CR>", "a[]b[]b[]", 0},
+        {"a\nb\nb", ":%s/\\n\\|\\(\\]\\)\\@<=b/[\\1]/g<CR>", "a[][]][][]][]", 0},
+        {"foo\nbar\nbaz", ":%s/\\(^.*\\)\\@<=b\\|\\n/-/g<CR>", "foo--ar--az-", 0},
+        {"foo\nbar\nbaz", ":%s/\\(^f.*\\)\\@<=b\\|\\n/-/g<CR>", "foo--ar--az-", 0},
+        {"foo\nbar\nbaz", ":%s/\\(^b.*\\)\\@<!b\\|\\n/-/g<CR>", "foo--ar--az-", 0},
+        {"zz\nfoo\nbar\nbaz", ":2,$s/\\(zz\\nf.*\\)\\@<=b\\|\\n/-/g<CR>", "zz\nfoo--ar--az-", 3},
+        {"zz\nfoo\nbar\nbaz", ":2,$s/\\(zz\\nf.*\\)\\@<=b\\|\\n/-/g<CR>u", "zz\nfoo\nbar\nbaz", 0},
+        {"a\nb", ":%s/a\\|\\(x\\n\\)\\@<=b/x/<CR>", "x\nx", 2},
+        {"a\nb", ":%s/a\\|\\(a\\n\\)\\@<=b/x/<CR>", "x\nb", 0},
+        {"a\nb", ":%s/a\\|\\(a\\n\\)\\@<=b/x/g<CR>", "x\nb", 0},
+        {"a\nb\nb", ":%s/a\\|\\(x\\n\\)\\@<=b/x/g<CR>", "x\nx\nx", 4},
+        {"a\nb\nb", ":%s/a\\|\\(x\\n\\)\\@<!b/x/g<CR>", "x\nb\nx", 4},
+        {"abb", ":%s/a\\|\\(x\\)\\@<=b/x/g<CR>", "xbb", 0},
+        {"abb", ":%s/a\\|\\(a\\)\\@<=b/x/g<CR>", "xxb", 0},
+        {"a\nb\nb", ":g/./s/a\\|\\(x\\n\\)\\@<=b/x/g<CR>", "x\nx\nx", 4},
+        {"a\nabb\nc", ":%s/\\n\\|a\\|\\(x\\)\\@<=b/x/g<CR>", "xxxbbxcx", 0},
+        {"a\nabb\nc", ":%s/\\n\\|a\\|\\(a\\)\\@<=b/x/g<CR>", "xxxxbxcx", 0},
+        {"a\nabb\nc", ":%s/\\n\\|a\\|\\(xa\\)\\@<=b/x/g<CR>", "xxxxbxcx", 0},
+        {"a\nabb\nbc", ":%s/\\n\\|a\\|\\(xab*\\)\\@<=b/x/g<CR>", "xxxxxxbcx", 0},
+        {"a\nabb\nbc", ":%s/\\n\\|a\\|\\(xxbbx\\)\\@<=b/x/g<CR>", "xxxbbxxcx", 0},
+        {"ab\nab\nab", ":%s/\\n\\|\\(b-\\)\\@<=a/\\=submatch(1).'-'/g<CR>", "ab-b--b-b--b-", 0},
+        {"a,b\nc", ":%s/\\(,.*\\)\\@<=\\(b\\|c\\)\\|\\n/\\U\\1\\2/g<CR>", "a,,B,,BC", 0},
+        {"a\nb\nc", ":1,2s/a\\|\\(x\\n\\)\\@<=[bc]/x/<CR>", "x\nx\nc", 2},
+    };
+    ROWS(rows);
+}
+
+/// And so it is with the flag `c`.
+static void a_question_goes_on_as_without_it(void) {
+    static const vim_row rows[] = {
+        {"> a\n> b", ":%s/^> \\|\\n//gc<CR>yyy", "a> b", 0},
+        {"> a\n> b", ":%s/^> \\|\\n//gc<CR>ya", "a> b", 0},
+        {"> a\n> b", ":%s/^> \\|\\n//gc<CR>a", "a> b", 0},
+        {"> a\n> b", ":%s/^> \\|\\n//gc<CR>nyyy", "> a> b", 0},
+        {"> a\n> b", ":%s/^> \\|\\n//gc<CR>yny", "a\nb", 3},
+        {"> a\n> b", ":%s/^> \\|\\n//gc<CR>nna", "> a\nb", 4},
+        {"a\n\n\nb", ":%s/^\\n/;/c<CR>yyy", "a\n;\nb", 2},
+        {"a\n\n\nb", ":%s/^\\n/;/c<CR>a", "a\n;\nb", 2},
+        {"a\nb\nb", ":%s/a\\|\\(x\\n\\)\\@<=b/x/gc<CR>yyy", "x\nx\nx", 4},
+        {"a\nb\nb\nb", ":%s/\\n\\|\\(\\(x\\)\\)\\@<=b/<\\1\\2>x/gc<CR>yyyyy",
+            "a<>x<xx>x<>x<xx>x<>xb", 20},
+        {"a\nb\nb\nb", ":%s/\\n\\|\\(\\(x\\)\\)\\@<=b/<\\1\\2>x/gc<CR>yya",
+            "a<>x<xx>x<>x<xx>x<>x<xx>x<>x", 0},
+        {"a\nb\nb", ":%s/a\\|\\(x\\n\\)\\@<=b/x/c<CR>yyy", "x\nx\nx", 4},
+        {"a\nb\nb", ":%s/a\\|\\(x\\n\\)\\@<=b/x/c<CR>ya", "x\nx\nx", 4},
+        {"a\nb\nb", ":%s/a\\|\\(x\\n\\)\\@<=b/x/c<CR>nya", "a\nb\nb", 0},
+    };
+    ROWS(rows);
+}
+
+/// Only the last letters of a long text are kept, and where it is cut nothing starts.
+static void a_long_text_goes_before_too(void) {
+    static const char *const letters[] = {"a", "\xC3\xA9", "\xE4\xB8\xAD", "\xF0\x9F\x98\x80"};
+    static const struct {
+        const char *keys;
+        const char *after; // What there is in place of the second line and of the third one.
+    } cases[] = {
+        {":%s/\\n\\|^b/-/g<CR>", "-bc-bc-"},
+        {":%s/\\n\\|\\(-\\)\\@<=b/x/g<CR>", "xbcxbcx"},
+        {":%s/\\n\\|\\(-\\)\\@<=b/-/g<CR>", "--c--c-"},
+        {":%s/\\n\\|\\(\\<.\\)\\@<=b/-/g<CR>", "-bc-bc-"},
+        {":%s/\\n\\|\\(^.\\{,9}\\)\\@<=b/-/g<CR>", "-bc-bc-"},
+    };
+    static char text[8192];
+    static char after[8192];
+    static char wanted[8192];
+    for (uint32_t size = 1000; size < 1100; size += 3) {
+        const char *letter = letters[size % 4U];
+        text[0] = '\0';
+        // The first letter of the line is another one, and it is not among the ones that are kept.
+        test_text_add(text, sizeof(text), "z");
+        for (uint32_t at = 0; at < size; at += 1) test_text_add(text, sizeof(text), letter);
+        for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+            const size_t line = strlen(text);
+            (void)snprintf(wanted, sizeof(wanted), "%s%s", text, cases[index].after);
+            test_text_add(text, sizeof(text), "\nbc\nbc");
+            vim_world world;
+            vim_world_open(&world, vim_piece(text), 0, (vim_world_size){0});
+            TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
+            (void)vim_world_text(&world, after, sizeof(after));
+            TEST_CHECK(strcmp(after, wanted) == 0);
+            vim_world_close(&world);
+            text[line] = '\0';
+        }
+    }
+}
+
 int main(void) {
-    static const test_case cases[] = {
-        TEST_CASE(a_line_break_is_no_control_letter), TEST_CASE(no_class_takes_a_line_break)};
+    static const test_case cases[] = {TEST_CASE(a_line_break_is_no_control_letter),
+        TEST_CASE(no_class_takes_a_line_break), TEST_CASE(a_joined_line_does_not_start_again),
+        TEST_CASE(a_joined_line_has_what_is_written), TEST_CASE(a_look_behind_sees_what_is_written),
+        TEST_CASE(a_question_goes_on_as_without_it), TEST_CASE(a_long_text_goes_before_too)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

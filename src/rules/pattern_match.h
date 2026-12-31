@@ -48,6 +48,8 @@ typedef struct bk_pattern_room {
     // The last letter that the last match looked at, or the end of the text if it looked whether it
     // was there: what comes after that letter does not change the answer.
     uint32_t reach;
+    // Of the run that has the room: the start of its text, which goes before the pieces.
+    bk_chunk before;
     // The marks of a pattern that did not match in the rest of a text, for its next start there.
     const bk_pattern_op *kept; // Of that pattern. NULL for none.
     uint32_t kept_size;
@@ -73,6 +75,9 @@ typedef struct bk_pattern_text {
     // Then the text goes from `pieces_start` on. It does not change while it is used.
     const bk_reader *pieces;
     uint32_t pieces_start;
+    // With `pieces`: letters that go before them, and are of the text as the others. The places are
+    // counted from their start, and `size_bytes` has them too. Not for a pattern line by line.
+    bk_chunk before;
     uint32_t size_bytes;
     uint32_t from;    // Between two letters. What is before can be looked at.
     bool is_anchored; // It starts there, or there is no match.
@@ -98,7 +103,7 @@ typedef struct bk_pattern_run {
     const uint8_t *window; // The part of the text that it has now.
     uint32_t window_first;
     uint32_t window_bytes;
-    uint32_t pieces_start;
+    uint32_t pieces_start; // Where the text would start in them. With `before` it may wrap around.
     uint32_t size;
     uint32_t start; // Where it tries to match.
     uint32_t op;

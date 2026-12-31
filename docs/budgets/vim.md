@@ -154,6 +154,12 @@ a view it takes two more, at the cursor that it shows.
 - **Patterns.** `patterns.c` translates the magic of Vim to JavaScript, and `blk_pattern` of the core runs it. There is no
   other engine of patterns (ADR 0012). `\<` and `\>` ask `letters.c` what each letter is, as `w` does, and are 6 bytes of
   pattern each. With the letters of every script written in the pattern they were 20 KiB, and the fourth one did not fit.
+- **What `:s` writes, while it looks.** It finds all its matches first, and writes them at once: all or none. Vim writes each
+  line before it looks at the next one, so its pattern sees a line that was joined, and the line above as it is by then.
+  `behind.c` has that text without writing it: 2 KiB of the room of the key with the last letters, made of the edits that
+  wait, and `blk_pattern_find_after` looks in it and then in the document. Only a pattern that may take the end of a line and has
+  `^`, `\<`, `\>` or a look behind needs it. It costs the same for each match, whatever is before, and a look behind makes it look
+  twice from a line that changes: once in what is left of it, and once from the next line.
 
 - **The object of a tag.** `it` and `at` read from 128 bytes before the cursor, by the pieces of the document, up to the pair
   that they look for. The tags that are open at the cursor say which one it is. If one from before may change the answer, they
@@ -195,7 +201,7 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 | `normal.c`, `prefixed.c`, `operators.c`, `regions.c`, `blocks.c`, `shift.c`, `wrap.c`, `numbers.c`, `put.c`, `undo.c`, `undo_far.c`, `last_line.c`, `repeat.c`, `area_keys.c` | Normal mode |
 | `insert*.c`, `visual.c`, `follow.c` | The other modes, and what the app changed by itself |
 | `patterns*.c`, `matches.c`, `values.c`, `search*.c`, `seek.c`, `histories.c` | Search |
-| `line.c`, `ex*.c`, `substitute.c`, `global.c`, `sort.c`, `options*.c` | The command line |
+| `line.c`, `ex*.c`, `substitute.c`, `behind.c`, `global.c`, `sort.c`, `options*.c` | The command line |
 | `screen.c`, `screen_rows.c`, `screen_scroll.c`, `folds.c` | The rows that are seen, and scrolling |
 | `surround*.c`, `comments.c`, `extensions.c` | What plugins do in Vim |
 

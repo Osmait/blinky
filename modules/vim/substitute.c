@@ -2,6 +2,7 @@
 #define BLK_UNSTABLE
 #include "base/assert.h"
 
+#include "vim/behind.h"
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/ex.h"
@@ -227,6 +228,13 @@ typedef struct substitute_walk {
     bool is_global;
     bool only_looks; // Nothing is written, so no line is joined with the next one.
     bool has_breaks; // The pattern may take the end of a line.
+    // What there will be before a place, as Vim has it when it looks there: with all that was
+    // written up to the last line that was joined, and in the lines above.
+    bk_vim_behind *behind;       // NULL if it is the same for the pattern.
+    const bk_vim_before *before; // The one of now, or NULL if it is the document.
+    bool looks_behind;           // It sees more of it than a letter.
+    bool is_joined;              // `from` is where the rest of a joined line starts.
+    bool has_written;            // Something of this line will be written, and `before` has it not.
 } substitute_walk;
 
 /// Whether what goes after a `\_` makes it a place, as `\_^` and `\_$`, which takes nothing.
@@ -247,6 +255,30 @@ static bool substitute_may_break(bk_vim_text pattern) {
         if (pattern.bytes[at] == '_' && !substitute_is_place(pattern, at + 1U)) return true;
     }
     return false;
+}
+
+/// Whether what goes before a place says if the pattern is there.
+static bool substitute_has_behind(bk_vim_text pattern) {
+    BK_ASSERT(pattern.bytes != NULL);
+    BK_ASSERT(pattern.size > 0);
+    return bk_vim_text_find(pattern, 0, '^') < pattern.size ||
+           bk_vim_text_find(pattern, 0, '<') < pattern.size ||
+           bk_vim_text_find(pattern, 0, '>') < pattern.size;
+}
+
+/// Keeps what is written while it goes through the matches, if the pattern needs it.
+static void substitute_open_behind(bk_vim_window *window, substitute_walk *walk,
+    bk_vim_behind *behind, const bk_vim_edits *edits, bk_vim_text pattern) {
+    BK_ASSERT(walk->behind == NULL);
+    BK_ASSERT(edits->count == 0);
+    const bool may_break = substitute_may_break(pattern) ||
+                           bk_vim_text_find(pattern, 0, '\n') < pattern.size ||
+                           bk_vim_text_find(pattern, 0, '~') < pattern.size;
+    if (walk->only_looks || window->vim->options.is_javascript) return;
+    if (!may_break || !substitute_has_behind(pattern)) return;
+    *behind = bk_vim_behind_open(window, edits);
+    walk->behind = behind;
+    walk->looks_behind = bk_vim_text_find(pattern, 0, '@') < pattern.size;
 }
 
 /// Where the `]` of a `[` is, or the same place if it has none.
@@ -332,6 +364,7 @@ static void substitute_after(
     if (is_long && !walk->only_looks) {
         // The line where it ends is now the one where it starts, and the rest of it is looked at.
         walk->next = bk_vim_break_after(window, match->end) + 1U;
+        walk->is_joined = true;
     } else if (is_long || !walk->is_global ||
                (!walk->has_breaks && match->end + 1U == walk->next)) {
         const uint32_t next = walk->next < size ? walk->next : size;
@@ -354,12 +387,41 @@ static void substitute_after(
     walk->end = match->end;
 }
 
+/// Makes ready what there is before the place where it looks. Who has a match writes it before it
+/// asks for the next one.
+static void substitute_look_behind(const bk_vim_window *window, substitute_walk *walk) {
+    if (walk->behind == NULL) return;
+    BK_ASSERT(walk->from <= bk_vim_size(window));
+    const bool is_after = walk->looks_behind && walk->has_written && walk->from >= walk->next;
+    if (!walk->is_joined && !is_after) return;
+    walk->before = bk_vim_behind_at(window, walk->behind, walk->from);
+    walk->is_joined = false;
+    walk->has_written = false;
+    BK_ASSERT(walk->before->start == walk->from);
+}
+
+/// Whether what was found is after the line of now, and that one changes: then the next line may
+/// have another one before it, which sees what is written.
+static bool substitute_goes_down(
+    substitute_walk *walk, bk_vim_found found, const bk_vim_match *match) {
+    BK_ASSERT(!walk->is_joined || walk->behind == NULL);
+    if (walk->behind == NULL || !walk->looks_behind || !walk->has_written) return false;
+    if (found == BK_VIM_FOUND_SLOW || walk->next > walk->limit) return false;
+    if (found == BK_VIM_FOUND_ONE && match->start < walk->next) return false;
+    BK_ASSERT(walk->from < walk->next);
+    walk->from = walk->next;
+    return true;
+}
+
 /// The next match that counts. False if there are no more, or if nobody knows: `is_slow`.
 static bool substitute_next(bk_vim_window *window, substitute_walk *walk, bk_vim_match *match) {
     const uint32_t size = bk_vim_size(window);
     BK_ASSERT(walk->limit <= size);
     while (walk->from <= size) {
-        const bk_vim_found found = bk_vim_match_next(window, walk->from, match);
+        substitute_look_behind(window, walk);
+        if (window->vim->scratch.is_full) break;
+        const bk_vim_found found = bk_vim_match_next_after(window, walk->before, walk->from, match);
+        if (substitute_goes_down(walk, found, match)) continue;
         const bool is_ahead = found == BK_VIM_FOUND_ONE && match->start > walk->limit;
         walk->is_slow = found == BK_VIM_FOUND_SLOW;
         if (found == BK_VIM_FOUND_NONE) walk->ahead = BK_VIM_NOWHERE;
@@ -373,6 +435,8 @@ static bool substitute_next(bk_vim_window *window, substitute_walk *walk, bk_vim
         }
         walk->last = match->end;
         substitute_in_line(window, walk, match->start, size);
+        if (walk->is_new && !walk->looks_behind) walk->before = NULL; // The line has its own start.
+        walk->has_written = true;
         substitute_after(window, walk, match);
         return true;
     }
@@ -439,31 +503,44 @@ static uint32_t substitute_until(const bk_vim_window *window, uint32_t end, bool
     return keeps_end && end == size ? size - 1U : end;
 }
 
+/// Adds the edit of a match. False if the replacement makes no sense.
+static bool substitute_add(bk_vim_window *window, bk_vim_edits *edits, const bk_vim_match *match,
+    bk_vim_text replacement, bool keeps_end) {
+    bk_vim_text text = {0};
+    BK_ASSERT(match->start <= match->end);
+    if (!bk_vim_match_expand(window, match, replacement, &text)) return false;
+    const uint32_t end = substitute_until(window, match->end, keeps_end);
+    BK_ASSERT(match->start <= end);
+    bk_vim_edits_add(edits, match->start, end, text);
+    return true;
+}
+
 /// Changes, or only counts, all the matches.
-static bool substitute_all(bk_vim_window *window, substitute_walk *walk, const substitute_how *how,
-    bk_vim_text replacement) {
+static bool substitute_all(bk_vim_window *window, const substitute_walk *start,
+    const substitute_how *how, bk_vim_text replacement) {
+    substitute_walk walk = *start; // It goes through the edits of here.
     const uint32_t used = window->vim->scratch.used;
-    const uint32_t first = walk->from;
-    const uint32_t after = bk_vim_size(window) - walk->limit;
+    const uint32_t first = walk.from;
+    const uint32_t after = bk_vim_size(window) - walk.limit;
     bk_vim_edits edits = bk_vim_edits_open(window);
     edits.are_replaced = true;
     edits.line = BK_VIM_EDITS_OF_FIRST;
     bk_vim_match match = {0};
+    bk_vim_behind behind = {0};
+    substitute_open_behind(
+        window, &walk, &behind, &edits, bk_vim_kept_text(&window->vim->search.sub_pattern));
     uint32_t count = 0;
     uint32_t lines = 0;
-    while (!window->vim->scratch.is_full && substitute_next(window, walk, &match)) {
+    while (!window->vim->scratch.is_full && substitute_next(window, &walk, &match)) {
         count += 1;
-        if (walk->is_new) lines += 1;
+        if (walk.is_new) lines += 1;
         if (how->only_counts) continue;
-        bk_vim_text text = {0};
-        if (!bk_vim_match_expand(window, &match, replacement, &text)) return false;
-        const uint32_t end = substitute_until(window, match.end, how->keeps_end);
-        bk_vim_edits_add(&edits, match.start, end, text);
+        if (!substitute_add(window, &edits, &match, replacement, how->keeps_end)) return false;
     }
     BK_ASSERT(lines <= count);
     if (window->vim->scratch.is_full) return false;
     // In a `:g`, a line in doubt does not stop the others: it has the ones that were found.
-    if (walk->is_slow && !bk_vim_match_slow(window) && !bk_vim_ex_in_global(window)) return false;
+    if (walk.is_slow && !bk_vim_match_slow(window) && !bk_vim_ex_in_global(window)) return false;
     if (count == 0) {
         // One line of a `:g` without it is no reason to stop.
         if (how->may_fail || bk_vim_ex_in_global(window)) return true;
@@ -532,6 +609,7 @@ static substitute_walk substitute_rest(const bk_vim_window *window, bool puts) {
         .next = bk_vim_break_after(window, match->start) + 1U,
         .is_global = confirm->is_global,
         .only_looks = !puts,
+        .has_written = puts,
         .has_breaks = substitute_has_breaks(bk_vim_kept_text(&confirm->pattern))};
     substitute_after(window, &walk, match);
     walk.only_looks = false;
@@ -556,14 +634,15 @@ static bool substitute_put(bk_vim_window *window, bool is_all) {
     edits.are_replaced = true;
     edits.line = confirm->done == 0 ? BK_VIM_EDITS_OF_FIRST : BK_VIM_EDITS_OF_NONE;
     bk_vim_match match = confirm->match;
+    bk_vim_behind behind = {0};
+    if (is_all) {
+        substitute_open_behind(window, &walk, &behind, &edits, bk_vim_kept_text(&confirm->pattern));
+    }
     bool goes_on = true;
     BK_ASSERT(confirm->match.end <= bk_vim_size(window));
     if (is_all && !substitute_ready(window)) return false;
     while (goes_on) {
-        bk_vim_text text = {0};
-        if (!bk_vim_match_expand(window, &match, replacement, &text)) return false;
-        const uint32_t end = substitute_until(window, match.end, confirm->keeps_end);
-        bk_vim_edits_add(&edits, match.start, end, text);
+        if (!substitute_add(window, &edits, &match, replacement, confirm->keeps_end)) return false;
         if (window->vim->scratch.is_full) return false;
         goes_on = is_all && substitute_next(window, &walk, &match);
     }
@@ -580,7 +659,7 @@ static bool substitute_put(bk_vim_window *window, bool is_all) {
     return true;
 }
 
-/// A match of before an edit that ends before it.
+/// A match of before an edit that ends before it. What was behind it is in the document now.
 static void substitute_shift(bk_vim_match *match, int64_t moved) {
     BK_ASSERT((int64_t)match->start + moved >= 0);
     BK_ASSERT(match->start <= match->end);
@@ -588,18 +667,35 @@ static void substitute_shift(bk_vim_match *match, int64_t moved) {
     match->end = (uint32_t)((int64_t)match->end + moved);
     for (uint32_t index = 0; index < 10U; index += 1) {
         if (match->starts[index] == BK_VIM_NOWHERE) continue;
-        match->starts[index] = (uint32_t)((int64_t)match->starts[index] + moved);
-        match->ends[index] = (uint32_t)((int64_t)match->ends[index] + moved);
+        const int64_t start = (int64_t)match->starts[index] + moved;
+        const int64_t end = (int64_t)match->ends[index] + moved;
+        BK_ASSERT(start >= match->behind_starts[index]);
+        BK_ASSERT(end >= match->behind_ends[index]);
+        match->starts[index] = (uint32_t)(start - match->behind_starts[index]);
+        match->ends[index] = (uint32_t)(end - match->behind_ends[index]);
+        match->behind_starts[index] = 0;
+        match->behind_ends[index] = 0;
     }
+    match->behind = (bk_vim_text){0};
 }
 
 /// Goes to the match after this one, which is changed or not. The next one is looked for before the
-/// change, so that `^` is not true again after it.
+/// change, so that `^` is not true again after it. After a join it is, if nothing goes before.
 static bool substitute_go_on(bk_vim_window *window, bool puts) {
     bk_vim_confirm *confirm = &window->confirm;
     substitute_walk walk = substitute_rest(window, puts);
     bk_vim_match next = {0};
     if (!substitute_ready(window)) return false;
+    bk_vim_edits edits = bk_vim_edits_open(window);
+    bk_vim_behind behind = {0};
+    if (puts) {
+        substitute_open_behind(window, &walk, &behind, &edits, bk_vim_kept_text(&confirm->pattern));
+    }
+    const bk_vim_text replacement = bk_vim_kept_text(&confirm->replacement);
+    if (walk.behind != NULL &&
+        !substitute_add(window, &edits, &confirm->match, replacement, confirm->keeps_end)) {
+        return false;
+    }
     const bool has_next = substitute_next(window, &walk, &next);
     const int64_t size = bk_vim_size(window);
     // One that stays may have another one inside, from its second line on.

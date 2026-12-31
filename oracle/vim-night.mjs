@@ -62,6 +62,9 @@ const CONTROLS = ['[[:cntrl:]]', '[\\x00-\\x1f]', '[\\t- ]', '[^\\x0a]\\+', '\\%
 const pattern = () => one(['a', 'o', 'one', '\\w\\+', '^', '$', '\\<lt>\\w', '[aeo]', '.', '\\s*$', 'x*', '\\d\\+', '\\(o\\)\\(.\\)', 'é', ',', '^\\s*',
 	'\\v', '\\c', '\\g', '\\j\\|\\0', '\\%#=1o', 'o\\%C', 'o\\{,2000}', '.\\{1001,}',
 	...SIGNED, ...CONTROLS]);
+/** What takes the end of a line, or sees the line before, beside what is only at the start of something: it is of the text as it is written. */
+const joining = () => one(['\\n\\|^ *', '^\\n', '^\\s*\\n', '^\\w\\n\\|^o', '\\n\\|\\<lt>o', '\\<lt>\\w\\|\\n', 'e\\n\\|\\<lt>', '\\(^o.*\\)\\@<lt>=e\\|\\n', '\\(Z\\)\\@<lt>!o\\|\\n',
+	'o\\|\\(Z.*\\n\\)\\@<lt>=[ae]', 'o\\|\\(o.*\\n\\)\\@<lt>!a']);
 /** Several words, each one whole or up to one of its ends. */
 const whole = () => Array.from({ length: 1 + pick(4) }, () => one(['\\<lt>', '\\<lt>', '']) + one(['one', 'two', 'a', '\\w\\+', '日本', 'é', '\\k\\+', '.']) + one(['\\>', '\\>', '']))
 	.join(one(['\\|', '\\|', '\\s*', '\\s\\+', '.']));
@@ -119,6 +122,8 @@ const kinds = [
 		return `:${range()}s${blanks()}/${what}/${by}/${one(['', 'g', '', 'g', 'gi', 'n'])}${note()}<CR>`;
 	}],
 	[3, () => `:${range()}s/${whole()}/${other()}/${one(['', 'g'])}<CR>`],
+	[2, () => `:${range()}s/${joining()}/${one(['Z', '', '-', '\\r', 'Z\\r', 'o'])}/${one(['', 'g', 'g', 'g'])}<CR>`],
+	[1, () => `:${range()}s/${joining()}/${one(['Z', '', '-', '\\r'])}/${one(['c', 'gc', 'gc'])}<CR>${many(3, () => 'y')}a<Esc>`],
 	[1, () => `${one(['/', '?'])}${whole()}<CR>${one(['', 'x', 'dgn', 'n'])}`],
 	[3, () => `:${one(['1,2', '2,3', '1,$'])}${skipped()}${one(['d', 's/o/X/', 'g/o/d', '>', 'j', 't.'])}${note()}<CR>`],
 	[3, () => `:${range()}${one(['d', 'y', 'j', '>', '<lt>', 't.', 't0', 'm0', 'm$', 'sort', 'sort!', 'sort u', 'sort n', 'sort /o\\|a/', 'sort! #o\\|\\d# r', 'sort ,o,u', 'j!', 'd a', 'y b', 'normal! x'])}${note()}<CR>`],

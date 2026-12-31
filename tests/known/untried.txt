@@ -54,6 +54,7 @@ blk_lsp_value_integer
 blk_pattern_create
 blk_pattern_destroy
 blk_pattern_find
+blk_pattern_find_after
 blk_pattern_set
 blk_pattern_words_set
 
