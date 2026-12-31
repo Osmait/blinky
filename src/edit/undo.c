@@ -174,6 +174,21 @@ const bk_selection *bk_undo_side(
     return &undo->selections[is_before ? group->before_at : group->after_at];
 }
 
+bk_undo_kept bk_undo_keep(bk_undo *undo, const bk_cursor *cursors, uint32_t count) {
+    BK_ASSERT(count > 0);
+    BK_ASSERT(undo->selections_max > 0);
+    uint32_t at = 0;
+    const uint64_t start = undo_write(undo, cursors, count, &at);
+    return (bk_undo_kept){.start = start, .at = at, .count = start == UINT64_MAX ? 0 : count};
+}
+
+const bk_selection *bk_undo_kept_get(const bk_undo *undo, const bk_undo_kept *kept) {
+    BK_ASSERT(kept->at < undo->selections_max);
+    BK_ASSERT(kept->count <= undo->selections_max);
+    if (kept->count == 0 || !undo_is_kept(undo, kept->start)) return NULL;
+    return &undo->selections[kept->at];
+}
+
 void bk_undo_renumber(bk_undo *undo, uint64_t content_after, uint64_t content_now) {
     BK_ASSERT(undo->groups_count > 0);
     BK_ASSERT(content_now >= content_after);

@@ -63,6 +63,41 @@ static bool find_is_locking(const sim *self) {
     return blk_document_edit_room(document, &nothing, 0, 0, NULL) == BLK_BUSY;
 }
 
+static sim_cursors find_cursors(const sim *self) {
+    blk_editor *editor = self->finding_at->editor;
+    blk_editor_settings settings = {.size = sizeof(settings)};
+    sim_cursors now = {.count = 0};
+    TEST_CHECK(blk_editor_settings_get(editor, &settings) == BLK_OK);
+    now.limit = settings.cursors_limit;
+    now.flags = settings.flags & ~BLK_SETTING_READ_ONLY;
+    now.count = blk_editor_selections(editor, now.of, SIM_CURSORS_MAX);
+    if (now.count > SIM_CURSORS_MAX) now.count = 0;
+    return now;
+}
+
+static uint64_t find_cursors_hash(const sim_cursors *now) {
+    return sim_hash((const uint8_t *)now->of, sizeof(now->of[0]) * now->count) ^ now->count;
+}
+
+/// Something is replacing all from now on, or was refused at once.
+static void find_replacing(sim *self, bool is_replacing) {
+    self->is_replacing = is_replacing;
+    self->replaced_from = self->finding_at->of->model.content;
+    self->replaced_cursors = find_cursors(self);
+    self->replaced_seen = find_cursors_hash(&self->replaced_cursors);
+}
+
+/// One that was refused is as if nobody had asked for it, so the cursors are where they were.
+/// Nobody knows it if something else moved them between two of its steps.
+static void find_refused_look(const sim *self) {
+    const sim_cursors *before = &self->replaced_cursors;
+    const sim_cursors now = find_cursors(self);
+    if (before->count == 0 || now.limit != before->limit || now.flags != before->flags) return;
+    sim_say(self, "  refused, with %u cursors", before->count);
+    TEST_CHECK(now.count == before->count);
+    TEST_CHECK(find_cursors_hash(&now) == find_cursors_hash(before));
+}
+
 /// Replacing all is one step of undo, whatever came between its rounds. Only right after the last
 /// one: later there may be others.
 static void find_replaced_look(sim *self) {
@@ -72,7 +107,10 @@ static void find_replaced_look(sim *self) {
     self->is_replacing = false;
     blk_finding_state state = {.size = sizeof(state)};
     TEST_CHECK(blk_finding_get(self->finding, &state) == BLK_OK);
-    if (state.result != BLK_OK) TEST_CHECK(of->model.content == self->replaced_from);
+    if (state.result != BLK_OK) {
+        TEST_CHECK(of->model.content == self->replaced_from);
+        find_refused_look(self);
+    }
     if (of->model.content == self->replaced_from) return;
     find_undone(self, false);
     if (!self->has_ended && of->model.content == self->replaced_from) find_undone(self, true);
@@ -119,16 +157,24 @@ void sim_do_find(sim *self) {
         SIM_BIT(BLK_LIMIT_REACHED) | SIM_BIT(BLK_BUSY));
 }
 
-/// Some steps of what goes on now, and the others later.
-static void find_event(sim *self, const sim_event *event) {
-    if (!find_is_open(self)) return;
-    const uint32_t is_done = blk_finding_step(self->finding, features_work(self, 2000));
+/// A step of what goes on now. False if there are no more, or if the run ended.
+static bool find_step(sim *self, uint32_t work) {
+    sim_cursors cursors = find_cursors(self);
+    if (find_cursors_hash(&cursors) != self->replaced_seen) self->replaced_cursors.count = 0;
+    const uint32_t is_done = blk_finding_step(self->finding, work);
+    cursors = find_cursors(self);
+    self->replaced_seen = find_cursors_hash(&cursors);
     sim_done(self, "blk_finding_step");
-    if (self->has_ended) return;
+    if (self->has_ended) return false;
     find_state_look(self);
     find_replaced_look(self);
-    if (self->has_ended) return;
-    if (is_done == 0) sim_later(self, find_event, event->who, 0);
+    return is_done == 0 && !self->has_ended;
+}
+
+/// Some steps now, and the others later.
+static void find_event(sim *self, const sim_event *event) {
+    if (!find_is_open(self) || !find_step(self, features_work(self, 2000))) return;
+    sim_later(self, find_event, event->who, 0);
 }
 
 void sim_do_find_go(sim *self) {
@@ -153,15 +199,31 @@ void sim_do_find_go(sim *self) {
     }
     const uint32_t kind = kinds[sim_choose(self, 7)];
     const blk_result done = blk_finding_do(self->finding, kind, sim_choose(self, 8));
-    self->is_replacing = done == BLK_OK && kind == BLK_FINDING_REPLACE_ALL && find_is_locking(self);
-    self->replaced_from = self->finding_at->of->model.content;
+    find_replacing(
+        self, done == BLK_OK && kind == BLK_FINDING_REPLACE_ALL && find_is_locking(self));
     sim_say(self, "  find command %u", kind);
     sim_did(self, "blk_finding_do", done, USUAL | SIM_BIT(BLK_INVALID) | SIM_BIT(BLK_UNSUPPORTED));
     sim_later(self, find_event, 0, 0);
 }
 
+static void find_read_only_event(sim *self, const sim_event *event) {
+    sim_editor *editor = sim_editor_of(self, event->who);
+    if (editor != NULL) sim_read_only_change(self, editor);
+}
+
+/// After some steps the editor becomes read-only, or the other way, and later it is as before.
+static void find_interrupt(sim *self) {
+    sim_editor *editor = self->finding_at;
+    const uint32_t work = 1U + sim_choose(self, 32);
+    for (uint32_t turn = sim_choose(self, 32); turn > 0; turn -= 1) {
+        if (!find_step(self, work)) return;
+    }
+    sim_read_only_change(self, editor);
+    sim_later(self, find_read_only_event, editor->number, 0);
+}
+
 /// Replaces a letter that the text has, in short parts, so that there is time for something else
-/// between two rounds.
+/// between two rounds. Sometimes there are several cursors, or it is refused in the middle.
 void sim_do_replace_all(sim *self) {
     static const char *const others[] = {"", "x", "foo foo", "a\nb"};
     const uint32_t other = sim_choose(self, 4);
@@ -179,12 +241,15 @@ void sim_do_replace_all(sim *self) {
     for (uint32_t turn = 0; turn < 1000 && blk_finding_step(self->finding, WORK) == 0;) turn += 1;
     sim_done(self, "searched"); // The cursor is at a match now, also in an editor that only reads.
     if (self->has_ended) return;
+    const uint32_t more = sim_choose(self, 4);
+    if (more >= 2) sim_select(self, self->finding_at);
+    if (self->has_ended) return;
     const blk_result done = blk_finding_do(self->finding, BLK_FINDING_REPLACE_ALL, 0);
-    self->is_replacing = done == BLK_OK && find_is_locking(self);
-    self->replaced_from = model->content;
+    find_replacing(self, done == BLK_OK && find_is_locking(self));
     sim_say(self, "  letter %u", letter);
     sim_did(self, "replace all", done, USUAL | SIM_BIT(BLK_INVALID));
-    sim_later(self, find_event, 0, 0);
+    if (!self->has_ended && more % 2U == 1) find_interrupt(self);
+    if (!self->has_ended) sim_later(self, find_event, 0, 0);
 }
 
 // Echoes ------------------------------------------------------------------------------------------

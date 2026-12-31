@@ -34,6 +34,13 @@ first time it only counts what the rounds would write, and asks the document for
 refused before the text changes, and `missing_bytes` is for all of it. The searches are fast next to the edits: 400,000
 matches took 686 ms, and 694 before it counted them.
 
+**One that stops in the middle is as if nobody had asked for it.** An editor that becomes read-only between two rounds stops it,
+or other separators of words. The rounds are undone, and the cursors are where they were before the first one, also without
+the focus. Undo alone would give back one of them: as in Monaco, replacing all takes the others away first, and a person who
+undoes it later gets the first one. So they are kept in the ring of undo before the first round, 16 bytes each. If they do not
+fit in `undo_selections_max`, only the first one comes back. What a cursor remembers of its column, a snippet, linked ranges and
+the states of `cursorUndo` end, as with any edit that is undone.
+
 **A view paints the matches without a copy of them.** They are a layer (`src/view/layers.h`): marks of somebody else that
 have one look. A frame and the ruler read the layers after the decorations of the app, so the matches cost nothing out of
 the screen. The app says how the matches, the one of now, its line and the parts look, when it makes the box.

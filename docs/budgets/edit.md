@@ -549,9 +549,13 @@ Monaco does when a selection covers two lines: the letter is written, and nothin
 ## Undo
 
 The document keeps the text. The editor keeps, for each group of undo that it made, the selections before the first
-edit and after the last one, in a ring of `undo_cursors_max` selections. Undo and redo give back the tag of the group,
+edit and after the last one, in a ring of `undo_selections_max` selections. Undo and redo give back the tag of the group,
 and the editor puts its cursors where that group says. A group that is no longer in the ring, or that another editor
 made, moves the cursors by their anchors, as Monaco does when its stack has no state.
+
+Who does several commands and takes all of them back if one is refused keeps the cursors of before the first one in the same
+ring (`bk_undo_keep`), and no memory is added. Replacing all does it: `docs/budgets/finding.md`. They push out the oldest ones,
+as a group would, and are of use until as many as the ring has are written after them.
 
 Typing letters, deleting and pasting are grouped as in Monaco: a group ends when the kind of edit changes, when a
 cursor moves, and after a space.

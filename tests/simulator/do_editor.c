@@ -393,7 +393,10 @@ void sim_do_history(sim *self) {
 
 void sim_do_select(sim *self) {
     sim_editor *editor = sim_any_editor(self);
-    if (editor == NULL) return;
+    if (editor != NULL) sim_select(self, editor);
+}
+
+void sim_select(sim *self, sim_editor *editor) {
     blk_selection selections[PLACES_MAX];
     const uint32_t count = 1U + sim_choose(self, PLACES_MAX);
     for (uint32_t index = 0; index < count; index += 1) {

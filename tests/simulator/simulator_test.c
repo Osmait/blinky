@@ -90,6 +90,9 @@ static const struct {
         "select:edabfe80028b4d40 command:1a03d5fd173af7c6"},
     {"an edit that came after another width and before its frame (#788)",
         "x0 edit:bf581f68c8ceb resize:f44d3c2a13d19cab"},
+    {"a replacement of all that was refused in the middle left only the first cursor",
+        "x6aa9d614124119f8 select:44ab19d0dbcf1ebf snippet:26 snippet:0 find_go:0 find_go:9 "
+        "complete:0 replace_all:41156adba9ca45c hide:0 command:0 complete:0"},
     {"keys that waited in another window wrote, and this one is read-only",
         "x12530b24 vim_line:6e3fcba4 open:23e40a window:712017e01d03c10e vim_keys:ca "
         "vim_half:50f613672b7e80a2"},

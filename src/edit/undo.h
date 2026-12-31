@@ -37,6 +37,13 @@ typedef struct bk_undo {
     uint32_t selections_max;
 } bk_undo;
 
+/// Some selections that are in the ring for somebody else, and of no group.
+typedef struct bk_undo_kept {
+    uint64_t start; // Counted as the ones of the groups.
+    uint32_t at;
+    uint32_t count; // Zero if nothing was kept.
+} bk_undo_kept;
+
 bk_undo bk_undo_create(bk_arena *arena, uint32_t groups_max, uint32_t selections_max);
 
 /// A new group, with the selections before it. If they do not fit, undo of it is not known.
@@ -60,6 +67,12 @@ void bk_undo_close_unknown(bk_undo *undo, uint64_t content_after);
 /// then.
 const bk_selection *bk_undo_side(
     const bk_undo *undo, uint64_t content_after, bool is_before, uint32_t *count);
+
+/// Keeps the selections of these cursors, until as many as the ring has are written after them.
+bk_undo_kept bk_undo_keep(bk_undo *undo, const bk_cursor *cursors, uint32_t count);
+
+/// All of them, or NULL if they did not fit or are not there any more.
+const bk_selection *bk_undo_kept_get(const bk_undo *undo, const bk_undo_kept *kept);
 
 /// The text after the last group has this number now, and it had the other one.
 void bk_undo_renumber(bk_undo *undo, uint64_t content_after, uint64_t content_now);

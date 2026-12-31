@@ -14,6 +14,7 @@
 
 #define TEXT_MAX 8192U
 #define SESSIONS 1500U
+#define CURSORS_MAX 8U
 
 typedef struct text_copy {
     uint8_t text[TEXT_MAX];
@@ -299,6 +300,85 @@ static void nothing_was_done(box *self, const char *text) {
     TEST_CHECK(view_world_run(&self->world, BLK_DO_TYPE, "z") == BLK_OK);
 }
 
+typedef struct cursors {
+    blk_selection of[CURSORS_MAX];
+    uint32_t count;
+} cursors;
+
+static cursors cursors_of(const box *self) {
+    cursors now = {.count = 0};
+    now.count = blk_editor_selections(self->world.editor, now.of, CURSORS_MAX);
+    TEST_CHECK(now.count > 0 && now.count <= CURSORS_MAX);
+    return now;
+}
+
+static void cursors_check(const box *self, const cursors *expected) {
+    const cursors now = cursors_of(self);
+    TEST_CHECK(now.count == expected->count);
+    for (uint32_t index = 0; index < now.count; index += 1) {
+        TEST_CHECK(now.of[index].anchor == expected->of[index].anchor);
+        TEST_CHECK(now.of[index].cursor == expected->of[index].cursor);
+    }
+}
+
+typedef struct refused_kind {
+    const char *text;
+    const char *instead;
+    uint32_t flags;
+} refused_kind;
+
+// The last two write the same text, and nothing at all.
+static const refused_kind refused_kinds[] = {{"foo", "x", 0}, {"foo", "longer", 0},
+    {"foo", "a\nb", 0}, {"foo", "", 0}, {"foo", "foo", 0}, {"^", "", BLK_FINDING_REGEX}};
+#define REFUSED_KINDS (sizeof(refused_kinds) / sizeof(refused_kinds[0]))
+
+// Starts to replace all, and after so many short steps somebody makes the editor read only. False
+// if it had ended by then.
+static bool replace_refused(box *self, const refused_kind *kind, uint32_t steps) {
+    const blk_finding_asked asked = {.size = sizeof(asked),
+        .flags = kind->flags,
+        .text = piece(kind->text),
+        .replacement = piece(kind->instead)};
+    TEST_CHECK(blk_finding_change(self->finding, &asked) == BLK_OK);
+    box_wait(self);
+    const uint64_t matches = box_state(self).count;
+    TEST_CHECK(blk_finding_do(self->finding, BLK_FINDING_REPLACE_ALL, 0) == BLK_OK);
+    if (matches == 0) return false;
+    for (uint32_t step = 0; step < steps; step += 1) {
+        if (blk_finding_step(self->finding, 1) == 1) return false;
+    }
+    read_only_set(self, true);
+    box_wait(self);
+    read_only_set(self, false);
+    return box_state(self).result != BLK_OK;
+}
+
+// One that stops in the middle left only the first cursor, as the first round takes the others
+// away. It is as if nobody had asked for it, also with the focus in the box.
+static void its_cursors_come_back(void) {
+    static const char text[] = "foo\nfoo\nfoo\nfoo";
+    const cursors before = {.of = {{.anchor = 9, .cursor = 5}, {.anchor = 1, .cursor = 1},
+                                {.anchor = 12, .cursor = 15}},
+        .count = 3};
+    for (uint32_t kind = 0; kind < 2U * REFUSED_KINDS; kind += 1) {
+        uint32_t refused = 0;
+        for (uint32_t steps = 0; refused == steps; steps += 1) {
+            static box self;
+            TEST_CHECK(steps < 1000);
+            box_open(&self, text, 1);
+            blk_editor_focus_set(self.world.editor, kind % 2U);
+            TEST_CHECK(blk_editor_select(self.world.editor, before.of, 3, NULL) == BLK_OK);
+            if (replace_refused(&self, &refused_kinds[kind / 2U], steps)) {
+                refused += 1;
+                text_is(&self, text);
+                cursors_check(&self, &before);
+            }
+            box_close(&self);
+        }
+        TEST_CHECK(refused > 4);
+    }
+}
+
 // So many short steps after it starts, somebody makes the editor read only: all of it, or nothing
 // (#462). Replacing one match looks for it first, and it is the same.
 static void it_becomes_read_only(void) {
@@ -507,6 +587,32 @@ static void after_anything(void) {
     }
 }
 
+// The same after anything, in any step of it.
+static void refused_after_anything(void) {
+    static box self;
+    uint32_t refused = 0;
+    self.random = (test_random){.state = 788};
+    for (uint32_t session = 0; session < SESSIONS; session += 1) {
+        static text_copy text;
+        static text_copy now;
+        box_open(&self, "    foo a\n  foo foo\n\n    b foo\nfoo", 1U + draw(&self, 3));
+        blk_editor_focus_set(self.world.editor, draw(&self, 2));
+        const uint32_t count = 1U + draw(&self, 8);
+        for (uint32_t step = 0; step < count; step += 1) act(&self);
+        read_all(&self, &text);
+        const cursors before = cursors_of(&self);
+        const uint32_t steps = draw(&self, 40) * (1U + draw(&self, 3));
+        if (replace_refused(&self, &refused_kinds[draw(&self, REFUSED_KINDS)], steps)) {
+            refused += 1;
+            read_all(&self, &now);
+            TEST_CHECK(is_same(&now, &text));
+            cursors_check(&self, &before);
+        }
+        box_close(&self);
+    }
+    TEST_CHECK(refused > SESSIONS / 4U);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(after_an_enter),
@@ -516,10 +622,12 @@ int main(void) {
         TEST_CASE(with_a_snippet_open),
         TEST_CASE(with_linked_ranges),
         TEST_CASE(it_becomes_read_only),
+        TEST_CASE(its_cursors_come_back),
         TEST_CASE(the_separators_change_in_the_same_place),
         TEST_CASE(a_key_between_two_rounds),
         TEST_CASE(a_key_and_then_it_fails),
         TEST_CASE(after_anything),
+        TEST_CASE(refused_after_anything),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

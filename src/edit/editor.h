@@ -626,6 +626,14 @@ bk_group_before bk_editor_group_before(const bk_editor *editor);
 /// each command; it is for who does more than one, or ends the group by itself.
 void bk_editor_group_back(bk_editor *editor, const bk_group_before *before);
 
+/// Where the cursors are, for who does several commands and takes all of them back if one is
+/// refused: each command may leave fewer cursors, and undo only knows the ones of its group.
+bk_undo_kept bk_editor_cursors_keep(bk_editor *editor);
+
+/// The text is the one of then again, so the cursors go back. Also without the focus, as nobody
+/// moved them. If they did not fit, they stay as they are.
+void bk_editor_cursors_back(bk_editor *editor, const bk_undo_kept *kept);
+
 /// Undo took out the last group, or redo did it again, and the caller knows that the text is the
 /// one that the group had there. Its number may be another one, as others did something that is not
 /// seen in it (`bk_author_others_unseen`), and then only the caller can say that the selections of

@@ -11,6 +11,7 @@
 #include "base/result.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
+#include "edit/undo.h"
 #include "features/matches.h"
 #include "features/query.h"
 #include "features/replace.h"
@@ -136,6 +137,7 @@ typedef struct bk_finding {
     uint32_t rounds;
     uint64_t content;      // Of the document, before the first round.
     bk_group_before group; // Of undo, then.
+    bk_undo_kept cursors;  // Where they were then, as the first round leaves only one.
     int64_t shift;         // Of the rounds before.
     // Selecting all. The first one is for the selection of now, if it is a match.
     bk_selection *selections;

@@ -165,6 +165,31 @@ static void too_many_after_an_edit_bring_nothing_back(void) {
     free(memory);
 }
 
+// Who takes several commands back asks for the cursors of before the first one.
+static void what_was_kept_comes_back_until_it_is_written_over(void) {
+    void *memory = NULL;
+    bk_undo undo = undo_make(&memory, 4, 6);
+    const bk_cursor some[7] = {at(0), at(1), at(2), at(3), at(4), at(5), at(6)};
+    const bk_undo_kept nothing = {.count = 0};
+    TEST_CHECK(bk_undo_kept_get(&undo, &nothing) == NULL);
+    const bk_undo_kept too_many = bk_undo_keep(&undo, some, 7);
+    TEST_CHECK(too_many.count == 0);
+    TEST_CHECK(bk_undo_kept_get(&undo, &too_many) == NULL);
+    const bk_undo_kept kept = bk_undo_keep(&undo, &some[2], 3);
+    TEST_CHECK(kept.count == 3);
+    bk_undo_open(&undo, 1, some, 1);
+    for (uint32_t key = 2; key < 20; key += 1) bk_undo_close(&undo, key, some, 1);
+    const bk_selection *found = bk_undo_kept_get(&undo, &kept);
+    TEST_CHECK(found != NULL);
+    for (uint32_t index = 0; index < 3; index += 1) {
+        TEST_CHECK(found[index].place.column == 2U + index);
+    }
+    bk_undo_open(&undo, 20, some, 2);
+    TEST_CHECK(bk_undo_kept_get(&undo, &kept) == NULL);
+    bk_memory_allow(memory, undo_bytes);
+    free(memory);
+}
+
 static uint32_t random_below(test_random *random, uint32_t limit) {
     TEST_CHECK(limit > 0);
     return test_random_next(random) % limit;
@@ -221,6 +246,33 @@ static void model_check(const model *self, const bk_undo *undo, uint64_t from, u
     }
 }
 
+// Some cursors that somebody kept, and how much was in the ring by then.
+typedef struct model_kept {
+    bk_undo_kept kept;
+    uint64_t start;
+    uint32_t column;
+    uint32_t count;
+} model_kept;
+
+static model_kept model_keep(test_random *random, bk_undo *undo, uint32_t column) {
+    bk_cursor cursors[MODEL_CURSORS];
+    model_kept now = {.column = column};
+    now.count = model_cursors(random, cursors, column);
+    now.kept = bk_undo_keep(undo, cursors, now.count);
+    now.start = undo->written - now.count;
+    return now;
+}
+
+static void model_kept_check(const model_kept *self, const bk_undo *undo) {
+    const bk_selection *found = bk_undo_kept_get(undo, &self->kept);
+    TEST_CHECK((found != NULL) == (undo->written - self->start <= undo->selections_max));
+    if (found == NULL) return;
+    TEST_CHECK(self->kept.count == self->count);
+    for (uint32_t index = 0; index < self->count; index += 1) {
+        TEST_CHECK(found[index].place.column == self->column + index);
+    }
+}
+
 // Commands that change something or nothing, and others that nobody wrote here, after some undos.
 static void any_group_is_the_one_of_the_slow_way(void) {
     for (uint32_t seed = 0; seed < 40; seed += 1) {
@@ -231,8 +283,10 @@ static void any_group_is_the_one_of_the_slow_way(void) {
         bk_undo undo = undo_make(&memory, self.groups_max, 8U + random_below(&random, 300));
         uint64_t content = 0;
         uint64_t newest = 0;
+        model_kept kept = model_keep(&random, &undo, 7);
         for (uint32_t step = 0; step < 500; step += 1) {
             bk_cursor cursors[MODEL_CURSORS];
+            if (random_below(&random, 8) == 0) kept = model_keep(&random, &undo, 7U * step);
             // An edit that this editor did not make, or an undo: the next one starts from there.
             if (random_below(&random, 4) == 0) content = newest += 1;
             if (random_below(&random, 4) == 0) {
@@ -252,6 +306,7 @@ static void any_group_is_the_one_of_the_slow_way(void) {
             // Nobody finds one where nothing changed, and the next one takes its place.
             if (!is_nothing) self.groups[self.count++] = group;
             self.groups_max = undo.groups_max - (is_nothing ? 1U : 0U);
+            model_kept_check(&kept, &undo);
             for (uint32_t ask = 0; ask < 4 && self.count > 0; ask += 1) {
                 const uint32_t age = random_below(&random, self.count);
                 const model_group *asked = &self.groups[self.count - 1U - (ask == 0 ? 0 : age)];
@@ -273,6 +328,7 @@ int main(void) {
         TEST_CASE(old_groups_are_forgotten),
         TEST_CASE(a_long_group_keeps_what_was_before),
         TEST_CASE(too_many_after_an_edit_bring_nothing_back),
+        TEST_CASE(what_was_kept_comes_back_until_it_is_written_over),
         TEST_CASE(any_group_is_the_one_of_the_slow_way),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

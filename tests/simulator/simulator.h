@@ -133,6 +133,14 @@ typedef struct sim_event {
     uint64_t choices;
 } sim_event;
 
+/// The selections of an editor, with what may make them fewer when they are taken again.
+typedef struct sim_cursors {
+    blk_selection of[SIM_CURSORS_MAX];
+    uint32_t count; // Zero if they are more, or if something moved them.
+    uint32_t limit;
+    uint32_t flags;
+} sim_cursors;
+
 struct sim_server;
 
 struct sim {
@@ -157,6 +165,8 @@ struct sim {
     sim_editor *echoes_at[2];
     bool is_replacing; // All of them, since the text had `replaced_from`.
     uint32_t replaced_from;
+    sim_cursors replaced_cursors; // Of the editor of the box, when it started.
+    uint64_t replaced_seen;       // The hash of the ones after its last step.
     blk_picks *picks;
     blk_growing *growing;
     blk_vim *vim;
@@ -368,6 +378,8 @@ extern const uint32_t sim_often_count;
 /// One of the ways that a command has, from any number.
 uint32_t sim_way(uint32_t kind, uint32_t number);
 void sim_do_history(sim *self);
+/// Some selections in that editor, wherever they are.
+void sim_select(sim *self, sim_editor *editor);
 void sim_do_select(sim *self);
 void sim_do_edits(sim *self);
 void sim_do_snippet(sim *self);

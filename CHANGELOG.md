@@ -14,6 +14,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   `blk_view_ruler` answered about other rows, or `blk_view_scroll_set` left the screen some rows away. They cost the same. With
   `BLK_VIEW_MEASURES_LETTERS`, they may say BLK_NEEDS_WIDTHS for any letter on the screen, as `blk_view_frame`, and not only for the
   ones of their row.
+- `BLK_FINDING_REPLACE_ALL` that stops in the middle, because the editor became read-only or its word separators changed, leaves
+  all the cursors where they were. Only the first one was left, and without the focus (`blk_editor_focus_set`) it stayed where the
+  edits had taken it.
 - The lines that had no colours because the text was inside of too many things, more than 4,096 ways, have them again when there
   is room. After deleting what took it, code and texts stayed with the wrong colours, and `lines_known` said that they were right,
   until each line was edited or the language was set. It is what happens with 10 MB of another language in a file that is Ruby.

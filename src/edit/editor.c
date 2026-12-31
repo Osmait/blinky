@@ -1338,12 +1338,8 @@ void bk_editor_group_back(bk_editor *editor, const bk_group_before *before) {
     if (before->is_open) bk_document_group_open(editor->document);
 }
 
-static void editor_group_side(bk_editor *editor, uint64_t content_after, bool is_before) {
-    uint32_t count = 0;
-    BK_ASSERT(editor->version == editor->document->version);
-    const bk_selection *saved = bk_undo_side(&editor->undo, content_after, is_before, &count);
-    // Without the focus, undo does not move the cursors of an editor.
-    if (saved == NULL || !editor->has_focus) return;
+static void editor_cursors_give(bk_editor *editor, const bk_selection *saved, uint32_t count) {
+    BK_ASSERT(saved != NULL);
     BK_ASSERT(count > 0);
     BK_ASSERT(count <= editor->cursors.count_max);
     bk_cursors_next_start(&editor->cursors);
@@ -1352,6 +1348,27 @@ static void editor_group_side(bk_editor *editor, uint64_t content_after, bool is
     }
     (void)bk_editor_take(editor);
     bk_editor_settle(editor);
+}
+
+bk_undo_kept bk_editor_cursors_keep(bk_editor *editor) {
+    BK_ASSERT(editor->version == editor->document->version);
+    BK_ASSERT(editor->cursors.count > 0);
+    return bk_undo_keep(&editor->undo, editor->cursors.cursors, editor->cursors.count);
+}
+
+void bk_editor_cursors_back(bk_editor *editor, const bk_undo_kept *kept) {
+    BK_ASSERT(editor->version == editor->document->version);
+    BK_ASSERT(kept->count <= editor->cursors.count_max);
+    const bk_selection *saved = bk_undo_kept_get(&editor->undo, kept);
+    if (saved != NULL) editor_cursors_give(editor, saved, kept->count);
+}
+
+static void editor_group_side(bk_editor *editor, uint64_t content_after, bool is_before) {
+    uint32_t count = 0;
+    BK_ASSERT(editor->version == editor->document->version);
+    const bk_selection *saved = bk_undo_side(&editor->undo, content_after, is_before, &count);
+    // Without the focus, undo does not move the cursors of an editor.
+    if (saved != NULL && editor->has_focus) editor_cursors_give(editor, saved, count);
 }
 
 void bk_editor_group_undone(bk_editor *editor, uint64_t content_after) {

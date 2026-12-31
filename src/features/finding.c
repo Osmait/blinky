@@ -13,6 +13,7 @@
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/spots.h"
+#include "edit/undo.h"
 #include "edit/words.h"
 #include "features/find.h"
 #include "features/matches.h"
@@ -589,6 +590,7 @@ static bk_result finding_round(bk_finding *self, bool is_last) {
     // Any command in between closes their group, also one that was refused. Nobody wrote meanwhile,
     // so the last one is theirs.
     if (is_kept) bk_document_group_open(document);
+    if (self->rounds == 0 && !is_last) self->cursors = bk_editor_cursors_keep(self->editor);
     if (is_kept) bk_document_keep(document, true);
     const bk_result result = finding_edit(self, &command);
     if (is_kept) bk_document_keep(document, false);
@@ -632,8 +634,9 @@ static bk_result finding_replace_back(bk_finding *self, bk_result result) {
     BK_ASSERT(!document->is_locked);
     BK_ASSERT(self->snapshot == NULL);
     const uint64_t replaced = document->content;
+    bk_result undone = BK_OK;
     if (replaced != self->content) {
-        const bk_result undone = finding_undo(self);
+        undone = finding_undo(self);
         const bool is_same = document->content == self->content;
         // Without nodes even for that, they stay, and the person may still undo them. If they went
         // back, the text may have another number: `bk_author_others_unseen`.
@@ -645,6 +648,8 @@ static bk_result finding_replace_back(bk_finding *self, bk_result result) {
             bk_editor_group_undone(self->editor, replaced);
         }
     }
+    // Also if what the rounds wrote was the same text. One that was refused took nothing away.
+    if (undone == BK_OK && self->rounds > 0) bk_editor_cursors_back(self->editor, &self->cursors);
     bk_editor_group_back(self->editor, &self->group);
     // The snapshot was the one of the box, if there is no other one.
     (void)bk_snapshots_collect(document);
@@ -870,6 +875,7 @@ static bk_result finding_replace_all(bk_finding *self) {
     self->counted = (bk_room){.forgets = true};
     self->content = document->content;
     self->group = bk_editor_group_before(self->editor);
+    self->cursors = (bk_undo_kept){.count = 0};
     self->shift = 0;
     return BK_OK;
 }

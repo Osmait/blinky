@@ -61,7 +61,8 @@ static void find_ask(blk_finding *finding, const char *pattern, const char *repl
 - `blk_view_finding_set` puts the matches in the frames of a view, with the looks that the box was made with.
 - After a command of the editor call `blk_finding_moved`, and after an edit ask for `BLK_FINDING_SEARCH` a moment later.
 - Replacing all is one step of undo, and it is all or nothing. If the document lacks room, `result` of the state is
-  `BLK_LIMIT_REACHED` and `missing_bytes` says how much to reserve before asking again.
+  `BLK_LIMIT_REACHED` and `missing_bytes` says how much to reserve before asking again. When it is nothing, the cursors are
+  where they were too.
 - `edits_max` of the box is not above the one of its editor. They have the same usual value.
 
 ```c
