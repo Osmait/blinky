@@ -1,0 +1,62 @@
+/* The editor of the home page, and the colours of any code. A design gives the colours, with the
+   variables below, and the font with `--mono`. */
+.bk { --bk-row: 22px; position: relative; display: flex; flex-direction: column; min-width: 0;
+    color: var(--code-text); background: var(--code-back); }
+.bk button, .bk input { font: inherit; color: inherit; }
+.bk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.bk [data-bk="find"][hidden] { display: none; }
+
+.bk-screen { position: relative; overflow: hidden; height: var(--bk-height, 352px);
+    font: 400 var(--bk-size, 14px)/var(--bk-row) var(--mono), ui-monospace, monospace;
+    font-variant-ligatures: none; font-kerning: none; cursor: text; }
+
+/* Without the module it is a picture of the first frame, in the same places. */
+.bk-still { margin: 0; padding: 12px 0; font: inherit; overflow-x: auto; height: 100%; counter-reset: line; }
+.bk-still > span { display: block; white-space: pre; height: var(--bk-row); counter-increment: line;
+    padding-left: calc(2ch + 38px); position: relative; }
+.bk-still > span::before { content: counter(line); position: absolute; left: 0; width: calc(2ch + 14px);
+    text-align: right; color: var(--code-dim); }
+
+/* What scrolls is only of the editor while it has the keyboard: before that the wheel, and always a
+   finger that finds an end, are of the page. */
+.bk-scroll { position: absolute; inset: 0; overflow: hidden; scrollbar-gutter: stable; scrollbar-width: thin;
+    scrollbar-color: var(--code-dim) transparent; }
+.bk-focused > .bk-scroll { overflow: auto; }
+.bk-view { position: sticky; top: 0; left: 0; overflow: hidden; }
+.bk-margin, .bk-code { position: absolute; top: 0; bottom: 0; user-select: none; -webkit-user-select: none; }
+.bk-margin { left: 0; color: var(--code-dim); cursor: default; }
+.bk-code { right: 0; overflow: hidden; }
+.bk-backs, .bk-rows, .bk-fronts { position: absolute; top: 0; left: var(--left, 0); }
+.bk-backs > *, .bk-fronts > * { position: absolute; }
+.bk-row { position: absolute; left: 0; white-space: pre; }
+.bk-back { position: absolute; z-index: -1; }
+.bk-number { position: absolute; left: 0; right: 0; height: var(--bk-row); padding-right: 24px; text-align: right; }
+.bk-number.bk-active { color: var(--code-text); }
+.bk-fold { position: absolute; right: 0; top: 0; width: 24px; height: 100%; cursor: pointer; }
+.bk-fold::before { content: ""; position: absolute; left: 8px; top: calc(50% - 5px); width: 6px; height: 6px;
+    border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.bk-folded::before { transform: rotate(-45deg); left: 6px; top: calc(50% - 4px); }
+.bk-keys { position: absolute; width: 1px; height: var(--bk-row); padding: 0; border: 0; opacity: 0; resize: none;
+    font-size: 16px; overflow: hidden; } /* With smaller letters, a telephone makes the page larger. */
+.bk-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.bk-selection { background: var(--code-selection); }
+.bk-guide { background: var(--code-guide); }
+.bk-guide.bk-active { background: var(--code-dim); }
+.bk-cursor { background: var(--code-cursor); opacity: 0.45; }
+.bk-focused .bk-cursor { opacity: 1; animation: bk-blink 1.1s steps(1) infinite; }
+@keyframes bk-blink { 0%, 60% { opacity: 1; } 61%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bk-focused .bk-cursor { animation: none; } }
+
+.t-comment { color: var(--k-comment); } .t-string { color: var(--k-string); }
+.t-keyword { color: var(--k-keyword); } .t-number { color: var(--k-number); }
+.t-type { color: var(--k-type); } .t-function { color: var(--k-function); }
+.t-operator, .t-delimiter { color: var(--k-operator); } .t-name { color: var(--k-name); }
+.t-strong { font-weight: 700; } .t-invalid, .l-bracketAlone { color: var(--k-invalid); }
+.l-bracket1, .l-bracket4 { color: var(--k-bracket1); } .l-bracket2, .l-bracket5 { color: var(--k-bracket2); }
+.l-bracket3, .l-bracket6 { color: var(--k-bracket3); }
+.l-bracketMatch { outline: 1px solid var(--code-dim); outline-offset: -1px; }
+.l-match { background: var(--code-match); } .l-matchCurrent { background: var(--code-selection); }
+
+/* A telephone has no Tab. The textarea still says it to who has a keyboard and a screen reader. */
+@media (hover: none) and (pointer: coarse) { .bk-leave { display: none; } }

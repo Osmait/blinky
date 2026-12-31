@@ -1,0 +1,19 @@
+/* One green ink over cold paper, and orange only for what is alive. In the dark it is its negative. */
+@font-face { font-family: "Archivo"; src: url(fonts/archivo.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Adwaita Mono"; src: url(fonts/adwaita-mono.woff2) format("woff2"); font-display: swap; }
+:root { color-scheme: light; --sans: "Archivo", "Liberation Sans", Arial, sans-serif; --display: var(--sans);
+    --mono: "Adwaita Mono"; --radius: 0px;
+    --band: #00452e; --on-band: #eff4f1; --ground: #eff4f1; --ink: #00452e; --soft: #35604f; --line: #9dbbae;
+    --panel: #fbfdfc; --hot: #b8360b; --link: #00452e;
+    --code-back: #fbfdfc; --code-text: #00452e; --code-dim: #557a6b; --code-selection: #bfe3d2; --code-match: #ffdcae;
+    --code-guide: #cddfd7; --code-cursor: #b8360b;
+    --k-comment: #527565; --k-keyword: #0b5a9c; --k-type: #0b5a9c; --k-string: #864900; --k-number: #b8360b;
+    --k-operator: #3f6d5b; --k-name: #6b3587; --k-function: #6b3587; --k-invalid: #c01818;
+    --k-bracket1: #0b5a9c; --k-bracket2: #8a2f6b; --k-bracket3: #864900; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --band: #d3ecdf; --on-band: #06281c; --ground: #06281c;
+    --ink: #d3ecdf; --soft: #9cc5b2; --line: #2f6450; --panel: #031d14; --hot: #ff9a66; --link: #d3ecdf;
+    --code-back: #031d14; --code-text: #d3ecdf; --code-dim: #7ba792; --code-selection: #17563f; --code-match: #6d4310;
+    --code-guide: #1b4a38; --code-cursor: #ff9a66;
+    --k-comment: #86ad9b; --k-keyword: #8cc8ff; --k-type: #8cc8ff; --k-string: #f2c078; --k-number: #ff9a66;
+    --k-operator: #9cc5b2; --k-name: #dcb2f2; --k-function: #dcb2f2; --k-invalid: #ff8a8a;
+    --k-bracket1: #8cc8ff; --k-bracket2: #f0a5d5; --k-bracket3: #f2c078; } }

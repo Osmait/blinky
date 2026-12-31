@@ -1,0 +1,13 @@
+/* The blue of the editors of the eighties. A selection is the shape of the page, and yellow is only
+   for cursors and for what is pressed. */
+@font-face { font-family: "Roboto Flex"; src: url(fonts/roboto-flex.woff2) format("woff2"); font-weight: 400 900; font-stretch: 100% 151%; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url(fonts/jetbrains-mono.woff2) format("woff2"); font-display: swap; }
+:root { color-scheme: dark; --sans: "Roboto Flex", "Roboto", system-ui, sans-serif; --display: var(--sans); --mono: "JetBrains Mono"; --radius: 6px;
+    --stretch: 151%;
+    --ground: #1a1fc4; --ink: #f4f5ff; --soft: #cdd4ff; --line: #5a62e6; --panel: #12159b; --on-panel: #f4f5ff;
+    --band: #12159b; --on-band: #f4f5ff; --link: #f4f5ff; --mark: #c9d2ff; --on-mark: #12159b; --hot: #ffe45c; --on-hot: #1b1a00;
+    --code-back: #12159b; --code-text: #f4f5ff; --code-dim: #a3abfb; --code-selection: #4048dd; --code-match: #7a4b9e;
+    --code-guide: #2f36c4; --code-cursor: #ffe45c;
+    --k-comment: #aeb6ff; --k-keyword: #ffe45c; --k-type: #7fe9ff; --k-string: #9dffb0; --k-number: #ffb3d6;
+    --k-operator: #cdd4ff; --k-name: #7fe9ff; --k-function: #7fe9ff; --k-invalid: #ffa3a3;
+    --k-bracket1: #ffe45c; --k-bracket2: #ffb3d6; --k-bracket3: #7fe9ff; }
