@@ -111,8 +111,9 @@ static void command_name_add(rust_output *to, const char *name) {
     BK_ASSERT(*name != '\0');
     BK_ASSERT(*name != '_');
     for (; *name != '\0'; name += 1) {
-        const int small = tolower((unsigned char)*name);
-        const char letter = is_first ? *name : (char)small;
+        // Without `tolower`, which is a macro of itself in some libc.
+        const bool is_small = !is_first && *name >= 'A' && *name <= 'Z';
+        const char letter = is_small ? (char)(*name - 'A' + 'a') : *name;
         is_first = *name == '_';
         if (!is_first) rust_add_bytes(to, &letter, 1);
     }
