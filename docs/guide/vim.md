@@ -34,7 +34,7 @@ typedef struct file {
 
 typedef struct app {
     blk_vim *vim;
-    file files[3];
+    file files[4];
     uint32_t files_count;
     file *file; // The one that is shown, which gets the keys.
     uint64_t time_ms; // Of any clock that does not go back.
@@ -115,16 +115,30 @@ The file of a mark may be the one of another window, or one that was closed. The
 file if it is open, and opens it if not. The marks of a file that closes stay in the engine, and are in its text again when
 the app says the same name. An app that does not say names has these marks too, but only inside of each document.
 
+A file that was not open gets its window here, in the middle of the command that asked for it, and **its options before the
+answer**. So in `:edit two.py | >` the `>` shifts the line as that file does, and not with the tab of a window that is new.
+
 ```c
+static int is_named(const blk_vim_event *event, const char *name) {
+    const size_t size = strlen(name);
+    return size == event->text.text_bytes && memcmp(event->text.text, name, size) == 0;
+}
+
+// What is in the disk. A real app reads the file, and `blk_text_guess_indentation` says its tabs.
+static file *app_read(app *self, const blk_vim_event *event) {
+    if (!is_named(event, "two.py")) return NULL;
+    app_open(self, "two.py", "def two():\n  pass\n");
+    check(blk_vim_command(self->vim, self->file->window, piece("setlocal ts=2 sw=0 sts=-1 et"),
+              self->time_ms), "say its options");
+    return self->file;
+}
+
 static int app_edit(app *self, const blk_vim_event *event) {
     file *found = NULL;
     for (uint32_t index = 0; index < self->files_count; index += 1) {
-        file *one = &self->files[index];
-        const size_t size = strlen(one->name);
-        if (size != event->text.text_bytes) continue;
-        if (memcmp(event->text.text, one->name, size) == 0) found = one;
+        if (is_named(event, self->files[index].name)) found = &self->files[index];
     }
-    // Here a real app looks for the file in the disk, and opens it.
+    if (found == NULL) found = app_read(self, event);
     if (found == NULL) return 0;
     self->file = found;
     (void)printf("the app shows %s", found->name);
@@ -213,8 +227,8 @@ A new line of Insert mode, `o` and `O` have the indentation that the language of
 `blk_editor_new_line_indent`, with the sizes of `'tabstop'` and `'shiftwidth'` and not the ones of the editor. `:set nosmartindent` leaves only the one of the line before. A
 bracket that closes goes back to where its line was opened, if that is not more than 5,000 lines before. The module does not know the tabs of
 a file: an app says them when it opens the window, with `blk_vim_command` and a line as `setlocal ts=4 sw=0 sts=-1 et`. It says
-them there also when a command opened the file and still waits for its answer, as `:edit b.py`: **a `:setlocal` goes then**, and
-any other line is `BLK_BUSY`. So the first key that comes after `:edit` already has the options of its file.
+them there also when a command opened the file and still waits for its answer, as `app_read` does [above](#marks-between-files):
+**a `:setlocal` goes then**, and any other line is `BLK_BUSY`.
 
 A person may change them later, and `:retab 4` does so for `'tabstop'`. `BLK_VIM_EVENT_OPTION` says it for that one, `'wrap'`
 and the others that an app draws. The
@@ -347,6 +361,10 @@ int main(void) {
     app_keys(&self, "<Esc>");
     text_print(blk_document_text(self.file->document));
 
+    // The rest of the line goes to a file that was not open, with the options of that file.
+    app_keys(&self, ":edit two.py | ><CR>");
+    text_print(blk_document_text(self.file->document));
+
     for (uint32_t index = 0; index < self.files_count; index += 1) {
         check(blk_vim_window_close(self.vim, self.files[index].window), "close the window");
         blk_editor_destroy(self.files[index].editor);
@@ -383,6 +401,9 @@ the app shows notes.txt
 a browser opens https://a.org/b?c=1
 Only https:// opens here
 for (k; k < 4; k++) f();
+the app shows two.py
+  def two():
+  pass
 ```
 
 ## What an app does besides
