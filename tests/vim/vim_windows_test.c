@@ -1152,16 +1152,23 @@ static void a_moment_goes_over_the_steps_of_the_app(void) {
     vim_world_close(&world);
 }
 
-/// The app may change the line that `U` knows, but not how many there are before it.
+/// The app may change the other lines, but not how many there are before the one that `U` knows.
+/// What it writes in that one is not of `U`, which forgets the line then (#822).
 static void big_u_after_the_app(void) {
     vim_world world;
     open_text(&world, "one\ntwo\nthree");
     TEST_CHECK(vim_world_keys(&world, "jx") == BLK_OK);
     vim_world_edit(&world, 0, 0, "-");
-    TEST_CHECK(vim_world_keys(&world, "<Ignore>") == BLK_OK);
-    vim_world_edit(&world, 5, 5, "+");
     TEST_CHECK(vim_world_keys(&world, "U") == BLK_OK);
     vim_world_check(&world, "-one\ntwo\nthree", 5);
+    TEST_CHECK(vim_world_keys(&world, "U") == BLK_OK);
+    vim_world_check(&world, "-one\nwo\nthree", 5);
+    vim_world_edit(&world, 5, 5, "+");
+    TEST_CHECK(vim_world_keys(&world, "U") == BLK_OK);
+    vim_world_check(&world, "-one\n+wo\nthree", 6);
+    // From there on it is the line with what the app wrote.
+    TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+    vim_world_check(&world, "-one\n+o\nthree", 6);
     TEST_CHECK(vim_world_keys(&world, "U") == BLK_OK);
     vim_world_check(&world, "-one\n+wo\nthree", 6);
     vim_world_edit(&world, 0, 0, "\n");

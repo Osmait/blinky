@@ -626,6 +626,7 @@ static bool edits_do(bk_vim_window *window, const bk_vim_edits *edits) {
     bk_vim_room_said(window, done, &answer);
     if (done == BLK_OK) {
         window->version = bk_vim_version(window);
+        bk_vim_last_line_wrote(window, before);
         // One that changes nothing, as `gUU` in an empty line, opens no step in the document: with
         // one that went on after it, the step of before would be taken back too.
         const bool is_edit = window->version != before;

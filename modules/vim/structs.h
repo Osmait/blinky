@@ -242,6 +242,7 @@ typedef struct bk_vim_last_line {
     uint32_t size;
     uint32_t row; // It stays when lines come or go before it, as in Vim.
     uint32_t column;
+    uint64_t version; // Of the document: what changed it until then is of the keys, or not there.
     bool is_known;
     bool is_too_long; // For `bytes`.
 } bk_vim_last_line;

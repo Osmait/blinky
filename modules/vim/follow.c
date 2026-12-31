@@ -141,6 +141,46 @@ static void follow_record(bk_vim_window *window, uint32_t editor_cursor) {
     if (cursor != editor_cursor) follow_apart(window, cursor, editor_cursor);
 }
 
+/// Whether the last changes are of who types in a window of this text: a proposal, or a snippet,
+/// that goes up to the cursor of an insert and leaves it after its start. The cursor stays before
+/// what another person writes there.
+static bool follow_is_accepted(const bk_vim_window *window) {
+    const blk_document *document = window->buffer->document;
+    const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
+    if (!inserts || blk_document_changes_since(document) != window->version) return false;
+    blk_selection now = {0};
+    (void)blk_editor_selections(window->editor, &now, 1);
+    const uint32_t count = blk_document_changes(document, NULL, 0);
+    uint64_t cursor = window->cursor;
+    for (uint32_t index = 0; index < count; index += 1) {
+        blk_change change = {0};
+        (void)blk_document_changes_from(document, index, &change, 1);
+        if (change.end_old.byte == cursor && change.end_new.byte > change.start.byte) {
+            const uint32_t start = (uint32_t)change.start.byte;
+            if (now.cursor > follow_place(document, index + 1U, start, false)) return true;
+        }
+        cursor = follow_change(&change, cursor, false);
+    }
+    BK_ASSERT(cursor <= bk_vim_size(window));
+    return false;
+}
+
+/// The line that `U` puts back, before the windows know where their places are now.
+static void follow_last_line(bk_vim_window *window) {
+    const struct blk_vim *vim = window->vim;
+    const bk_vim_last_line *last = &window->buffer->last_line;
+    bool is_accepted = window->wrote_places;
+    BK_ASSERT(vim->windows_max > 0);
+    // Also a window that opened after the change, and saw none, has to know it.
+    if (!last->is_known || last->version == bk_vim_version(window)) return;
+    // It may be another window that somebody types in, and this one the first that is told.
+    for (uint32_t index = 0; index < vim->windows_max && !is_accepted; index += 1) {
+        const bk_vim_window *other = &vim->windows[index];
+        is_accepted = other->buffer == window->buffer && follow_is_accepted(other);
+    }
+    bk_vim_last_line_follow(window, is_accepted);
+}
+
 /// What Replace mode took away goes with the letters that are in its place.
 static void follow_replaced(bk_vim_window *window) {
     const blk_document *document = window->buffer->document;
@@ -518,6 +558,7 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
     bool is_same = count == window->selected_count && main.anchor == window->selected_anchor &&
                    main.cursor == window->selected_cursor;
     told.has_edits = window->version != version;
+    follow_last_line(window);
     if (told.has_edits) {
         const bool knows_all = blk_document_changes_since(document) == window->version;
         if (knows_all) {
@@ -536,7 +577,6 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
         }
         follow_frames(window, knows_all);
         window->version = version;
-        bk_vim_last_line_follow(window, knows_all);
         bk_vim_undo_second_after(window); // Of the app: since the last key, so it is of now.
     }
     follow_clamp(window);

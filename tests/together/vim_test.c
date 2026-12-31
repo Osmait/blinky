@@ -12,6 +12,7 @@
 #include "vim/vim_world.h"
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #define TEXT_MAX WORLD_DOCUMENT_BYTES
@@ -203,6 +204,171 @@ static void test_keys_do_not_take_what_others_write(void) {
     }
 }
 
+static void other_deletes(const both *self, uint64_t start, uint64_t end) {
+    const blk_edit edit = {.start = start, .end = end};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self->theirs.document, &command, NULL) == BLK_OK);
+}
+
+// `U` puts a whole line back, so it forgets the one where another person wrote or deleted: #822.
+// What `u` does is the same with them and without them.
+static void test_no_undo_takes_what_others_write(void) {
+    static const struct {
+        const char *before;
+        uint32_t start;
+        uint32_t end; // Of what the other one deletes, or the same as `start`.
+        const char *word;
+        const char *after;
+        const char *expected;
+    } rows[] = {
+        {"x", 6, 6, " IMPORTANT", "u", "one two IMPORTANT\nend"},
+        {"x", 6, 6, " IMPORTANT", "U", "ne two IMPORTANT\nend"},
+        {"ihello <Esc>", 13, 13, " IMPORTANT", "u", "one two IMPORTANT\nend"},
+        {"ihello <Esc>", 13, 13, " IMPORTANT", "U", "hello one two IMPORTANT\nend"},
+        {"x", 2, 6, NULL, "U", "ne\nend"},
+        {"x", 2, 6, NULL, "u", "one\nend"},
+        // In the middle of an insert, also just at the cursor and just before it.
+        {"ihello ", 6, 6, "IMPORTANT ", "<Esc>U", "hello IMPORTANT one two\nend"},
+        {"ihello ", 5, 5, ",", "<Esc>U", "hello, one two\nend"},
+        {"ihello ", 5, 6, NULL, "<Esc>U", "helloone two\nend"},
+        // Another line leaves this one as it was, and a change after it is a new one to put back.
+        {"x", 7, 7, "the ", "U", "one two\nthe end"},
+        {"x", 6, 6, "!", "xU", "ne two!\nend"},
+        {"x", 6, 6, "!", "xUU", "e two!\nend"},
+        // `U` writes only what is different, so `u` after it brings nothing else back.
+        {"xU", 5, 6, NULL, "u", "ne to\nend"},
+        {"xU", 7, 7, "!", "u", "ne two!\nend"},
+    };
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        both self;
+        both_open(&self, "one two\nend", rows[index].before);
+        together_gets(self.theirs.together, self.mine);
+        if (rows[index].word != NULL) {
+            other_puts(&self, rows[index].start, rows[index].word);
+        } else {
+            other_deletes(&self, rows[index].start, rows[index].end);
+        }
+        together_gets(self.mine, self.theirs.together);
+        (void)vim_world_keys(&self.vim, rows[index].after); // It may ring the bell.
+        vim_text_is(&self, rows[index].expected);
+        both_close(&self);
+    }
+}
+
+// Each letter is one time in the text, so it says whose it is and who took it away.
+typedef struct whose {
+    bool is_there[128];
+    bool was_taken[128]; // The keys took it away once, so they may do it again.
+    bool is_gone[128];   // The other one deleted it.
+} whose;
+
+static void whose_read(const both *self, bool is_there[128]) {
+    static uint8_t text[TEXT_MAX];
+    const uint32_t size = text_of(self->vim.document, text);
+    memset(is_there, 0, 128U * sizeof(bool));
+    for (uint32_t at = 0; at < size; at += 1) is_there[text[at] & 0x7FU] = true;
+}
+
+// The keys write only `-` and `+`. The other one writes a capital, or deletes a letter. `is_app`:
+// it is the app that does it, in this same document, and `u` is for that too.
+static void whose_other(const both *self, test_random *random, whose *known, bool is_app) {
+    static uint8_t text[TEXT_MAX];
+    const uint32_t size = text_of(self->vim.document, text);
+    const uint32_t at = test_random_next(random) % (size + 1U);
+    char word[2] = {0};
+    for (char letter = 'A'; letter <= 'Z' && word[0] == 0; letter += 1) {
+        const bool is_new = !known->is_there[(uint32_t)letter] &&
+                            !known->was_taken[(uint32_t)letter] &&
+                            !known->is_gone[(uint32_t)letter];
+        if (is_new) word[0] = letter;
+    }
+    const bool is_letter = at < size && text[at] > ' ' && text[at] != '-' && text[at] != '+';
+    const bool deletes = is_letter && test_random_next(random) % 3U == 0;
+    if (!deletes && word[0] == 0) return;
+    if (deletes) known->is_gone[text[at]] = true;
+    if (is_app) {
+        blk_selection cursor = {0};
+        (void)blk_editor_selections(self->vim.editor, &cursor, 1);
+        // What goes in at the cursor of an insert is of the person, as a proposal.
+        if (!deletes && cursor.cursor == at) return;
+        const blk_edit edit = {.start = at,
+            .end = at + (deletes ? 1U : 0U),
+            .text = (const uint8_t *)word,
+            .text_bytes = deletes ? 0U : 1U};
+        const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+        TEST_CHECK(blk_document_edit(self->vim.document, &command, NULL) == BLK_OK);
+    } else if (deletes) {
+        other_deletes(self, at, at + 1U);
+    } else {
+        other_puts(self, at, word);
+    }
+}
+
+static bool whose_starts_line(const both *self) {
+    static uint8_t text[TEXT_MAX];
+    (void)text_of(self->vim.document, text);
+    blk_selection now = {0};
+    TEST_CHECK(blk_editor_selections(self->vim.editor, &now, 1) == 1);
+    return now.cursor == 0 || text[now.cursor - 1U] == '\n';
+}
+
+static void whose_session(uint32_t seed, bool is_app) {
+    // None joins lines or takes one away: after that `U` writes in the line that has the number of
+    // the old one, as in Vim, whoever wrote it.
+    static const char *const normal[] = {"x", "X", "D", "dw", "2x", "i", "a", "A", "I", "s", "S",
+        "C", "r-", "R", "j", "k", "0", "$", "w", "b", "u", "<C-r>", "U", "U", "U", "U"};
+    static const char *const inserted[] = {"-", "+", "-+", "<BS>", "<C-w>", "<C-u>", "<Left>",
+        "<Right>", "<Esc>", "<Esc>", "<Esc>", "<Esc>"};
+    test_random random = {.state = seed};
+    both self;
+    both_open(&self, "abc def ghi\njkl mno pqr\nstu vwx yz", "");
+    whose known = {0};
+    whose_read(&self, known.is_there);
+    for (uint32_t step = 0; step < 60; step += 1) {
+        const uint32_t mode = vim_world_state(&self.vim).mode;
+        const bool inserts = mode == BLK_VIM_INSERT || mode == BLK_VIM_REPLACE;
+        const char *key = inserts ? inserted[test_random_next(&random) % 12U]
+                                  : normal[test_random_next(&random) % 26U];
+        const bool goes_back = key[0] == '<' && strchr("BC", key[1]) != NULL && inserts;
+        if (goes_back && whose_starts_line(&self)) key = "-"; // It would join both lines.
+        (void)vim_world_keys(&self.vim, key);
+        together_gets(self.theirs.together, self.mine);
+        bool now[128];
+        whose_read(&self, now);
+        const bool is_line = !inserts && key[0] == 'U';
+        const bool is_undo = !inserts && key[0] == 'u' && !is_app;
+        for (uint32_t letter = 'A'; letter <= 'z'; letter += 1) {
+            const bool is_lost = known.is_there[letter] && !now[letter];
+            const bool is_back = !known.is_there[letter] && now[letter];
+            // `u` gives back what a step of the keys took away, also if the other one deleted then
+            // the copy that `U` wrote.
+            const bool is_wrong = (is_lost && !known.was_taken[letter] && (is_line || is_undo)) ||
+                                  (is_back && known.is_gone[letter] && is_line);
+            if (is_wrong) {
+                (void)printf("    `%s` took `%c` of %s, in the step %u of the seed %u\n", key,
+                    (char)letter, is_app ? "the app" : "another person", step, seed);
+            }
+            TEST_CHECK(!is_wrong);
+            if (is_lost) known.was_taken[letter] = true;
+            if (is_back) known.is_gone[letter] = false; // `u` in the text of the app.
+        }
+        memcpy(known.is_there, now, sizeof(now));
+        if (test_random_next(&random) % 3U != 0) continue;
+        whose_other(&self, &random, &known, is_app);
+        together_gets(self.mine, self.theirs.together);
+        together_gets(self.theirs.together, self.mine);
+        whose_read(&self, known.is_there);
+    }
+    both_close(&self);
+}
+
+static void test_an_undo_is_only_of_the_keys(void) {
+    for (uint32_t seed = 1; seed <= 150; seed += 1) {
+        whose_session(seed, false);
+        whose_session(seed, true);
+    }
+}
+
 static uint64_t screen_top(const both *self) {
     blk_view_info info = {.size = sizeof(info)};
     TEST_CHECK(blk_view_info_get(self->vim.view, &info) == BLK_OK);
@@ -268,7 +434,8 @@ static void test_a_number_that_starts_again(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(test_keys_do_not_take_what_others_write),
-        TEST_CASE(test_who_reads_stays_there), TEST_CASE(test_a_number_that_starts_again),
-        TEST_CASE(test_others_write_between_the_keys)};
+        TEST_CASE(test_no_undo_takes_what_others_write),
+        TEST_CASE(test_an_undo_is_only_of_the_keys), TEST_CASE(test_who_reads_stays_there),
+        TEST_CASE(test_a_number_that_starts_again), TEST_CASE(test_others_write_between_the_keys)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

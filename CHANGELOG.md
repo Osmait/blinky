@@ -86,6 +86,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   `:%s/[\x00-\x1f]//g` joined them all, and `:g/a/s/[[:cntrl:]]/x/` stopped the program. The same for any range that goes over the letter
   10, as `[\t- ]`, for `\%x0a` and `\%d10`, and for `\k` with such an `'iskeyword'`. As in Vim that letter is a zero byte of the line,
   and only `\n` and `\_` take the end of one.
+- **Vim**: `U` takes back only what the keys did. If another person, or the app, had written in that line since then, `U`
+  **took that away**, in every copy of the text, and brought back what they had deleted. Now such a change forgets the line,
+  as one that adds lines does, and `U` rings the bell until the next change. What is accepted at the cursor of an insert is of
+  the insert, as before.
 - **Vim**: `BLK_SETTING_READ_ONLY` is for the keys of Vim too. They **wrote in an editor that was read-only**: `dd`, `:s`, `u`, and
   all the others. Now a command that would change the text changes nothing, no register either, and fails with `E21: Cannot make
   changes, 'modifiable' is off`, so it ends a macro, a mapping or a `:g`. No insert starts. With a snippet open, the keys wrote

@@ -12,6 +12,7 @@
 #include "vim/follow.h"
 #include "vim/jumps.h"
 #include "vim/key.h"
+#include "vim/last_line.h"
 #include "vim/line_marks.h"
 #include "vim/lines.h"
 #include "vim/room.h"
@@ -258,6 +259,7 @@ static blk_result undo_one(bk_vim_window *window, bool is_redo) {
     changes.is_near = changes.is_near || (is_known && step.is_around);
     undo_cursor(window, &changes, is_redo);
     window->version = bk_vim_version(window);
+    bk_vim_last_line_wrote(window, before);
     bk_vim_follow_others(window, before);
     bk_vim_marks_undo_done(window, &marks, answer.tag);
     if (step.has_followers) bk_vim_followers_go(window, &step.followers);

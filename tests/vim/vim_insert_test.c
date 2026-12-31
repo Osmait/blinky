@@ -1770,6 +1770,75 @@ static void a_snippet_goes_on_with_the_insert(void) {
     }
 }
 
+/// What somebody accepts in an insert is of the insert, and `U` takes it away too.
+static void u_takes_what_was_accepted(void) {
+    static const dot_case cases[] = {{"le", 2, "len", "", "one two"},
+        {"le", 2, "len(${1:some})", "x", "one two"}, {"a", 0, "len($1)", "", "one two"},
+        {"le", 1, "len($1, $1) ", "ab", "one two"}};
+    for (uint32_t index = 0; index < 2U * sizeof(cases) / sizeof(cases[0]); index += 1) {
+        const dot_case *one = &cases[index / 2U];
+        vim_world world;
+        vim_world_open(&world, vim_piece("one two\nend"), 4, (vim_world_size){0});
+        // Another window of the same text may be the first one that is told.
+        vim_world_split(&world);
+        const blk_snippet snippet = {.size = sizeof(snippet),
+            .text = vim_piece(one->snippet),
+            .units_before = one->units_before};
+        TEST_CHECK(vim_world_keys(&world, "i") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, one->typed) == BLK_OK);
+        TEST_CHECK(blk_editor_snippet(world.editor, &snippet, NULL) == BLK_OK);
+        if (index % 2U == 0) {
+            TEST_CHECK(blk_vim_window_follow(world.vim, world.other_window, 0) == BLK_OK);
+        }
+        TEST_CHECK(vim_world_keys(&world, one->inside) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, "<Esc>U") == BLK_OK);
+        vim_world_check(&world, "one two\nend", 4);
+        vim_world_close(&world);
+    }
+}
+
+/// `U` puts a line back only if all that changed in it since then is of the keys. These are of any
+/// window of the text, and what the app wrote is not (#822).
+static void u_is_only_for_what_the_keys_did(void) {
+    static const struct {
+        const char *keys;
+        uint32_t at; // Where the app writes a `!`. Zero is nowhere.
+        bool is_told;
+        bool is_late; // The other window opens after that.
+        const char *text;
+    } cases[] = {{"x", 6, true, false, "ne two!\nend"}, {"x", 6, false, false, "ne two!\nend"},
+        {"x", 6, false, true, "ne two!\nend"}, {"x", 7, false, true, "one two\n!end"},
+        {"x", 7, true, false, "one two\n!end"}, {"xx", 0, false, false, "one two\nend"},
+        {"xxx", 0, false, true, "one two\nend"}, {"ihi <Esc>", 0, false, false, "one two\nend"}};
+    for (uint32_t index = 0; index < 2U * sizeof(cases) / sizeof(cases[0]); index += 1) {
+        const bool goes = index % 2U != 0;
+        const uint32_t which = index / 2U;
+        vim_world world;
+        vim_world_open(&world, vim_piece("one two\nend"), 0, (vim_world_size){0});
+        if (!cases[which].is_late) vim_world_split(&world);
+        for (const char *key = cases[which].keys; key[0] == 'x'; key += 1) {
+            TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK); // Each one in a call.
+        }
+        if (cases[which].keys[0] != 'x') {
+            TEST_CHECK(vim_world_keys(&world, cases[which].keys) == BLK_OK);
+        }
+        const uint32_t at = cases[which].at;
+        if (at > 0) vim_world_edit(&world, at, at, "!");
+        if (cases[which].is_told) {
+            TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 0) == BLK_OK);
+        }
+        if (cases[which].is_late) vim_world_split(&world);
+        if (goes) vim_world_go(&world);
+        (void)vim_world_keys(&world, "U"); // It may ring the bell.
+        static char text[WORLD_DOCUMENT_BYTES + 1U];
+        (void)vim_world_text(&world, text, sizeof(text));
+        const bool is_right = strcmp(text, cases[which].text) == 0;
+        if (!is_right) (void)fprintf(stderr, "the case %u: [%s]\n", index, text);
+        TEST_CHECK(is_right);
+        vim_world_close(&world);
+    }
+}
+
 /// CTRL-W takes the word before some blanks, and a blank with a mark over it is one of them.
 static void a_blank_with_a_mark_is_no_word(void) {
     static const typed_case cases[] = {{"09 \xCC\x81x", "$i<C-w><Esc>", "x", 0},
@@ -1842,6 +1911,7 @@ int main(void) {
         TEST_CASE(a_dot_after_a_snippet_deletes_nothing),
         TEST_CASE(a_dot_after_a_snippet_for_a_word_deletes_nothing),
         TEST_CASE(places_that_are_joined_go_on_with_the_insert),
+        TEST_CASE(u_takes_what_was_accepted), TEST_CASE(u_is_only_for_what_the_keys_did),
         TEST_CASE(in_the_indentation_a_tab_is_a_shiftwidth), TEST_CASE(an_insert_ends_as_in_vim),
         TEST_CASE(a_cursor_key_leaves_the_change_at_the_last_letter),
         TEST_CASE(an_insert_stops_where_it_started), TEST_CASE(a_soft_tab_is_written_as_in_vim),

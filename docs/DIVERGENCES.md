@@ -342,7 +342,9 @@ What nobody has recorded, and is not as Vim either:
   another tag. The capitals of a name count in letters that are not of ASCII.
 - `U` puts back a line of 4,096 bytes at most. Of a longer one it says that it is too long. As in Vim, the line is known by
   its number: after `yyP` over it, `U` writes in the line that has that number now. A step of the app that adds lines or
-  takes them away forgets it, and so do two steps between two keys, for only the last one is known.
+  takes them away forgets it, and so do two steps between two keys, for only the last one is known. So does a change of the
+  app, or of another person, inside of that line, and then `U` rings the bell until the next change: it would take that away
+  too, as it does in Neovim with what a plugin writes. What is accepted at the cursor of an insert is of the insert.
 - There is no `'comments'`. `%` leaves out what is in a comment of C if `'commentstring'` starts with `//` or `/*`. The mark
   of a comment, for `J` and for a line that is broken or that `r` and `o` of
   `'formatoptions'` start with it, is the one of `'commentstring'`, if nothing goes after the comment, and with `//` also

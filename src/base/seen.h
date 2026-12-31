@@ -77,6 +77,7 @@
     EACH(VIM_PASTE_AGAIN) /* a paste of the terminal that `.` or a macro types again */ \
     EACH(VIM_MARK_ELSEWHERE) /* a mark of another file that is open */ \
     EACH(VIM_LINE_LONG) /* `U` over a line that is too long */ \
+    EACH(VIM_LINE_OF_OTHERS) /* somebody else writes in the line that `U` puts back */ \
     EACH(VIM_SOFT_BACK) /* Backspace with a soft tab */ \
     EACH(VIM_PUT_NOTHING) /* a put of a register that has nothing */ \
     EACH(VIM_SENTENCES) /* a sentence with a count from the middle of blanks */ \
