@@ -174,8 +174,10 @@ static void dot_is_checked(desk *self, uint32_t which) {
 /// A window that stays in Insert mode while another one changes something goes on with another
 /// insert for `.`, as after a click.
 static void each_window_repeats_its_own(void) {
-    test_random random = {.state = 736};
-    for (uint32_t round = 0; round < ROUNDS; round += 1) {
+    const test_part part = test_part_asked();
+    for (uint32_t round = part.at; round < ROUNDS; round += part.count) {
+        // Its own, so that a round is the same in any part.
+        test_random random = {.state = 736U + round};
         desk all;
         desk_open(&all, round % 2U == 0);
         const uint32_t steps = 2U + below(&random, STEPS_MAX);

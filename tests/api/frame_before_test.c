@@ -42,8 +42,8 @@ static void every_pair(void) {
 
 // A call that is always refused would compare nothing.
 static void every_call_does_something(void) {
-    if (test_part_asked().at != 0) return;
-    for (uint32_t call = 0; call < before_calls_count; call += 1) {
+    const test_part part = test_part_asked();
+    for (uint32_t call = part.at; call < before_calls_count; call += part.count) {
         for (uint32_t seed = 0; seed < TRIES && before_calls_good[call] == 0; seed += 1) {
             pair_run(seed, STEPS_MAX, seed % before_calls_count, call);
         }

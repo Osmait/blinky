@@ -331,8 +331,12 @@ static void a_key_is_done_after_another_window_had_no_room(void) {
     app self;
     app_start(&self);
     file_close(&self, 0);
-    self.files[0].text[0] = 0;
-    for (uint32_t line = 0; line < 100; line += 1) (void)strcat(self.files[0].text, "a\n");
+    char *lines = self.files[0].text;
+    for (uint32_t line = 0; line < 100; line += 1) {
+        lines[(size_t)line * 2] = 'a';
+        lines[(size_t)line * 2 + 1] = '\n';
+    }
+    lines[200] = 0;
     file_open(&self, 0, true);
     TEST_CHECK(blk_vim_map(self.vim, BLK_VIM_MAP_NORMAL, vim_piece("Q"),
                    vim_piece(":%s/a/bb/<CR>")) == BLK_OK);

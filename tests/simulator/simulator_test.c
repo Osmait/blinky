@@ -178,6 +178,11 @@ static const struct {
         HAS_NO_PLACE("the error was of the simulator")},
     {"a command wrote and took it back, so nobody saw the number of the text of its redo",
         "x0 vim_line:47 history:b3b91b919bc", HAS_NO_PLACE("the error was of the simulator")},
+    {"the lines of a `:g`, of a text that the app changed twice while it waited",
+        "xfbc25d721083df89 type_pair:25dfa22802c66fab mark:296a6a791286778a "
+        "find_go:1511007cedf19c9e vim_line:41c2e1a4da4b0c6f compose_letter:ad641cc2d6804550 "
+        "vim_click:628e2b3404d8988c",
+        GETS_TO(VIM_LINES_LOST)},
 };
 
 static void simulator_found(void) {

@@ -56,8 +56,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     tests/text/app.c)
   blinky_vim_test(vim_windows_test tests/vim/vim_windows_test.c tests/vim/vim_world.c
     tests/text/app.c)
-  blinky_vim_test_parts(vim_dot_test 2 tests/vim/vim_dot_random.c tests/vim/vim_world.c
-    tests/text/app.c)
+  blinky_vim_test(vim_dot_test tests/vim/vim_dot_random.c tests/vim/vim_world.c tests/text/app.c)
+  blinky_test_split(vim_dot_test 8 REPEATS)
   blinky_vim_test(vim_block_test tests/vim/vim_block_random.c tests/vim/vim_world.c
     tests/text/app.c)
   blinky_test_split(vim_block_test 4 REPEATS)
