@@ -2,11 +2,32 @@
 
 Everything here that others made, with its version and its license. Nothing enters the repository without its row.
 
+## What an app has to say
+
+An app that carries Blinky carries these notices with it: in its page about licenses, in its documentation, or in a file beside
+it. The simple way is to copy [LICENSE](LICENSE) and this file, whole. What each part needs is this:
+
+| What the app has | The notices that go with it |
+| --- | --- |
+| The core, in any way | [LICENSE](LICENSE), and below: VS Code, Unicode License V3 and FDLIBM |
+| Any file of `grammars/` | VS Code. With the one of Swift, also vscode-swift |
+| `blinky_lsp` | The Language Server Protocol |
+| `blinky_treesitter` | The `LICENSE` files of each package of `modules/treesitter/sources/` that it links, and `modules/treesitter/queries/NOTICE` |
+| The package for the web | The ones of the core and of its grammars. The package has both files inside |
+
+What is only in `parity/`, `data/unicode/` and `tests/` never goes in an app.
+
+## What there is
+
 | What | Where | Version | License |
 | --- | --- | --- | --- |
 | Data files of Unicode, as published | `data/unicode/` | 18.0.0 | Unicode License V3 |
 | Tables made from them | `src/base/unicode_tables.h`, `src/base/unicode_folds.h`, `src/base/unicode_bidi.h`, `src/rules/unicode_properties.h` | 18.0.0 | Unicode License V3 |
+| Algorithms of the editor of VS Code, written again in C: among others the difference of two texts, the fuzzy filter, the cursors and their commands, the snippets, the completion, the folds and the view. The pages of `docs/budgets/` say which file follows which one | `src/` | the commit below | MIT |
 | Grammars of monaco-editor, as data | `grammars/` | 0.57.0 | MIT |
+| The grammar of Swift, which monaco-editor took from vscode-swift | `grammars/swift.c` | 0.0.1 | MIT, below |
+| The names of the methods of the Language Server Protocol, from its official package `vscode-languageserver-protocol` | `parity/lsp.json`, `modules/lsp/methods.h`, the constants of `include/blinky_lsp.h` | 3.18 | MIT, below |
+| The names of what a client says that it can do, read from the types of the same protocol that Neovim has | `parity/lsp-client.json` | 0.13 | Only the names |
 | Lines of the fixtures of VS Code, with the colours that its Monarch gives them | `parity/recorded/tokens.jsonl` | the same as above and below | MIT |
 | Patterns of the grammars of monaco-editor and of the language files of VS Code | `parity/recorded/patterns.jsonl` | monaco-editor 0.57.0 and the commit below | MIT |
 | Words, indentation and Enter in lines of the fixtures of VS Code, with its answers | `parity/recorded/rules.jsonl` | the same as above and below | MIT |
@@ -17,7 +38,7 @@ Everything here that others made, with its version and its license. Nothing ente
 | The fixtures of VS Code about the difference of two texts, with what they expect, and lines of them | `parity/recorded/diff.jsonl` | the commit below | MIT |
 | What the tests of VS Code about suggestions do and expect | `parity/recorded/fuzzy.jsonl`, `parity/recorded/completion.jsonl`, `parity/recorded/completion-near.jsonl` | the commit below | MIT |
 | The queries of colours of the grammars of tree-sitter, joined and in another order | `modules/treesitter/queries/` | the ones that its `NOTICE` says | MIT, in `modules/treesitter/queries/NOTICE` |
-| tree-sitter, and its grammars of C, C++, Go, JavaScript, JSON, Python, Rust, TypeScript and Zig | `modules/treesitter/sources/` | the ones that its `README.md` says | MIT, in the `LICENSE` of each package |
+| tree-sitter, and its grammars of C, C++, Go, JavaScript, JSON, Python, Rust, TypeScript and Zig | `modules/treesitter/sources/` | the ones that its `README.md` says | MIT, in the `LICENSE` of each package. The one of `runtime` has two more inside: some headers of ICU, with the license of Unicode, and the libc of its WebAssembly, which is musl, MIT, and is never compiled here |
 | Lines of tree-sitter around the ones that we change | `modules/treesitter/private.patch` | 0.27.0 | MIT, in the same file |
 | Keys and texts of the tests of the Vim mode of CodeMirror 5, without what they expect | `parity/recorded/vim-codemirror.tsv` | 5 | MIT, below |
 | The logarithm of FDLIBM | `table_logarithm` in `src/features/diff_table.c` | 5.3 | The notice below |
@@ -103,6 +124,54 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+## vscode-swift
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2015 David Owens II
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## The Language Server Protocol
+
+```text
+Copyright (c) Microsoft Corporation
+
+All rights reserved.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
+modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
+BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ## CodeMirror 5

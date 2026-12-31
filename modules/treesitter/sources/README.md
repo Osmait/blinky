@@ -2,7 +2,8 @@
 
 What `cmake/treesitter_sources.cmake` unpacks when `BLK_TREE_SITTER` is on, so that nothing is downloaded. They are 1.3 MB
 here and 57 MB unpacked: the tables of the grammars repeat themselves a lot. Each package has the `.c` and `.h` files that are
-compiled, and its `LICENSE`. All of them are MIT.
+compiled, and its `LICENSE`. All of them are MIT. `runtime` also has some headers of ICU, with the license of Unicode, and the
+libc of its WebAssembly, which nothing here compiles: each one has its own `LICENSE` beside it.
 
 | Package | What it is | Version |
 | --- | --- | --- |

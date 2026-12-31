@@ -67,6 +67,10 @@ configure_file(web/package.json.in "${web_folder}/package.json" @ONLY)
 foreach(file blinky.js blinky.d.ts memory.js)
   configure_file("web/${file}" "${web_folder}/${file}" COPYONLY)
 endforeach()
+# Who copies the folder has to carry them.
+foreach(file LICENSE THIRD_PARTY_NOTICES.md)
+  configure_file("${file}" "${web_folder}/${file}" COPYONLY)
+endforeach()
 set(page_folder "${PROJECT_BINARY_DIR}/page")
 foreach(file index.html page.js)
   configure_file("examples/web/${file}" "${page_folder}/${file}" COPYONLY)
@@ -107,6 +111,10 @@ endforeach()
 blinky_web_test(web_guide "${PROJECT_SOURCE_DIR}/tests/web/guide.mjs"
   "${PROJECT_SOURCE_DIR}/docs/guide/web.md" "${web_folder}")
 blinky_web_test(web_page "${PROJECT_SOURCE_DIR}/tests/web/page.mjs" "${page_folder}")
+foreach(file LICENSE THIRD_PARTY_NOTICES.md)
+  add_test(NAME web_has_${file} COMMAND ${CMAKE_COMMAND} -E compare_files
+    "${PROJECT_SOURCE_DIR}/${file}" "${page_folder}/blinky/${file}")
+endforeach()
 # The table of the guide has the two builds that are published, with every language.
 if(CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
   set(build wasm)
