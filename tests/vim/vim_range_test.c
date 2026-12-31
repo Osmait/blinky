@@ -315,12 +315,27 @@ static void a_line_past_the_end_ends_what_follows(void) {
     CHECK_ROWS(rows);
 }
 
+/// `range-turned` of docs/DIVERGENCES.md: nobody is asked, as Neovim does after `:silent`. The last
+/// two are not so there, where a `:g` turns nothing.
+static void a_turned_range_asks_nobody(void) {
+    static const range_row rows[] = {
+        {"a\nb\nc\nd", ":3,2d<CR>", "a\nd", 2, ""},
+        {"a\nb\nc\nd", ":silent 3,2d<CR>", "a\nd", 2, ""},
+        {"a\nb\nc\nd", ":silent 3,2m0<CR>", "b\nc\na\nd", 2, ""},
+        {"a\nb\nc\nd", ":silent 3,2<CR>", "a\nb\nc\nd", 2, ""},
+        {"a\nb\nc\nd", ":3,2d<CR>u", "a\nb\nc\nd", 0, NULL},
+        {"a\nb\nc\nd", ":g/a/3,2d<CR>", "a\nd", 2, ""},
+        {"a\nb\nc\nd", ":g/a/silent 3,2d<CR>", "a\nd", 2, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_silent_error_ends_only_its_command),
         TEST_CASE(a_silent_error_waits_for_nobody), TEST_CASE(a_range_from_an_area_goes_on),
         TEST_CASE(a_command_without_a_range_refuses_one),
         TEST_CASE(a_line_from_an_area_has_its_column),
         TEST_CASE(a_hash_that_is_no_condition_is_a_letter),
-        TEST_CASE(a_line_past_the_end_ends_what_follows)};
+        TEST_CASE(a_line_past_the_end_ends_what_follows), TEST_CASE(a_turned_range_asks_nobody)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
