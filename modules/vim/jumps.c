@@ -29,6 +29,21 @@ static void jumps_drop(bk_vim_window *window, uint32_t index) {
     window->jumps_count -= 1;
 }
 
+static bk_vim_mark_before jumps_mark_keep(const bk_vim_window *window, const bk_vim_mark *mark) {
+    const uint32_t place = bk_vim_mark_place(window, mark);
+    BK_ASSERT(place == BK_VIM_NOWHERE || place <= bk_vim_size(window));
+    return (bk_vim_mark_before){.place = place, .over = mark->is_set ? mark->over : 0U};
+}
+
+static void jumps_mark_restore(
+    const bk_vim_window *window, bk_vim_mark *mark, bk_vim_mark_before before) {
+    if (before.place == BK_VIM_NOWHERE) return;
+    bk_vim_mark_set(window, mark, before.place);
+    // Without it, the mark would not go back to its column when the line grows again (#805).
+    if (mark->is_set) mark->over = before.over;
+    BK_ASSERT(!mark->is_set || bk_vim_mark_place(window, mark) == before.place);
+}
+
 /// Before the first jump of a unit that may have to start again.
 static void jumps_keep(const bk_vim_window *window) {
     bk_vim_room *room = &window->vim->room;
@@ -37,12 +52,12 @@ static void jumps_keep(const bk_vim_window *window) {
     BK_ASSERT(room->window.id == window->id);
     BK_ASSERT(window->jumps_count <= BK_VIM_JUMPS_MAX);
     for (uint32_t index = 0; index < window->jumps_count; index += 1) {
-        before->places[index] = bk_vim_mark_place(window, &window->jumps[index]);
+        before->places[index] = jumps_mark_keep(window, &window->jumps[index]);
     }
     before->count = window->jumps_count;
     before->at = window->jump_at;
-    before->mark = bk_vim_mark_place(window, &window->jump_mark);
-    before->mark_before = bk_vim_mark_place(window, &window->jump_mark_before);
+    before->mark = jumps_mark_keep(window, &window->jump_mark);
+    before->mark_before = jumps_mark_keep(window, &window->jump_mark_before);
     before->is_kept = true;
 }
 
@@ -54,15 +69,11 @@ void bk_vim_jumps_restore(bk_vim_window *window) {
     for (uint32_t index = 0; index < before->count; index += 1) {
         bk_vim_mark *jump = &window->jumps[window->jumps_count];
         *jump = (bk_vim_mark){0};
-        bk_vim_mark_set(window, jump, before->places[index]);
+        jumps_mark_restore(window, jump, before->places[index]);
         if (jump->is_set) window->jumps_count += 1;
     }
-    if (before->mark != BK_VIM_NOWHERE) {
-        bk_vim_mark_set(window, &window->jump_mark, before->mark);
-    }
-    if (before->mark_before != BK_VIM_NOWHERE) {
-        bk_vim_mark_set(window, &window->jump_mark_before, before->mark_before);
-    }
+    jumps_mark_restore(window, &window->jump_mark, before->mark);
+    jumps_mark_restore(window, &window->jump_mark_before, before->mark_before);
     window->jump_at = before->at < window->jumps_count ? before->at : window->jumps_count;
 }
 

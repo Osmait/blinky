@@ -9,6 +9,7 @@
 #include "base/utf8.h"
 #include "odd.h"
 #include "test.h"
+#include "vim/structs.h"
 #include "vim_phrases.h"
 #include "vim_world.h"
 
@@ -155,6 +156,51 @@ static void random_cursor(const blk_vim_state *state, const char *text, uint32_t
     TEST_CHECK(is_end || random_starts(text, size, state->cursor));
 }
 
+static void random_mark_same(const vim_world *little, const bk_vim_mark *mark,
+    const vim_world *plenty, const bk_vim_mark *other) {
+    uint64_t place = 0;
+    uint64_t place_other = 0;
+    TEST_CHECK(mark->is_set == other->is_set);
+    if (!mark->is_set) return;
+    TEST_CHECK(blk_anchor_place(little->document, mark->anchor, &place) == BLK_OK);
+    TEST_CHECK(blk_anchor_place(plenty->document, other->anchor, &place_other) == BLK_OK);
+    TEST_CHECK(place == place_other);
+    TEST_CHECK(mark->over == other->over);
+}
+
+static void random_marks_all(const vim_world *little, const bk_vim_mark *marks,
+    const vim_world *plenty, const bk_vim_mark *others, uint32_t count) {
+    for (uint32_t index = 0; index < count; index += 1) {
+        random_mark_same(little, &marks[index], plenty, &others[index]);
+    }
+}
+
+/// A command that waits for room is done again from its start, and what it did before the question
+/// is taken back: also where the marks, the jumps and the changes are, which nobody sees until some
+/// key goes there (#805, #806).
+static void random_places_same(const vim_world *little, const vim_world *plenty) {
+    TEST_CHECK(little->vim->windows_max == plenty->vim->windows_max);
+    for (uint32_t index = 0; index < little->vim->windows_max; index += 1) {
+        const bk_vim_window *window = &little->vim->windows[index];
+        const bk_vim_window *other = &plenty->vim->windows[index];
+        TEST_CHECK((window->buffer == NULL) == (other->buffer == NULL));
+        if (window->buffer == NULL) continue;
+        TEST_CHECK(window->jumps_count == other->jumps_count);
+        TEST_CHECK(window->jump_at == other->jump_at);
+        TEST_CHECK(window->change_at == other->change_at);
+        random_marks_all(little, window->jumps, plenty, other->jumps, window->jumps_count);
+        random_mark_same(little, &window->jump_mark, plenty, &other->jump_mark);
+        const bk_vim_buffer *buffer = window->buffer;
+        const bk_vim_buffer *buffer_other = other->buffer;
+        TEST_CHECK(buffer->changes_count == buffer_other->changes_count);
+        random_marks_all(
+            little, buffer->changes, plenty, buffer_other->changes, buffer->changes_count);
+        random_marks_all(little, buffer->marks, plenty, buffer_other->marks, BK_VIM_MARKS);
+        random_marks_all(
+            little, buffer->specials, plenty, buffer_other->specials, BK_VIM_MARK_SPECIALS);
+    }
+}
+
 /// The text of one is in the other, and both have the cursor in the same letter.
 static void random_same(vim_world *little, vim_world *plenty) {
     static char text[TEXT_MAX * 2U];
@@ -173,6 +219,7 @@ static void random_same(vim_world *little, vim_world *plenty) {
     const uint32_t size = vim_world_text(little, text, sizeof(text));
     TEST_CHECK(size == vim_world_text(plenty, text_other, sizeof(text_other)));
     TEST_CHECK(memcmp(text, text_other, size) == 0);
+    random_places_same(little, plenty);
     random_cursor(&state, text, size);
 }
 

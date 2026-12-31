@@ -19,6 +19,9 @@
 #define MANY_LINES 12000U
 #define LITTLE_BYTES (1U << 16U)
 #define KEYS_MAX 6U
+#define PLACE_KEYS 3U
+#define PLACE_BYTES 1024U // With less, each edit asks for more.
+#define PLACE_SIZES 80U
 #define MANY_STEPS 65536U // So that memory is what a command lacks, and not steps of undo.
 #define ASKED_TIMES 4U    // The most that a register may ask for, over the same letters by hand.
 #define ASKED_MORE_BYTES (1U << 22U)
@@ -563,6 +566,49 @@ static void letters_that_nobody_typed_ask_once(void) {
     TEST_CHECK(refused > sizeof(cases) / sizeof(cases[0]));
 }
 
+typedef struct place_case {
+    const char *text;
+    const char *keys[PLACE_KEYS]; // Each one in a call. The last one goes to a place, and writes.
+    const char *expected;         // As Neovim leaves it.
+} place_case;
+
+/// A command that waits is done again from its start, and where the jumps and the changes were is
+/// as if it had not waited: a jump to a line that was cut has its column still (#805). Each size
+/// of the document asks somewhere else.
+static void a_place_is_the_same_after_a_wait(void) {
+    static const place_case cases[] = {
+        {"abcdefghij\nb\no\nc", {"5|G3k0Dj", ":%s/o/xx/<CR>", "2ki0123456789xyz<Esc>j<C-o><C-o>rZ"},
+            "0123Z56789xyz\nb\nxx\nc"},
+        {"abcdefghij\nb\no\nc", {"5|G``G``0DG", ":%s/o/xx/<CR>", "ggi0123456789xyz<Esc>j<C-o>rZ"},
+            "0123456789xyz\nb\nZx\nc"},
+    };
+    uint32_t rooms = 0;
+    uint32_t wrong = 0;
+    const uint32_t count = sizeof(cases) / sizeof(cases[0]);
+    for (uint32_t index = 0; index < count * PLACE_SIZES; index += 1) {
+        const place_case *one = &cases[index / PLACE_SIZES];
+        // The last size has all the room.
+        const uint32_t size = index % PLACE_SIZES;
+        const uint32_t bytes = size + 1U == PLACE_SIZES ? 0U : PLACE_BYTES + size;
+        vim_world world;
+        vim_world_open(&world, vim_piece(one->text), 0, (vim_world_size){.document_bytes = bytes});
+        world.gives_room = true;
+        for (uint32_t key = 0; key < PLACE_KEYS; key += 1) {
+            (void)vim_world_keys(&world, one->keys[key]);
+        }
+        char now[128] = {0};
+        (void)vim_world_text(&world, now, sizeof(now));
+        if (strcmp(now, one->expected) != 0) {
+            (void)fprintf(stderr, "%s with %u bytes: [%s]\n", one->keys[1], bytes, now);
+            wrong += 1;
+        }
+        rooms += world.rooms_given;
+        vim_world_close(&world);
+    }
+    TEST_CHECK(rooms > count * PLACE_SIZES / 4U);
+    TEST_CHECK(wrong == 0);
+}
+
 /// It ends when the document is full, whatever its count says.
 static void a_count_without_end_ends(void) {
     static const char *const keys[] = {
@@ -1085,8 +1131,8 @@ int main(void) {
         TEST_CASE(without_more_room_it_says_so),
         TEST_CASE(a_refused_command_leaves_nothing_half_done),
         TEST_CASE(a_command_asks_no_more_after_a_refusal),
-        TEST_CASE(letters_that_nobody_typed_ask_once), TEST_CASE(a_count_without_end_ends),
-        TEST_CASE(too_many_edits_for_one_step_are_told_apart),
+        TEST_CASE(letters_that_nobody_typed_ask_once), TEST_CASE(a_place_is_the_same_after_a_wait),
+        TEST_CASE(a_count_without_end_ends), TEST_CASE(too_many_edits_for_one_step_are_told_apart),
         TEST_CASE(typing_goes_on_when_its_step_is_full),
         TEST_CASE(a_long_step_stops_and_is_undone_whole),
         TEST_CASE(a_long_step_has_room_for_both_edits_or_for_none),

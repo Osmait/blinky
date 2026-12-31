@@ -878,17 +878,23 @@ typedef enum bk_vim_lack {
     BK_VIM_LACK_LEAVE, // Nothing lacks: the editor is read-only.
 } bk_vim_lack;
 
-/// What a unit may change before its first edit, as it was (`room.h`).
-/// Where the jumps of a window were. The text has not changed since then.
+/// Where a mark was: the text has not changed since then.
+typedef struct bk_vim_mark_before {
+    uint32_t place; // BK_VIM_NOWHERE if it was not set.
+    uint32_t over;  // As in the mark: its column, past the end of a line that is shorter now.
+} bk_vim_mark_before;
+
+/// Where the jumps of a window were.
 typedef struct bk_vim_jumps_before {
-    uint32_t places[BK_VIM_JUMPS_MAX];
+    bk_vim_mark_before places[BK_VIM_JUMPS_MAX];
     uint32_t count;
     uint32_t at;
-    uint32_t mark;        // `''`, or BK_VIM_NOWHERE.
-    uint32_t mark_before; // Of the command, or BK_VIM_NOWHERE.
+    bk_vim_mark_before mark;        // `''`.
+    bk_vim_mark_before mark_before; // Of the command.
     bool is_kept;
 } bk_vim_jumps_before;
 
+/// What a unit may change before its first edit, as it was (`room.h`).
 typedef struct bk_vim_room {
     bk_vim_window window;
     bk_vim_jumps_before jumps;          // Only if the unit changed them.
