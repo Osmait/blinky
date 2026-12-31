@@ -222,6 +222,11 @@ const kinds = [
 	// Going back to another text is a jump, once for each step, and with nothing to undo it is none.
 	[2, () => `${one(['j', 'G', 'w', ''])}m\`${many(2, () => `${one(['j', 'k', 'G', ''])}${one(['dd', 'yyp', 'yyP', 'A;<Esc>', 'I-<Esc>', 'o-<Esc>'])}`)}${one(['gg', 'G', 'k', '$', ''])}${one(['u', 'u', 'uu', '2u', '9u', 'ugg<C-r>', 'uGg-',
 		'u<C-r>u', '<C-r>', 'ukU', ':undo<CR>', 'uG:redo<CR>', 'g-', ':earlier 2<CR>', ':normal u<CR>'])}${one(['\`\`', "''", '<C-o>', 'gg\`\`', '<C-o><C-o>', '<C-o><C-i>'])}iZ<Esc>`],
+	// An undo with a count is one command, for the insert, the line or the mapping that it is in.
+	[2, () => {
+		const undo = one(['2u', '2u', '3u', '9u', 'u2<C-r>', '2u2<C-r>', '9u9<C-r>', '2g-', ':earlier 2<CR>']);
+		return `${many(3, () => one(['I-<Esc>', 'o-<Esc>', 'A;<Esc>', 'dd', 'yyp']))}${one([() => `${one(['i', 'A', 'R', 'ixy'])}<C-o>${undo}Z`, () => `${undo}iZ`, () => `:normal ${undo.replace(/<C-r>/g, '<C-v><C-r>').replace(/:.*/, '2u')}AZ<CR>`, () => `:nmap Q ${undo.replace(/</g, '<lt>')}AZ<lt>Esc><CR>Q`])()}<Esc>`;
+	}],
 	// A mark that is after the last letter of its line, and an operator up to it.
 	[2, () => `A;;<Esc>m${one(['a', 'a', 'A'])}${one(['x', 'x', 'D', 'X$x', ''])}${one(['0', 'gg0', 'G0', '', 'h'])}${one(['d', 'y', 'c', 'gU', 'g~', '>', 'v', 'dv', 'dV', 'd<C-v>', 'y'])}\`a${one(['', 'x', 'd'])}<Esc>`.replace(/mA(.*)`a/, 'mA$1`A')],
 	// An Escape in the line that a mapping or a `:normal` opens is an Enter.
@@ -332,7 +337,7 @@ const cases = Array.from({ length: Number(count) }, () => {
 	const types = keys.findIndex(one => /<Esc>|normal/.test(one));
 	const placed = (one, index) => !/^\d*g[;,]$|[`']A/.test(one) ? one : firstUndo >= 0 && firstUndo < index ? '' : /A/.test(one) ? one : types >= 0 && types < index ? `${one}0` : one;
 	const dotted = (one, index) => has < 0 || index <= has ? one : one.replace(/^\d+\.$/, '.');
-	const moments = keys.some(one => /^\d*g[-+]|^:(earlier|later)/.test(one));
+	const moments = keys.some(one => /g[-+]|:(earlier|later)/.test(one)); // Also in the middle of a line or a mapping.
 	const undoes = moments || keys.some(one => /^\d*U?(u|<C-r>)|\.u$/.test(one));
 	return { lines, row, col, undoes, moments, person: person !== undefined, keys: [first, ...keys.map(placed).map(dotted).filter(one => one !== '')] };
 });

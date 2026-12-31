@@ -8,6 +8,7 @@
 #include "vim/changes.h"
 #include "vim/edits.h"
 #include "vim/events.h"
+#include "vim/ex.h"
 #include "vim/follow.h"
 #include "vim/jumps.h"
 #include "vim/key.h"
@@ -204,7 +205,8 @@ static undo_step undo_look(bk_vim_window *window, bool is_redo) {
     return step;
 }
 
-/// The steps that are left are another command, as if somebody typed it.
+/// The steps that are left are keys, as if somebody typed them. The line of nothing under them ends
+/// after the last one, and until then the command is not at its end, for a CTRL-O or for a jump.
 static bool undo_later(bk_vim_window *window, uint32_t left, bool is_redo, bool rings) {
     uint32_t keys[12] = {0};
     uint32_t first = sizeof(keys) / sizeof(keys[0]);
@@ -223,6 +225,8 @@ static bool undo_later(bk_vim_window *window, uint32_t left, bool is_redo, bool 
         number /= 10U;
     }
     BK_ASSERT(keys[first] != '0');
+    if (!bk_vim_ex_open(window, (bk_vim_text){0})) return false;
+    window->vim->frames[window->vim->frames_count - 1U].is_rest = true;
     return bk_vim_stuff(window->vim, keys + first, (sizeof(keys) / sizeof(keys[0])) - first, false);
 }
 

@@ -65,6 +65,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   one before it.
 - **Vim**: `:put :` when no line was typed before, and `:put /` when nobody has searched, say `E30` and `E35` and put nothing. They
   put an empty line. So do `":p`, `"/p` and CTRL-R with them, which said nothing, and end a macro or a mapping.
+- **Vim**: `<C-o>2u` in an insert, also with CTRL-R, `g-` or `:earlier 2`, when the second step asks for more room. It **wrote `1u`
+  in the text** and undid one step. And in the same case the `''` after a `2u` went to another line.
 - **Vim**: a letter in Replace mode over a longer one, in an insert of a block that had gone back before its start with CTRL-U,
   CTRL-W or Backspace, as `<C-v>I<C-u><Insert><C-v>065`. The next key **stopped the program** in the last line.
 - **Vim**: the marks `A` to `Z` of a line that goes away. If the document refused the edit after it said that there was room, as its

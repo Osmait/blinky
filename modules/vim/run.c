@@ -190,6 +190,17 @@ static void run_end_globals(struct blk_vim *vim) {
     }
 }
 
+/// The keys that were to come after the one that failed. If it was the rest of a command, that
+/// command failed, and what was to come after it goes too.
+static void run_drop_keys(struct blk_vim *vim) {
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    bk_vim_type_drop(vim);
+    while (vim->frames_count > 0 && vim->frames[vim->frames_count - 1U].is_rest) {
+        bk_vim_frame_drop(vim);
+        bk_vim_type_drop(vim);
+    }
+}
+
 void bk_vim_run_abort(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
     bk_vim_ring(window);
@@ -203,7 +214,7 @@ void bk_vim_run_abort(bk_vim_window *window) {
     const bool is_quiet = bk_vim_type_is_quiet(vim);
     if (!is_quiet && (!is_inside || has_said)) window->held.is_held = false;
     if (!is_quiet && has_said) run_end_globals(vim);
-    if (!is_quiet) bk_vim_type_drop(vim);
+    if (!is_quiet) run_drop_keys(vim);
     bk_vim_area_fails(window);
     BK_ASSERT(window->pending.keys_count == 0);
 }

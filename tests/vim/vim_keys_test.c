@@ -209,6 +209,27 @@ static void an_undo_of_nothing_ends_what_types_it(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// Each step of it may wait for room, and it is one command until the last one: a CTRL-O and a jump
+/// end with it. If there are fewer steps, what types it ends.
+static void an_undo_with_a_count_is_one_command(void) {
+    static const char text[] = "one\nend";
+    static const typed_case cases[] = {
+        {text, "Go-<Esc>Go-<Esc>i<C-o>2uZ<Esc>", "one\nZend", 4},
+        {text, "Go-<Esc>Go-<Esc>i<C-o>9uZ<Esc>", "one\nZend", 4},
+        {text, "Go-<Esc>Go-<Esc>i<C-o>2g-Z<Esc>", "one\nZend", 4},
+        {text, "Go-<Esc>Go-<Esc>i<C-o>:earlier 2<CR>Z<Esc>", "one\nZend", 4},
+        {text, "Go-<Esc>Go-<Esc>R<C-o>2uZ<Esc>", "one\nZnd", 4},
+        {text, "Go-<Esc>Go-<Esc>uui<C-o>2<C-r>Z<Esc>", "one\nend\nZ-\n-", 8},
+        {"\nend", "Go-<Esc>Go-<Esc>k2u''iZ<Esc>", "\nZend", 1},
+        {"\nend", "Go-<Esc>Go-<Esc>kuu''iZ<Esc>", "Z\nend", 0},
+        {text, "Go-<Esc>Go-<Esc>:normal 9ux<CR>", text, 4},
+        {text, "Go-<Esc>Go-<Esc>:normal 9g-x<CR>", "one\nnd", 4},
+        {text, "Go-<Esc>Go-<Esc>:nmap Q 9ux<CR>Q", text, 4},
+        {text, "Go-<Esc>Go-<Esc>i<C-o>:normal 9ux<CR>Z<Esc>", "one\nZend", 4},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// The undo is one line, so `g-` and `g+` go back and on as `u` and CTRL-R.
 static void a_moment_is_a_number_of_steps(void) {
     static const char text[] = "one two three\nfour five six\nseven eight nine\nten eleven twelve";
@@ -3318,11 +3339,12 @@ static const test_case cases[] = {TEST_CASE(an_undo_takes_the_place_of_the_last_
     TEST_CASE(the_undo_of_a_put_goes_where_its_area_was_typed),
     TEST_CASE(an_undo_goes_where_the_command_was_typed),
     TEST_CASE(an_undo_of_nothing_ends_what_types_it), TEST_CASE(a_moment_is_a_number_of_steps),
-    TEST_CASE(a_moment_that_is_not_one_is_refused), TEST_CASE(a_redo_knows_the_line_that_was_cut),
-    TEST_CASE(only_u_measures_the_column_again), TEST_CASE(big_u_puts_the_last_line_back),
-    TEST_CASE(big_u_is_a_change_as_the_others), TEST_CASE(big_u_is_of_a_line_that_changed_alone),
-    TEST_CASE(big_u_forgets_the_line), TEST_CASE(big_u_of_an_insert),
-    TEST_CASE(big_u_after_a_substitution), TEST_CASE(a_letter_may_be_made_with_control_v),
+    TEST_CASE(an_undo_with_a_count_is_one_command), TEST_CASE(a_moment_that_is_not_one_is_refused),
+    TEST_CASE(a_redo_knows_the_line_that_was_cut), TEST_CASE(only_u_measures_the_column_again),
+    TEST_CASE(big_u_puts_the_last_line_back), TEST_CASE(big_u_is_a_change_as_the_others),
+    TEST_CASE(big_u_is_of_a_line_that_changed_alone), TEST_CASE(big_u_forgets_the_line),
+    TEST_CASE(big_u_of_an_insert), TEST_CASE(big_u_after_a_substitution),
+    TEST_CASE(a_letter_may_be_made_with_control_v),
     TEST_CASE(a_carriage_return_over_a_letter_is_a_line_break),
     TEST_CASE(a_command_that_is_not_here_takes_all_of_its_keys),
     TEST_CASE(a_put_with_indentation_takes_the_place_of_an_area),

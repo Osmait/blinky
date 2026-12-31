@@ -833,6 +833,7 @@ typedef struct bk_vim_frame {
     bool one_command_replaces;
     bool is_quiet;     // After a `:silent!`, or inside of one.
     bool ends_command; // With it ends a line that was typed, or that a macro types.
+    bool is_rest;      // Its keys are what is left of a command: if they fail, that one does.
     uint32_t one_command;
     uint32_t one_command_frames;
     uint32_t one_command_keys;
