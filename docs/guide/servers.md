@@ -211,7 +211,7 @@ static void import_read(app *self, const blk_lsp_event *event) {
         check(blk_text_position_of(text, edit->end, BLK_ENCODING_UTF16, &end), "find its end");
         if (edit->text_bytes > IMPORT_BYTES_MAX - bytes) return; // As if it had not come.
         uint8_t *copy = &own->text[bytes];
-        if (edit->text_bytes > 0) memcpy(copy, edit->text, edit->text_bytes);
+        if (edit->text_bytes > 0) memcpy(copy, edit->text, (size_t)edit->text_bytes);
         bytes += edit->text_bytes;
         own->edits[at] = (blk_unit_edit){.range = {.line = (uint32_t)start.line,
                                              .start = (uint32_t)start.column,
