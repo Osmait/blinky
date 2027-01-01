@@ -186,6 +186,17 @@ static const sample samples_of_answers[] = {
         "blk_result blk_a(int a) {\n    return a == BLK_BUSY ? BLK_BUSY : a;\n}\n"},
     {"answer_unsaid", "src/api/a.c",
         "int c(void) {\n}\n\nblk_result blk_b(int a) {\n    a = BLK_INVALID;\n    return a;\n}\n"},
+    // Of a helper, and of the one that it calls.
+    {"answer_unsaid", "modules/vim/a.c",
+        "static blk_result b(int a) {\n    return BLK_BUSY;\n}\n\n"
+        "blk_result blk_a(int a) {\n    return b(a);\n}\n"},
+    {"answer_unsaid", "src/api/a.c",
+        "static blk_result b(int a) {\n    return BLK_BUSY;\n}\n\n"
+        "static blk_result c(\n    int a) {\n    return b(a);\n}\n\n"
+        "blk_result blk_a(int a) {\n    return c(a);\n}\n"},
+    {NULL, "src/api/a.c",
+        "static blk_result b(int a) {\n    return BLK_INVALID;\n}\n\n"
+        "blk_result blk_a(int a) {\n    return b(a);\n}\n"},
     {NULL, "src/api/a.c", "blk_result blk_a(int a) {\n    return BLK_INVALID; // BLK_BUSY\n}\n"},
     {NULL, "src/api/a.c", "blk_result blk_a_too(int a) {\n    return BLK_INVALID;\n}\n"},
     {NULL, "src/api/a.c", "blk_result blk_b(int a) {\n    return BLK_UNSUPPORTED;\n}\n"},

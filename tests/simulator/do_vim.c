@@ -144,6 +144,15 @@ void sim_vim_did(
     }
     const uint64_t version = editor == NULL ? 0U : editor->of->model.version;
     const bool is_elsewhere = editor != NULL && vim_writes_elsewhere(self, editor);
+    const bool is_refused = result == BLK_LIMIT_REACHED && editor != NULL &&
+                            editor->editor != NULL && editor->window != 0;
+    blk_answer room = {.size = sizeof(room)};
+    if (is_refused && blk_document_undo_room(editor->of->document, 0, &room) == BLK_BUSY) {
+        // Something else is in the middle of writing, and that is no limit.
+        const blk_piece said = vim_state(self, editor).message;
+        static const char limit[] = "Too many changes";
+        TEST_CHECK(said.text_bytes < strlen(limit) || memcmp(said.text, limit, strlen(limit)) != 0);
+    }
     vim_waits_see(self, editor);
     sim_did(self, name, result, allowed);
     if (self->has_ended) return;

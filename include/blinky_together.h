@@ -67,7 +67,8 @@ typedef struct blk_together_options {
 } blk_together_options;
 
 // What there was to undo is forgotten. BLK_INVALID if the document has text without
-// BLK_TOGETHER_STARTS, and BLK_BUSY in the middle of a sequence of an editor.
+// BLK_TOGETHER_STARTS, and BLK_BUSY in the middle of a sequence of an editor. BLK_LIMIT_REACHED if
+// that text has no room in the limits.
 blk_result blk_together_create(const blk_together_options *options, blk_together **together);
 
 // The document stays with its text, and with nothing to undo. BLK_BUSY in the middle of a sequence.
@@ -75,6 +76,7 @@ blk_result blk_together_destroy(blk_together *together);
 
 // Asks for a larger block, takes everything there, and gives the old one back. A limit of zero
 // stays as it is. BLK_INVALID if one is smaller than now, and BLK_BUSY in the middle of an undo.
+// BLK_OUT_OF_MEMORY if the app has no such block, and then it goes on with the one that it has.
 blk_result blk_together_reserve(blk_together *together, const blk_together_limits *limits);
 
 // Which limit something reached.

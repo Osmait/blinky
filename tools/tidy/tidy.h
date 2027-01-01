@@ -55,7 +55,8 @@ typedef struct tidy_answers {
 } tidy_answers;
 
 /// Whether the comment of each function of a header says every answer that is written in its body,
-/// which is in `file`. One that comes from another function is not seen.
+/// which is in `file`, or in the helpers of that file that it calls. One that comes from another
+/// file is not seen.
 void tidy_answers_check(tidy_report *report, const tidy_file *file, const tidy_answers *own);
 
 /// Every rule against an example that breaks it. Returns how many examples went wrong.

@@ -140,6 +140,12 @@ blk_result blk_vim_window_follow(blk_vim *vim, uint32_t window_number, uint32_t 
 // One key, and everything that it completes. `time_ms` is of any clock that does not go back. With
 // `*is_unused` of 1 the key does nothing in this mode, and the app may use it for something else.
 // `is_unused` may be NULL.
+//
+// BLK_LIMIT_REACHED if a command had no room, and the message of the window says of what, or that
+// something else is writing in the text. That command ends where it was. The keys before it are
+// done, and the ones after it are forgotten, so the app gives none of them again. BLK_BUSY while
+// another window of the same `blk_vim` waits for an answer: this key is not done, and
+// `blk_vim_answer` goes before, or `blk_vim_escape`.
 blk_result blk_vim_key(
     blk_vim *vim, uint32_t window_number, uint32_t key, uint64_t time_ms, uint32_t *is_unused);
 
@@ -147,7 +153,8 @@ blk_result blk_vim_key(
 // and in the others each letter is a key. A `\r\n` is one line break, as in a text of Windows. A
 // letter of several code points, as an emoji with its tone of skin, has to come in one text: `f`,
 // `t` and `r` take it whole, and with `blk_vim_key` they only have its first code point.
-// BLK_LIMIT_REACHED if so many keys have no room: then none of them does anything.
+// BLK_LIMIT_REACHED if so many keys have no room to wait, and then none of them does anything. Also
+// as `blk_vim_key`, with the keys before done, and BLK_BUSY as it too.
 blk_result blk_vim_text(blk_vim *vim, uint32_t window_number, blk_piece text, uint64_t time_ms);
 
 #define BLK_VIM_KEYS_MAP 1U // The mappings of the person see them.
@@ -156,18 +163,20 @@ blk_result blk_vim_text(blk_vim *vim, uint32_t window_number, blk_piece text, ui
 #define BLK_VIM_KEYS_FIRST 2U
 
 // Keys as Vim writes them: `ciw`, `<Esc>`, `<C-v>jI#<Esc>`. BLK_INVALID if they make no sense, and
-// BLK_LIMIT_REACHED if so many have no room: then none of them does anything.
+// BLK_LIMIT_REACHED if so many have no room to wait: then none of them does anything. Also as
+// `blk_vim_key`, with the keys before done, and BLK_BUSY as it too.
 blk_result blk_vim_keys(
     blk_vim *vim, uint32_t window_number, blk_piece keys, uint32_t flags, uint64_t time_ms);
 
 // When the app has to call `blk_vim_wait_end`, if no key comes before: a mapping may be one of two.
 // UINT64_MAX if nothing waits.
 uint64_t blk_vim_wait_until(const blk_vim *vim);
-// BLK_NOTHING_TO_DO before that time, or if nothing waits.
+// BLK_NOTHING_TO_DO before that time, or if nothing waits. BLK_LIMIT_REACHED as `blk_vim_key`.
 blk_result blk_vim_wait_end(blk_vim *vim, uint64_t time_ms);
 
 // Back to Normal mode, as Escape does, without the mappings. The keys and the request that wait are
-// forgotten, so an app that never answers does not stop it for ever.
+// forgotten, so an app that never answers does not stop it for ever. BLK_LIMIT_REACHED if what the
+// insert does at its end had no room, as the lines of its count: it is in Normal mode then too.
 blk_result blk_vim_escape(blk_vim *vim, uint32_t window_number, uint64_t time_ms);
 
 // State -------------------------------------------------------------------------------------------
@@ -350,7 +359,8 @@ typedef struct blk_vim_reply {
 // `gf` or an action of its own. That window starts in Normal mode, but an insert that waits for the
 // command of its CTRL-O goes on there. A `:g` does no more lines if that text is another one. The
 // message shows there too. Closing the window that asked forgets what waits: an app answers before
-// it. BLK_INVALID if there is no such window, and then the request still waits.
+// it. BLK_INVALID if there is no such window, and then the request still waits. BLK_LIMIT_REACHED
+// as `blk_vim_key`, if what waited had no room.
 blk_result blk_vim_answer(
     blk_vim *vim, uint32_t request_number, const blk_vim_reply *reply, uint64_t time_ms);
 
@@ -358,7 +368,7 @@ blk_result blk_vim_answer(
 
 // One line as it is typed after `:`, with 1 KiB at most: `set ignorecase`, `nnoremap Y y$`,
 // `%s/a/b/g`. BLK_UNSUPPORTED if it failed, and the message says why. BLK_BUSY while something
-// waits for an answer, as the question of `:s/a/b/c`.
+// waits for an answer, as the question of `:s/a/b/c`. BLK_LIMIT_REACHED as `blk_vim_key`.
 //
 // Only a `:setlocal` goes meanwhile, alone in its line and in another window than the one that
 // waits. So the window of a file that `:edit` opened has its options before the keys that wait go
@@ -374,7 +384,8 @@ blk_result blk_vim_command(blk_vim *vim, uint32_t window_number, blk_piece line,
 #define BLK_VIM_MAP_OWN 512U   // Forgets a key of Vim itself, so the app gets it as unused.
 
 // `:noremap` and `:unmap`, for the modes of `flags`. The right side may have the name of an action,
-// as `<Plug>(name)`. BLK_INVALID if the keys make no sense.
+// as `<Plug>(name)`. BLK_INVALID if the keys make no sense, and BLK_LIMIT_REACHED if they have no
+// room. To take away one that is not there is BLK_NOTHING_TO_DO.
 blk_result blk_vim_map(blk_vim *vim, uint32_t flags, blk_piece from, blk_piece to);
 blk_result blk_vim_unmap(blk_vim *vim, uint32_t flags, blk_piece from);
 
@@ -416,7 +427,8 @@ blk_result blk_vim_register_get(blk_vim *vim, uint32_t name, blk_piece *text, ui
 blk_result blk_vim_register_set(blk_vim *vim, uint32_t name, blk_piece text, uint32_t text_kind);
 
 // The value of an option as `:set` says it: `1`, `4`, `unnamedplus`. It is good until the next
-// call. A window of zero is for the ones to come. BLK_INVALID if there is no such option.
+// call. A window of zero is for the ones to come. BLK_INVALID if there is no such option, and
+// BLK_LIMIT_REACHED if `work_bytes_max` has no room to write it.
 blk_result blk_vim_option_get(
     blk_vim *vim, uint32_t window_number, blk_piece name, blk_piece *value);
 

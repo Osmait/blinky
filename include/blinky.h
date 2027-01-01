@@ -2777,6 +2777,7 @@ uint32_t blk_folds_save(const blk_folds *folds, blk_fold_saved *saved, uint32_t 
 // Puts them back in order, if their lines are still the same ones. No cursor moves.
 // `has_folded_imports` is what the information said when they were saved. BLK_LIMIT_REACHED if some
 // had no room, and BLK_BUSY, and nothing changes, while a command of the editor is open.
+// BLK_NOTHING_TO_DO if there is none to put back, as with a count of zero.
 blk_result blk_folds_restore(
     blk_folds *folds, const blk_fold_saved *saved, uint32_t count, uint32_t has_folded_imports);
 

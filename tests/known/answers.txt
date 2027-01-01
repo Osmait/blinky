@@ -7,9 +7,18 @@ blk_folds_press_do BLK_BUSY
 blk_folds_press_do BLK_INVALID
 blk_folds_press_do BLK_NOTHING_TO_DO
 
+[its comment says that it is as `blk_view_letters`, `blk_next_edit_set` or `blk_pattern_find`, which say them]
+blk_view_runs BLK_NEEDS_WIDTHS
+blk_view_boxes BLK_NEEDS_WIDTHS
+blk_next_edit_offer BLK_LIMIT_REACHED
+blk_next_edit_offer BLK_NOTHING_TO_DO
+blk_pattern_find_after BLK_NOTHING_TO_DO
+
 [**Allocates**, and the app gave nothing]
 blk_lsp_create BLK_OUT_OF_MEMORY
 blk_together_create BLK_OUT_OF_MEMORY
+blk_ts_language_create BLK_OUT_OF_MEMORY
+blk_ts_parse_create BLK_OUT_OF_MEMORY
 blk_vim_create BLK_OUT_OF_MEMORY
 
 [an object of another document, which is a mistake of the app]
@@ -136,3 +145,30 @@ blk_vim_action_define BLK_INVALID
 blk_vim_command_define BLK_INVALID
 blk_vim_register_get BLK_INVALID
 blk_vim_register_set BLK_INVALID
+blk_signatures_create BLK_INVALID
+blk_next_edit_create BLK_INVALID
+blk_folds_do BLK_INVALID
+blk_document_edit BLK_INVALID
+blk_document_brackets_create BLK_INVALID
+blk_lexer_line BLK_INVALID
+blk_view_guides BLK_INVALID
+blk_document_indents_create BLK_INVALID
+blk_view_brackets_set BLK_INVALID
+blk_decorations_add BLK_INVALID
+blk_decorations_change BLK_INVALID
+blk_completion_create BLK_INVALID
+blk_finding_create BLK_INVALID
+blk_editor_settings_set BLK_INVALID
+blk_editor_settings_get BLK_INVALID
+blk_editor_create BLK_INVALID
+blk_editor_new_line_indent BLK_INVALID
+blk_editor_new_block_indent BLK_INVALID
+blk_formatting_create BLK_INVALID
+blk_echoes_create BLK_INVALID
+blk_hint_labels_fit BLK_INVALID
+blk_references_sort BLK_INVALID
+blk_references_nearest BLK_INVALID
+blk_suggestions_create BLK_INVALID
+blk_view_settings_get BLK_INVALID
+blk_view_create BLK_INVALID
+blk_view_runs BLK_INVALID

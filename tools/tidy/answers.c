@@ -13,6 +13,7 @@
 #include <string.h>
 
 #define NAME_BYTES_MAX 64U
+#define HELPERS_MAX 16U // Of one function, with the ones that they call.
 
 typedef struct answers_span {
     const char *start;
@@ -70,6 +71,52 @@ static bool is_given(const answers_span *body, const char *at, size_t length) {
     return !((after[0] == '=' || after[0] == '!') && after[1] == '=');
 }
 
+// The bodies of a function and of the ones of its file that it calls, if they give an answer too.
+typedef struct answers_bodies {
+    answers_span of[HELPERS_MAX];
+    uint32_t count;
+} answers_bodies;
+
+// From a line that starts a function up to its end. With our format, only a function ends in a line
+// that is just `}`. False if it is only its declaration.
+static bool body_find(const char *line, answers_span *body) {
+    const char *start = line + strcspn(line, ";{");
+    BK_ASSERT(start >= line);
+    if (*start != '{') return false;
+    const char *end = strstr(start, "\n}");
+    *body = (answers_span){.start = start, .end = end == NULL ? start + strlen(start) : end};
+    return true;
+}
+
+static bool bodies_have(const answers_bodies *bodies, const answers_span *body) {
+    BK_ASSERT(bodies->count <= HELPERS_MAX);
+    for (uint32_t index = 0; index < bodies->count; index += 1) {
+        if (bodies->of[index].start == body->start) return true;
+    }
+    return false;
+}
+
+// Adds the helpers of a file that the ones that are there call, and the ones of these after them.
+static void bodies_helpers(answers_bodies *bodies, const char *code) {
+    static const char helper[] = "static blk_result ";
+    BK_ASSERT(bodies->count > 0);
+    for (uint32_t index = 0; index < bodies->count; index += 1) {
+        for (const char *line = code; line != NULL; line = scan_line_next(line)) {
+            if (!scan_starts_with(line, helper)) continue;
+            const char *at = line + strlen(helper);
+            char name[NAME_BYTES_MAX];
+            name_copy(name, at, name_length(at));
+            const char *call = scan_word(bodies->of[index].start, name);
+            answers_span body;
+            if (call == NULL || call >= bodies->of[index].end || !body_find(line, &body)) continue;
+            if (bodies->count == HELPERS_MAX || bodies_have(bodies, &body)) continue;
+            bodies->of[bodies->count] = body;
+            bodies->count += 1;
+        }
+    }
+    BK_ASSERT(bodies->count < HELPERS_MAX); // If not, some were not looked at.
+}
+
 static bool body_gives(const answers_span *body, const char *answer) {
     const size_t length = strlen(answer);
     BK_ASSERT(length > 0);
@@ -77,6 +124,14 @@ static bool body_gives(const answers_span *body, const char *answer) {
     while (at != NULL && at < body->end) {
         if (is_given(body, at, length)) return true;
         at = scan_word(at + length, answer);
+    }
+    return false;
+}
+
+static bool bodies_give(const answers_bodies *bodies, const char *answer) {
+    BK_ASSERT(bodies->count > 0);
+    for (uint32_t index = 0; index < bodies->count; index += 1) {
+        if (body_gives(&bodies->of[index], answer)) return true;
     }
     return false;
 }
@@ -97,7 +152,7 @@ static const char *answer_next(const char *header, char *answer) {
 }
 
 static void function_check(
-    tidy_report *report, const tidy_answers *own, const char *name, const answers_span *body) {
+    tidy_report *report, const tidy_answers *own, const char *name, const answers_bodies *bodies) {
     const tidy_file *header = NULL;
     answers_span said = {.start = NULL};
     uint32_t line = 0;
@@ -111,7 +166,7 @@ static void function_check(
     while (answer[0] != '\0') {
         char both[2U * NAME_BYTES_MAX];
         (void)snprintf(both, sizeof(both), "%s %s", name, answer);
-        if (body_gives(body, answer) && !span_has(&said, answer) && !own->is_known(both)) {
+        if (bodies_give(bodies, answer) && !span_has(&said, answer) && !own->is_known(both)) {
             tidy_report_add(report, "answer_unsaid", header->path, line);
             tidy_finding *finding = &report->findings[report->count - 1U];
             (void)snprintf(finding->what, sizeof(finding->what), "%s", both);
@@ -132,15 +187,13 @@ void tidy_answers_check(tidy_report *report, const tidy_file *file, const tidy_a
     scan_code_only(file->text, code);
     for (const char *line = code; line != NULL; line = scan_line_next(line)) {
         if (!scan_starts_with(line, result)) continue;
-        const char *start = line + strcspn(line, ";{");
-        if (*start != '{') continue;
-        // With our format, only a function ends in a line that is just `}`.
-        const char *end = strstr(start, "\n}");
-        if (end == NULL) return;
+        static answers_bodies bodies;
+        if (!body_find(line, &bodies.of[0])) continue;
+        bodies.count = 1;
+        bodies_helpers(&bodies, code);
         const char *at = line + strlen("blk_result ");
         char name[NAME_BYTES_MAX];
         name_copy(name, at, name_length(at));
-        const answers_span body = {.start = start, .end = end};
-        function_check(report, own, name, &body);
+        function_check(report, own, name, &bodies);
     }
 }

@@ -2043,6 +2043,12 @@ Versions 0.x may break the API. Each one says how to move to it.
   `BLK_DO_INDENTATION_TO_SPACES` and `BLK_DO_INDENTATION_TO_TABS` move every cursor with its text, and not only the main one.
 - One undo takes back an accepted proposal and its other edits, also when they end a snippet that was open. It took the word and **left its
   import**, and with `BLK_ACCEPT_INSTEAD` the next proposal was BLK_NOTHING_TO_DO. It is so for `blk_completion_late_edits` too.
+- **Vim**: the header says all that `blk_vim_key`, `blk_vim_keys` and `blk_vim_text` answer, and the guide goes on after it. With
+  BLK_LIMIT_REACHED of a command that had no room, the keys before it **are done** and the ones after it forgotten: an app that gave
+  all of them again did some twice. BLK_BUSY is of another window that waits for an answer. Other functions have their answers there too: `blk_vim_answer`, `blk_vim_command`,
+  `blk_vim_escape`, `blk_vim_wait_end`, `blk_vim_map`, `blk_vim_unmap`, `blk_vim_option_get` and `blk_folds_restore`.
+- **Vim**: a key that would write while something else is writing, as a BLK_FINDING_REPLACE_ALL in steps, says "Something else is writing in
+  the text". It said "Too many changes for one step of undo".
 
 ## 0.8: language servers
 

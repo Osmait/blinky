@@ -304,10 +304,20 @@ document is one line, and not the tree of Vim: `g-` and `g+` go where `u` and CT
 what was undone. `U` puts back the last line that was changed, of 4,096 bytes at most. `:earlier 1f` is refused, for the
 module does not know when you write the file.
 
+Two answers of the keys are no mistake of the app, and it goes on after them:
+
+- `BLK_LIMIT_REACHED`: a command had no room, or something else was writing in the text, as a replacement of all in steps. The
+  message of the window says which. The keys before it are done and the ones after it are forgotten, so **the app gives none of
+  them again**.
+- `BLK_BUSY`: another window waits for an answer, such as the question of `:s/a/b/c`, and these keys are not done. The app shows
+  that window, or forgets what waits with `blk_vim_escape`.
+
 ```c
 static void app_keys(app *self, const char *keys) {
     self->time_ms += 10;
-    check(blk_vim_keys(self->vim, self->file->window, piece(keys), BLK_VIM_KEYS_MAP, self->time_ms), keys);
+    const blk_result done = blk_vim_keys(
+        self->vim, self->file->window, piece(keys), BLK_VIM_KEYS_MAP, self->time_ms);
+    if (done != BLK_LIMIT_REACHED && done != BLK_BUSY) check(done, keys);
     app_after(self);
 }
 

@@ -294,6 +294,7 @@ typedef struct blk_large_found {
 // **Reads**. The first match from `from` on, or the last one that starts before it.
 // BLK_NOTHING_TO_DO if there is none up to the end of the file, or to its start: who wants to go
 // around asks again from the other end. After BLK_LARGE_WAITS `found` says up to where it got.
+// BLK_LIMIT_REACHED if what it looks for, or the letters that separate words, are too long.
 blk_result blk_large_find_next(
     blk_large_find *find, const blk_large_find_options *options, blk_large_found *found);
 

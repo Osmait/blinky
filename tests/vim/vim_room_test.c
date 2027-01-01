@@ -669,6 +669,36 @@ static void too_many_edits_for_one_step_are_told_apart(void) {
     vim_world_close(&world);
 }
 
+/// The keys before one that is refused are done, and the ones after it are forgotten, as the header
+/// says: an app that gave them again would do some of them twice.
+static void the_keys_around_a_refused_one(void) {
+    static const struct {
+        const char *keys;
+        const char *text;
+        uint64_t cursor;
+        uint32_t mode;
+    } cases[] = {
+        {"jx", "one\ntwo\nthree", 4, BLK_VIM_NORMAL},
+        {"jdd", "one\ntwo\nthree", 4, BLK_VIM_NORMAL},
+        {"jxG", "one\ntwo\nthree", 4, BLK_VIM_NORMAL},
+        {"jifoox", "one\nfotwo\nthree", 6, BLK_VIM_INSERT},
+    };
+    for (uint32_t index = 0; index < 2U * sizeof(cases) / sizeof(cases[0]); index += 1) {
+        const uint32_t at = index / 2U;
+        vim_world world;
+        vim_world_open(&world, vim_piece("one\ntwo\nthree"), 0,
+            (vim_world_size){.document_bytes = 15, .undo_steps = 2});
+        const blk_piece keys = vim_piece(cases[at].keys);
+        const blk_result done = index % 2U == 0
+                                    ? blk_vim_keys(world.vim, world.window, keys, 0, 1000)
+                                    : blk_vim_text(world.vim, world.window, keys, 1000);
+        TEST_CHECK(vim_world_give_room(&world, done) == BLK_LIMIT_REACHED);
+        vim_world_check(&world, cases[at].text, cases[at].cursor);
+        TEST_CHECK(vim_world_state(&world).mode == cases[at].mode);
+        vim_world_close(&world);
+    }
+}
+
 /// A step of many commands, as the one of `:g`, stops before it loses its start: undo gives the
 /// first text back, and never one that nobody wrote.
 static void a_long_step_stops_and_is_undone_whole(void) {
@@ -911,6 +941,10 @@ static void any_answer_of_an_author_is_a_refusal(void) {
             static char now[NOW_BYTES];
             (void)vim_world_text(&world, now, sizeof(now));
             TEST_CHECK(strcmp(now, "one twoab\nthree\n") == 0);
+            // What is in the middle of writing is no limit, and its message says so.
+            const blk_vim_state state = vim_world_state(&world);
+            const bool is_busy = message_is(&state, "Something else is writing in the text");
+            TEST_CHECK(is_busy == (self.refused > 0 && answers[index] == BLK_BUSY));
             TEST_CHECK(blk_document_author_set(world.document, NULL) == BLK_OK);
             vim_world_close(&world);
         }
@@ -1162,7 +1196,7 @@ int main(void) {
         TEST_CASE(without_more_room_it_says_so), TEST_CASE(a_command_asks_no_more_after_a_refusal),
         TEST_CASE(letters_that_nobody_typed_ask_once), TEST_CASE(a_place_is_the_same_after_a_wait),
         TEST_CASE(a_count_without_end_ends), TEST_CASE(too_many_edits_for_one_step_are_told_apart),
-        TEST_CASE(typing_goes_on_when_its_step_is_full),
+        TEST_CASE(the_keys_around_a_refused_one), TEST_CASE(typing_goes_on_when_its_step_is_full),
         TEST_CASE(a_long_step_stops_and_is_undone_whole),
         TEST_CASE(a_long_step_has_room_for_both_edits_or_for_none),
         TEST_CASE(a_long_step_asks_for_the_room_of_all_its_edits), TEST_CASE(a_text_waits_too),

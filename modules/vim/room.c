@@ -183,14 +183,25 @@ void bk_vim_room_go_back(bk_vim_window *window) {
     BK_ASSERT(window->cursor <= bk_vim_size(window));
 }
 
+/// Why the document refuses an edit, for the message. It is not full while a command in steps is
+/// open, as a replacement of all.
+static bk_vim_lack room_lack(blk_result result, const blk_answer *answer) {
+    BK_ASSERT(result != BLK_OK);
+    BK_ASSERT(answer != NULL);
+    if (answer->missing_bytes > 0) return BK_VIM_LACK_ROOM;
+    if (result != BLK_BUSY) return BK_VIM_LACK_STEPS;
+    BK_SEEN(VIM_TEXT_BUSY);
+    return BK_VIM_LACK_TURN;
+}
+
 /// The document says that a unit does not fit, or its author refuses it, with any answer: also with
 /// BLK_INVALID. It can only wait if it changed nothing yet.
-static void room_refused(bk_vim_window *window, const blk_answer *answer) {
+static void room_refused(bk_vim_window *window, blk_result result, const blk_answer *answer) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(vim != NULL);
     BK_ASSERT(vim->room.is_open);
     window->missing_bytes = answer->missing_bytes;
-    vim->room.lack = answer->missing_bytes > 0 ? BK_VIM_LACK_ROOM : BK_VIM_LACK_STEPS;
+    vim->room.lack = room_lack(result, answer);
     vim->room.is_lacking = answer->missing_bytes > 0 && !vim->room.has_edits;
     vim->scratch.is_full = true;
 }
@@ -286,7 +297,7 @@ static bool room_question(
         room->is_last = true;
         return true;
     }
-    if (result != BLK_OK) room_refused(window, &answer);
+    if (result != BLK_OK) room_refused(window, result, &answer);
     return result == BLK_OK;
 }
 
@@ -365,7 +376,7 @@ void bk_vim_room_said(bk_vim_window *window, blk_result result, const blk_answer
         return;
     }
     window->missing_bytes = answer->missing_bytes;
-    vim->room.lack = answer->missing_bytes > 0 ? BK_VIM_LACK_ROOM : BK_VIM_LACK_STEPS;
+    vim->room.lack = room_lack(result, answer);
     vim->scratch.is_full = true;
 }
 
@@ -381,7 +392,7 @@ bk_vim_room_undo bk_vim_room_ask_undo(bk_vim_window *window, bool is_redo) {
     bk_vim_letters_moved(window->vim);
     if (result == BLK_OK || answer.missing_bytes == 0) return BK_VIM_UNDO_FITS;
     if (room->has_edits) return BK_VIM_UNDO_LATER;
-    room_refused(window, &answer);
+    room_refused(window, result, &answer);
     return BK_VIM_UNDO_WAITS;
 }
 
@@ -414,10 +425,12 @@ void bk_vim_room_answered(struct blk_vim *vim, bool is_last) {
 void bk_vim_room_explain(bk_vim_window *window) {
     const bk_vim_lack lack = window->vim->room.lack;
     BK_ASSERT(!window->vim->scratch.is_full);
-    BK_ASSERT(lack <= BK_VIM_LACK_STEPS); // `bk_vim_room_refused` says the other one.
+    BK_ASSERT(lack < BK_VIM_LACK_LEAVE); // `bk_vim_room_refused` says that one.
     window->vim->room.lack = BK_VIM_LACK_NONE;
     if (lack == BK_VIM_LACK_ROOM) {
         bk_vim_say(window, BK_VIM_FAILS, BK_VIM_TEXT("The document has no room for it"));
+    } else if (lack == BK_VIM_LACK_TURN) {
+        bk_vim_say(window, BK_VIM_FAILS, BK_VIM_TEXT("Something else is writing in the text"));
     } else if (lack == BK_VIM_LACK_STEPS) {
         bk_vim_say(window, BK_VIM_FAILS, BK_VIM_TEXT("Too many changes for one step of undo"));
     } else {
