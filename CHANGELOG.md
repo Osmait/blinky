@@ -21,6 +21,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - An app in Rust has two crates in `rust/`: `blinky`, which is safe, and `blinky-sys`, with the raw declarations, which compiles the library with
   the compiler of the system. A language is a feature, and so is each module ([how](docs/guide/rust.md)). They are not published yet:
   cargo takes them from git, or from a folder.
+- The example of Rust for a terminal, `rust/blinky/examples/terminal.rs`, keeps the file as it was when a save fails, says why and stays open. It
+  **cut the file** and ended, without what was written. A long paste arrives whole, where one with letters that are not ASCII could be dropped,
+  and Ctrl+Q asks when something is not saved. Who started an app from it has to take the same.
 - `site/` has the web site, https://osmait.github.io/blinky/: a home page with a Blinky to try, all the documentation with a search, and
   `llms.txt` for agents. The preset `wasm` makes it, or `node site/build.mjs` after it ([how](site/README.md)). Nothing of it goes in an app.
 - In an editor without the focus (`blk_editor_focus_set`), a proposal that is refused after its other edits went in, and a paste that is

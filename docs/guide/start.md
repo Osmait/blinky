@@ -235,6 +235,11 @@ static void file_save(blk_document *document) {
 }
 ```
 
+Opening a file to write it cuts it, so if the disk has no room for all the text, the old one is lost too. An app writes another file
+beside it, waits until the disk has it, and only then gives it the name of the old one. If something fails it says so and stays open, as
+the editor has the only copy of what was written. `examples/terminal.c` does it, also through a link and with the permissions of the
+file, and `rust/blinky/examples/terminal.rs` does it in Rust.
+
 Inside there is only `\n`, so all the lines are saved with one ending, the one that most of them had. If the file had more
 than one, or a `\r` alone, `info.newline_mixed` says so. Then saving changes lines that nobody edited, and an app tells it to
 the person when it opens the file, as with one that is not UTF-8.

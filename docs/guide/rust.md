@@ -79,6 +79,10 @@ cd rust
 cargo run --release --example terminal --features all-languages -- ../README.md
 ```
 
+What may lose a text is in three places of it, for who starts from there. `save` writes another file beside the old one and then changes
+its name, so a disk without room leaves the file as it was. `Keys` cuts in keys what the terminal sends, as a read may end inside of a
+letter. `App::press` says each error and goes on, and asks before it leaves with something that is not saved.
+
 An app that paints pixels takes `Look::pixels`, and `View::measured` if its font has letters of several widths. It draws a frame when
 something changed, and calls `rest` of the editor when it has nothing to do, until it answers `true`: colours of far lines, folds, and
 how high the text is.
