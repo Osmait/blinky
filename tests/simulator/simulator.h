@@ -106,7 +106,9 @@ typedef struct sim_editor {
     uint32_t completion_asked; // The requests that somebody is thinking about.
     uint32_t signatures_asked;
     uint32_t formatting_asked;
-    uint64_t opened_hash;      // Of the text before the sequence that is open.
+    uint64_t opened_hash;                  // Of the text before the sequence that is open.
+    blk_selection opened[SIM_CURSORS_MAX]; // And what was selected.
+    uint32_t opened_count;
     uint32_t accepted_before;  // The text before the proposal that was accepted, and after it.
     uint32_t accepted_content; // Of the text after the last proposal.
     bool is_late;              // The other edits of that one come later, and it had none.

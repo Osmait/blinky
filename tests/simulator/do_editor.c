@@ -34,6 +34,14 @@ static void editor_composed(
     if (done == BLK_OK || done == BLK_NOTHING_TO_DO) editor->is_composing = false;
 }
 
+/// A sequence that is cancelled leaves selected what was before it, with the focus or without it.
+static void editor_opened_check(const sim_editor *editor) {
+    blk_selection now[SIM_CURSORS_MAX];
+    const uint32_t count = blk_editor_selections(editor->editor, now, SIM_CURSORS_MAX);
+    TEST_CHECK(count == editor->opened_count);
+    TEST_CHECK(memcmp(now, editor->opened, sizeof(now[0]) * count) == 0);
+}
+
 /// Runs it once, and looks at what it says.
 static blk_result editor_once(
     sim *self, sim_editor *editor, const blk_editor_command *command, blk_editor_answer *answer) {
@@ -42,7 +50,11 @@ static blk_result editor_once(
     const bool was_open = editor->is_open;
     const uint32_t content = of->model.content;
     const uint32_t content_last = of->model.content_last;
-    if (!was_open) editor->opened_hash = sim_hash(of->model.text, of->model.text_bytes);
+    if (!was_open) {
+        editor->opened_hash = sim_hash(of->model.text, of->model.text_bytes);
+        editor->opened_count = blk_editor_selections(
+            editor->editor, editor->opened, SIM_CURSORS_MAX);
+    }
     *answer = (blk_editor_answer){.size = sizeof(*answer)};
     const blk_result done = blk_editor_do(editor->editor, command, answer);
     if (answer->undo_forgotten > 0) of->may_forget = true;
@@ -79,6 +91,7 @@ static blk_result editor_once(
                               command->kind == BLK_DO_SEQUENCE_CANCEL;
     if (is_cancelled && !self->has_ended) {
         TEST_CHECK(sim_hash(of->model.text, of->model.text_bytes) == editor->opened_hash);
+        editor_opened_check(editor);
     }
     return done;
 }

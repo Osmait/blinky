@@ -44,6 +44,7 @@
     EACH(PROPOSALS_OF_OTHERS) /* or changed its letters, and it is as long as before */ \
     EACH(OTHER_WITHOUT_LETTERS) /* undo of a proposal that does not bring all of its letters */ \
     EACH(ACCEPT_BACK_WITH_OTHERS) /* a refused one, and the text has another number after it */ \
+    EACH(BACK_WITHOUT_FOCUS) /* what an editor takes back by itself, without the focus */ \
     EACH(ACCEPT_READ_ONLY) /* a proposal accepted in an editor that is read-only by now */ \
     EACH(TRANSFORM_APART) /* a place of a snippet that changes, and the last step is of the app */ \
     EACH(BREAKS_APART) /* unusual line breaks that go after an edit of the app */ \

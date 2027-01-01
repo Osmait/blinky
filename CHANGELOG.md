@@ -18,6 +18,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   cargo takes them from git, or from a folder.
 - `site/` has the web site, https://osmait.github.io/blinky/: a home page with a Blinky to try, all the documentation with a search, and
   `llms.txt` for agents. The preset `wasm` makes it, or `node site/build.mjs` after it ([how](site/README.md)). Nothing of it goes in an app.
+- In an editor without the focus (`blk_editor_focus_set`), a proposal that is refused after its other edits went in, and a paste that is
+  cancelled while it waits for colours (`BLK_DO_SEQUENCE_CANCEL`), leave the cursors where they were. They ended some letters away.
 - An app that builds Blinky with its own code does not get our warnings: they are only for who works on Blinky (`BLK_DEVELOPER`). With the
   clang of Apple there were 501.
 - The package for the web has `LICENSE` and `THIRD_PARTY_NOTICES.md`, which an app that carries it has to keep. What an app has to say is

@@ -186,6 +186,10 @@ static const struct {
         "find_go:1511007cedf19c9e vim_line:41c2e1a4da4b0c6f compose_letter:ad641cc2d6804550 "
         "vim_click:628e2b3404d8988c",
         GETS_TO(VIM_LINES_LOST)},
+    {"a proposal that was refused left another cursor in an editor without the focus",
+        "xd81a2c8ba9b7117f compose_letter:1f4 select:f50a0614a8119b0b setting:fbe4 "
+        "accept:ce7db500139c5337",
+        GETS_TO(BACK_WITHOUT_FOCUS)},
 };
 
 static void simulator_found(void) {

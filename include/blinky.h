@@ -783,8 +783,9 @@ blk_result blk_editor_settings_get(const blk_editor *editor, blk_editor_settings
 blk_result blk_editor_language_set(
     blk_editor *editor, const blk_languages *languages, uint32_t language);
 
-// Whether the editor has the keyboard. Undo gives back the selections that it saved only then.
-// Without it, a find that is revealed has what the occurrences search.
+// Whether the editor has the keyboard. Undo gives back the selections that it saved only then: what
+// the editor takes back by itself, as a sequence that is cancelled, gives them always. Without it,
+// a find that is revealed has what the occurrences search.
 void blk_editor_focus_set(blk_editor *editor, uint32_t has_focus);
 
 // The state of find, as `FindReplaceState` of Monaco: the find widget of the app changes it, and

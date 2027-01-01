@@ -383,6 +383,28 @@ static void it_ends_in_a_read_only_editor(void) {
     }
 }
 
+// Cancelling leaves selected what was before the paste, also in an editor that has not the focus:
+// an app may have its keyboard in another place, as a box that asks.
+static void its_cancel_gives_back_what_was_selected(void) {
+    static world self;
+    const blk_editor_settings settings = {
+        .size = sizeof(settings), .flags = BLK_SETTING_PASTE_INDENTS, .indent_size = 2};
+    for (uint32_t has_focus = 0; has_focus < 2; has_focus += 1) {
+        world_open(&self, "x = 1\ny = 2\nif a\nbcd\nend\n", &settings, blk_grammar_ruby(), 1);
+        blk_editor_focus_set(self.editor, has_focus);
+        const blk_selection place = {.anchor = 20, .cursor = 17};
+        TEST_CHECK(blk_editor_select(self.editor, &place, 1, NULL) == BLK_OK);
+        const blk_editor_command paste = command_of(BLK_DO_PASTE, BLK_HOW_KEYBOARD, "c\nd\n");
+        TEST_CHECK(blk_editor_do(self.editor, &paste, NULL) == BLK_NEEDS_TOKENS);
+        const blk_editor_command cancel = command_of(BLK_DO_SEQUENCE_CANCEL, 0, NULL);
+        TEST_CHECK(blk_editor_do(self.editor, &cancel, NULL) == BLK_OK);
+        blk_selection now = {.anchor = 0};
+        TEST_CHECK(blk_editor_selections(self.editor, &now, 1) == 1);
+        TEST_CHECK(now.anchor == place.anchor && now.cursor == place.cursor);
+        world_close(&self);
+    }
+}
+
 // The paste fits, and its indentation does not: it ends without it, and says that all went well. It
 // said so with the bytes that were missing, and the app ended.
 static void its_end_may_have_no_room(void) {
@@ -504,6 +526,7 @@ int main(void) {
         TEST_CASE(a_command_that_waits_writes_the_same),
         TEST_CASE(nothing_changes_while_it_waits),
         TEST_CASE(it_ends_in_a_read_only_editor),
+        TEST_CASE(its_cancel_gives_back_what_was_selected),
         TEST_CASE(its_end_may_have_no_room),
         TEST_CASE(every_command_is_refused_while_it_waits),
         TEST_CASE(find_waits_for_it),

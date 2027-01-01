@@ -1369,8 +1369,10 @@ static void editor_group_side(bk_editor *editor, uint64_t content_after, bool is
     uint32_t count = 0;
     BK_ASSERT(editor->version == editor->document->version);
     const bk_selection *saved = bk_undo_side(&editor->undo, content_after, is_before, &count);
-    // Without the focus, undo does not move the cursors of an editor.
-    if (saved != NULL && editor->has_focus) editor_cursors_give(editor, saved, count);
+    // Also without the focus, where an undo of somebody else moves no cursor: this one takes back
+    // what the same editor did, so it is as if nobody had asked for it.
+    if (!editor->has_focus) BK_SEEN(BACK_WITHOUT_FOCUS);
+    if (saved != NULL) editor_cursors_give(editor, saved, count);
 }
 
 void bk_editor_group_undone(bk_editor *editor, uint64_t content_after) {
@@ -1520,7 +1522,10 @@ static bk_done editor_sequence_end(bk_editor *editor, const bk_do *command) {
         }
     } else {
         const bk_do undo = {.kind = BK_DO_UNDO};
+        const uint64_t content = editor->document->content;
         done = editor_do(editor, &undo);
+        const bool is_back = done.result == BK_OK && editor->document->content != content;
+        if (is_back) bk_editor_group_undone(editor, content);
     }
     editor->settings.is_read_only = is_read_only;
     return done;
