@@ -81,9 +81,11 @@ COMPOSE: two cursors in a line
 WORD_DELETE_LEFT: two cursors in a line
 WORD_DELETE_LEFT by parts: two cursors in a line
 WORD_DELETE_LEFT with its spaces: two cursors in a line
+WORD_DELETE_LEFT end: two cursors in a line
 WORD_DELETE_RIGHT: two cursors in a line
 WORD_DELETE_RIGHT by parts: two cursors in a line
 WORD_DELETE_RIGHT with its spaces: two cursors in a line
+WORD_DELETE_RIGHT end: two cursors in a line
 DELETE_WORD: two cursors in a line
 DUPLICATE: two cursors in a line
 LINE_BEFORE: two cursors in a line
@@ -98,6 +100,8 @@ CASE: two cursors in a line
 CASE title: two cursors in a line
 CASE snake: two cursors in a line
 CASE camel: two cursors in a line
+CASE pascal: two cursors in a line
+CASE kebab: two cursors in a line
 BLOCK_COMMENT: two cursors in a line
 REDO: two cursors in a line
 BRACKET_REMOVE: two cursors in a line
@@ -167,12 +171,16 @@ WORD_DELETE_LEFT by parts: a cursor goes away
 WORD_DELETE_LEFT by parts: the order of the cursors
 WORD_DELETE_LEFT with its spaces: a cursor goes away
 WORD_DELETE_LEFT with its spaces: the order of the cursors
+WORD_DELETE_LEFT end: a cursor goes away
+WORD_DELETE_LEFT end: the order of the cursors
 WORD_DELETE_RIGHT: a cursor goes away
 WORD_DELETE_RIGHT: the order of the cursors
 WORD_DELETE_RIGHT by parts: a cursor goes away
 WORD_DELETE_RIGHT by parts: the order of the cursors
 WORD_DELETE_RIGHT with its spaces: a cursor goes away
 WORD_DELETE_RIGHT with its spaces: the order of the cursors
+WORD_DELETE_RIGHT end: a cursor goes away
+WORD_DELETE_RIGHT end: the order of the cursors
 DELETE_WORD: a cursor goes away
 DELETE_WORD: the order of the cursors
 MOVE_LINES: a cursor goes away
@@ -206,10 +214,6 @@ LINE_COMMENT: the order of the cursors
 
 [one after the other, and each cursor looks where it was before the first pair went]
 BRACKET_REMOVE: the order of the cursors
-
-[one command writes in all the text, and the other cursors keep the places that they had]
-INDENTATION_TO_SPACES: a cursor goes away
-INDENTATION_TO_TABS: a cursor goes away
 
 [Backspace takes the last part of a letter, an accent or the second half of a flag, as `getLeftDeleteOffset`]
 DELETE_LEFT: a letter that is cut

@@ -152,8 +152,15 @@ static void the_text_is_the_model(void) {
         world self;
         world_open(&self, text, LINES_MAX, TEXT_MAX * TAB_SIZE_MAX, tab_size);
         const bk_spot place = {.line = {lines - 1U}, .column = 0};
-        const bk_selection selections[2] = {{.anchor = place, .place = place},
-            {.anchor = {.line = {0}, .column = 0}, .place = {.line = {0}, .column = 0}}};
+        // So many bytes before the end of the first line, where nothing is indentation.
+        const size_t first = strcspn(text, "\n");
+        const size_t lead = strspn(text, " \t");
+        const size_t left = lead > first ? 0 : test_random_next(&random) % (first - lead + 1U);
+        const bk_reader before = bk_document_reader(self.document);
+        const bool is_place = bk_reader_is_place(&before, first - left);
+        const bk_spot other = {.line = {0}, .column = (uint32_t)(first - (is_place ? left : 0U))};
+        const bk_selection selections[2] = {
+            {.anchor = place, .place = place}, {.anchor = other, .place = other}};
         (void)bk_editor_select(&self.editor, selections, lines > 1U ? 2U : 1U);
         const bk_do command = {
             .kind = to_spaces ? BK_DO_INDENTATION_TO_SPACES : BK_DO_INDENTATION_TO_TABS};
@@ -164,11 +171,14 @@ static void the_text_is_the_model(void) {
         const bk_reader reader = bk_document_reader(self.document);
         app_text_check(&reader, wanted);
         TEST_CHECK((result == BK_OK) == (strcmp(text, wanted) != 0));
-        // The second cursor has no command, and keeps its selection, as in Monaco.
+        // The second cursor goes with its text, and not only the main one as in Monaco (#839).
         bk_selection after[CURSORS_MAX];
         const uint32_t kept = bk_editor_selections(&self.editor, after, CURSORS_MAX);
-        const bk_spot start = {.line = {0}, .column = 0};
-        TEST_CHECK(lines == 1U || (kept == 2U && bk_spot_is_same(after[1].place, start)));
+        const size_t wide = strcspn(wanted, "\n") - (is_place ? left : 0U);
+        // At the end of a line of blanks it stays before the ones that are added, as the main one.
+        const bool is_before = lead == first && first < wide;
+        const bk_spot moved = {.line = {0}, .column = (uint32_t)(is_before ? first : wide)};
+        TEST_CHECK(lines == 1U || (kept == 2U && bk_spot_is_same(after[1].place, moved)));
         world_close(&self);
     }
 }

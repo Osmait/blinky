@@ -727,17 +727,17 @@ static bk_selection comment_with_ends(bk_selection selection, bk_spot first, bk_
                       : (bk_selection){.anchor = last, .place = first};
 }
 
-// `LineCommentCommand` for `selection`, as the command of the cursor of `before`. Other selections
-// comment the first lines, `skipped` of them.
-static void comment_line_one(bk_editor *editor, const bk_moves *moves, bk_selection before,
-    bk_selection selection, bk_comment_way way, uint32_t skipped) {
+// `LineCommentCommand` for `selection`. Other selections comment the first lines, `skipped` of
+// them.
+static void comment_line_one(bk_editor *editor, const bk_moves *moves, bk_selection selection,
+    bk_comment_way way, uint32_t skipped) {
     BK_ASSERT(way <= BK_COMMENT_REMOVE);
     const bk_spot first = bk_selection_first(&selection);
     const bk_spot start = {.line = first.line, .column = 0};
     const bk_comment_marks found = bk_comments_marks(editor, start);
     const bk_comment_marks *marks = &found;
     bk_spot last = bk_selection_last(&selection);
-    bk_executor_command(&editor->executor, before, BK_AFTER_TRACKED);
+    bk_executor_command(&editor->executor, selection, BK_AFTER_TRACKED);
     BK_ASSERT(editor->executor.commands_count <= editor->cursors.count);
     // Only lines that other selections comment. Monaco writes the break of the first one again, and
     // with two of them only one cursor is left.
@@ -770,6 +770,13 @@ static void comment_line_one(bk_editor *editor, const bk_moves *moves, bk_select
                                ? comment_line_marks(editor, moves, &plan, tracked.place)
                                : comment_line_block(
                                      editor, moves, marks, comment_with_ends(selection, own, last));
+    // Nothing to put or to take out, so the cursor stays with its text. Monaco sorts the commands,
+    // and gives the cursor of one without edits the place that another one had (#839).
+    if (editor->executor.commands[editor->executor.commands_count - 1U].count == 0) {
+        bk_executor_track(&editor->executor, selection);
+        bk_executor_follow(&editor->executor);
+        return;
+    }
     bk_executor_fix(&editor->executor, 0, is_end_down ? 1U : 0U, BK_EXECUTOR_NO_COLUMN);
     if (units > 0) bk_executor_units(&editor->executor, units);
 }
@@ -812,9 +819,8 @@ static void comment_lines(bk_editor *editor, const bk_moves *moves, bk_comment_w
     uint32_t *skipped = &editor->cursor_order[editor->cursors.count_max];
     comment_skips(editor, order, skipped);
     for (uint32_t at = 0; at < count; at += 1) {
-        const bk_selection before = bk_cursor_selection(&editor->cursors.cursors[at]);
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[order[at]]);
-        comment_line_one(editor, moves, before, selection, way, skipped[at]);
+        comment_line_one(editor, moves, selection, way, skipped[at]);
     }
 }
 

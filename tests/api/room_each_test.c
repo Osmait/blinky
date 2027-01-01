@@ -26,7 +26,8 @@ static const char *const texts[] = {
     "if (one) {\n    two(\"three\");\n\n    /* four */ five;  \n}\n    five;\n",
     "word word word word",
     "",
-    "(a b) [c d] {e f} (g h)", // A pair for each cursor.
+    "(a b) [c d] {e f} (g h)",      // A pair for each cursor.
+    "// one\n    // two\nthree;\n", // Lines that are comments already.
     // What the others do not have: tabs, a wrong indentation, a number, and a strange line break.
     "if a\nfooBar(41)\n\t\tx\xE2\x80\xA8y\nend\n",
 };
@@ -297,9 +298,10 @@ EVERY_COMMAND(many_cursors_in_a_line, 1, 1)
 EVERY_COMMAND(a_line_selected, 1, 2)
 EVERY_COMMAND(nothing_written, 2, 0)
 EVERY_COMMAND(some_letters_selected, 0, 3)
-EVERY_COMMAND(one_cursor_in_strange_code, 4, 0)
-EVERY_COMMAND(all_of_the_strange_code_selected, 4, 2)
-EVERY_COMMAND(some_strange_letters_selected, 4, 3)
+EVERY_COMMAND(all_of_the_comments_selected, 4, 2)
+EVERY_COMMAND(one_cursor_in_strange_code, 5, 0)
+EVERY_COMMAND(all_of_the_strange_code_selected, 5, 2)
+EVERY_COMMAND(some_strange_letters_selected, 5, 3)
 EVERY_COMMAND(many_cursors_in_pairs, 3, 1)
 
 int main(void) {
@@ -312,6 +314,7 @@ int main(void) {
         TEST_CASE(a_line_selected),
         TEST_CASE(nothing_written),
         TEST_CASE(some_letters_selected),
+        TEST_CASE(all_of_the_comments_selected),
         TEST_CASE(one_cursor_in_strange_code),
         TEST_CASE(all_of_the_strange_code_selected),
         TEST_CASE(some_strange_letters_selected),

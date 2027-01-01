@@ -409,6 +409,13 @@ bk_done bk_indentation_do(bk_editor *editor, const bk_do *command) {
     const bk_selection primary = bk_cursor_selection(&editor->cursors.cursors[0]);
     bk_executor_command(&editor->executor, primary, BK_AFTER_TRACKED);
     indentation_lines(editor, &moves, to_spaces);
+    // Monaco leaves the other cursors in their columns, where there is another letter by now
+    // (#839).
+    for (uint32_t index = 1; index < editor->cursors.count; index += 1) {
+        const bk_selection other = bk_cursor_selection(&editor->cursors.cursors[index]);
+        bk_executor_command(&editor->executor, other, BK_AFTER_TRACKED);
+        bk_executor_follow(&editor->executor);
+    }
     const bk_done done = bk_typing_run(editor, BK_EDIT_OTHER);
     bk_document_group_close(editor->document);
     return done;

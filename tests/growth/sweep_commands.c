@@ -298,5 +298,16 @@ const sweep_command sweep_commands[] = {
     KEYS(":%normal! ix<CR>"),
     KEYS(":%y a<CR>"),
     KEYS(":1,$m0<CR>"),
+    // The other ways of the commands of above. They are here so that the cases that chance makes
+    // for each one, which go by its number, stay the same.
+    {.name = "LINE_COMMENT add", .kind = BLK_DO_LINE_COMMENT, .way = BLK_COMMENT_ADD},
+    {.name = "LINE_COMMENT remove", .kind = BLK_DO_LINE_COMMENT, .way = BLK_COMMENT_REMOVE},
+    {.name = "CASE lower", .kind = BLK_DO_CASE, .way = BLK_CASE_LOWER},
+    {.name = "CASE pascal", .kind = BLK_DO_CASE, .way = BLK_CASE_PASCAL},
+    {.name = "CASE kebab", .kind = BLK_DO_CASE, .way = BLK_CASE_KEBAB},
+    {.name = "WORD_LEFT end", .kind = BLK_DO_WORD_LEFT, .way = BLK_WORD_END},
+    {.name = "WORD_RIGHT end", .kind = BLK_DO_WORD_RIGHT, .way = BLK_WORD_END},
+    {.name = "WORD_DELETE_LEFT end", .kind = BLK_DO_WORD_DELETE_LEFT, .way = BLK_WORD_END},
+    {.name = "WORD_DELETE_RIGHT end", .kind = BLK_DO_WORD_DELETE_RIGHT, .way = BLK_WORD_END},
 };
 const uint32_t sweep_commands_count = sizeof(sweep_commands) / sizeof(sweep_commands[0]);

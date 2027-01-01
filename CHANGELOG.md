@@ -2038,6 +2038,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   two letters after them, and an accent went to the letter beside it. And `BLK_DO_DELETE_LINES`, `BLK_DO_ADD_TO_BOTTOM`, `BLK_DO_ADD_TO_TOP`,
   `BLK_DO_MOVE_LINES`, `BLK_DO_SORT_LINES`, `BLK_DO_CASE`, `BLK_DO_ROW_CENTER` and `BLK_DO_RIGHT_HALF` do not leave a cursor inside of one,
   where the next key broke it.
+- `BLK_DO_LINE_COMMENT` with `BLK_COMMENT_ADD` or `BLK_COMMENT_REMOVE`, and several cursors: the cursor of a line that has nothing to put or
+  to take out stays there. It went to where the cursor of **another line** was, and the next letter was written in the middle of a word. And
+  `BLK_DO_INDENTATION_TO_SPACES` and `BLK_DO_INDENTATION_TO_TABS` move every cursor with its text, and not only the main one.
 
 ## 0.8: language servers
 

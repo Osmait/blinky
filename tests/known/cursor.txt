@@ -45,6 +45,8 @@ Blinky: comments comments 61
 Blinky: lines editor.action.copyLinesUpAction 11
 
 [Monaco gives what one cursor has to do to another one]
+Blinky: comments comments 11
+Blinky: mix with an unknown language inside mix 48
 Blinky: lines editor.action.transpose 3
 Blinky: lines editor.action.transpose 10
 

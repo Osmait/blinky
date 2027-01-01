@@ -655,6 +655,49 @@ static void every_cursor_of_a_line_stays(void) {
     }
 }
 
+// A cursor in a line that gets nothing stays there, whichever was given first (#839). Each row has
+// the bytes of a cursor, in the order of the text, before and after.
+static void a_cursor_without_a_change_stays(void) {
+    static const struct {
+        const char *text;
+        const char *expected;
+        bk_comment_way way;
+        uint32_t before[3];
+        uint32_t after[3];
+    } rows[] = {
+        {"\n\none two\n\nb", "\n\n// one two\n\n// b", BK_COMMENT_ADD, {0, 6, 11}, {0, 9, 17}},
+        {"one\n\n// two\n\n// b", "one\n\ntwo\n\nb", BK_COMMENT_REMOVE, {3, 11, 14}, {3, 8, 10}},
+        {"one\n\ntwo\n\nb", "one\n\ntwo\n\nb", BK_COMMENT_REMOVE, {3, 8, 10}, {3, 8, 10}},
+    };
+    static const uint32_t orders[][3] = {
+        {0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
+    for (size_t at = 0; at < 6U * sizeof(rows) / sizeof(rows[0]); at += 1) {
+        const uint32_t *order = orders[at % 6U];
+        world wide;
+        world_open(&wide, rows[at / 6U].text, "c", 64);
+        const bk_reader reader = bk_document_reader(wide.document);
+        bk_selection selections[3];
+        for (uint32_t index = 0; index < 3U; index += 1) {
+            const bk_spot spot = bk_spot_at(&reader, rows[at / 6U].before[order[index]]);
+            selections[index] = (bk_selection){.anchor = spot, .place = spot};
+        }
+        (void)bk_editor_select(&wide.editor, selections, 3);
+        const bk_do command = {.kind = BK_DO_LINE_COMMENT, .comment_way = rows[at / 6U].way};
+        (void)bk_editor_do(&wide.editor, &command);
+        const bk_reader now = bk_document_reader(wide.document);
+        app_text_check(&now, rows[at / 6U].expected);
+        TEST_CHECK(wide.editor.cursors.count == 3U);
+        // They are in the order of the text, as in Monaco, or in their own if nothing was done.
+        uint32_t found = 0;
+        for (uint32_t index = 0; index < 9U; index += 1) {
+            const bk_selection one = bk_cursor_selection(&wide.editor.cursors.cursors[index % 3U]);
+            found += bk_spot_byte(&now, one.place) == rows[at / 6U].after[index / 3U] ? 1U : 0U;
+        }
+        TEST_CHECK(found == 3U);
+        world_close(&wide);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(line_comments_come_and_go),
@@ -669,6 +712,7 @@ int main(void) {
         TEST_CASE(two_cursors_below_another_one),
         TEST_CASE(a_line_has_one_mark),
         TEST_CASE(every_cursor_of_a_line_stays),
+        TEST_CASE(a_cursor_without_a_change_stays),
     };
     const int code = test_run(cases, sizeof(cases) / sizeof(cases[0]));
     if (languages != NULL) bk_languages_destroy(languages);

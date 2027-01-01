@@ -549,7 +549,7 @@ own:cursor-own	Blinky: comments comments 7	different at step 28: docs/DIVERGENCE
 own:cursor-own	Blinky: comments comments 8	played
 own:cursor-own	Blinky: comments comments 9	played
 own:cursor-own	Blinky: comments comments 10	played
-own:cursor-own	Blinky: comments comments 11	played
+own:cursor-own	Blinky: comments comments 11	different at step 44: docs/DIVERGENCES.md
 own:cursor-own	Blinky: comments comments 12	played
 own:cursor-own	Blinky: comments comments 13	played
 own:cursor-own	Blinky: comments comments 14	played
@@ -3484,7 +3484,7 @@ own:mix-own	Blinky: mix mix 59	played
 2	Blinky: mix with an unknown language inside mix 45	played
 2	Blinky: mix with an unknown language inside mix 46	played
 2	Blinky: mix with an unknown language inside mix 47	different at step 66: docs/DIVERGENCES.md
-2	Blinky: mix with an unknown language inside mix 48	played
+2	Blinky: mix with an unknown language inside mix 48	different at step 76: docs/DIVERGENCES.md
 2	Blinky: mix with an unknown language inside mix 49	played
 2	Blinky: mix with an unknown language inside mix 50	played
 2	Blinky: mix with an unknown language inside mix 51	played
