@@ -126,7 +126,8 @@ paint();
   and `bracket1` to `bracket6` for the brackets by how deep they are.
 - The keyboard is a `textarea` that nobody sees, and what comes from an input method are `composeStart`, `compose` and
   `composeEnd`. Browsers do not agree: in Safari the text that was chosen is only in the `data` of `compositionend`, and the key
-  that chose it comes after, with `keyCode` 229, which is not a key of the editor. On a Mac, an accent of a letter that is held
+  that chose it comes after, with `keyCode` 229, which is not a key of the editor. If that `data` is empty, look at the textarea: Escape took the
+  word out of it, and if the focus went away the word is still there, and stays. On a Mac, an accent of a letter that is held
   goes in place of that letter. `web/editor.js` has all of it.
 - `unitsBefore` of a `compose` takes away what is before each cursor, whatever it is. While a word is written, the page may show
   another text, or change this one or its cursors, as when a server answers. So keep where the word is, and look before each

@@ -14,6 +14,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In that editor, an app may show another file, change the text or move the cursors while an input method writes a word, or while a letter is held
   for its accent. The next letter of the word **deleted letters of the other file**, or the ones before the new cursor. Who paints their own page or
   app has to look for the same ([in a page](docs/guide/web.md), [in C](docs/guide/person.md)).
+- In that editor, in Safari, a word that an input method is still writing stays when the focus goes away, as in any field. It **was lost**, and
+  undo did not have it.
 - The package has both builds of its module, and `@osmait/blinky/fast` is the address of the second one. `load` reads its module in node too, without
   being given its bytes, and says what came when an address gives something that is not a module.
 - An app in Rust has two crates in `rust/`: `blinky`, which is safe, and `blinky-sys`, with the raw declarations, which compiles the library with

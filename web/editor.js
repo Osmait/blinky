@@ -211,7 +211,8 @@ class Editor {
     #isWriting = false; // The browser is between the start and the end of a word.
     #isInStep = false; // It is saying what the word is now.
     #hasLeft = false; // The word ended here, and the browser does not know it yet.
-    #said = ""; // What it said last that the word is.
+    #isAccent = false; // The word is over the letter that is held, which for the browser is `BEFORE`.
+    #said = null; // What it said last that the word is, or null if it said nothing yet.
     #copied = null;
     #clicks = 0; // Of the button that is down: one, two for words, and three for lines.
     #leaves = false; // After Esc, Tab goes to what is after the editor.
@@ -887,15 +888,19 @@ class Editor {
         listen(keys, "compositionstart", step(({ data }) => {
             this.#isWriting = true;
             this.#hasLeft = false;
-            this.#said = "";
-            this.#composeStart(data === BEFORE);
+            this.#said = null;
+            this.#isAccent = data === BEFORE;
+            this.#composeStart(this.#isAccent);
         }));
         listen(keys, "compositionupdate", step(({ data }) => {
             this.#isWriting = true; // A browser may go on with a word that ended here.
             this.#compose(data);
         }));
         listen(keys, "compositionend", step(({ data }) => {
-            this.#compose(data); // What was chosen. Safari does not say it before.
+            // What was chosen: Safari does not say it before. There it is nothing when Escape takes the word back, and also when
+            // the focus goes away, but then the word stays in the textarea, which has the truth.
+            const isSaid = data !== "" || this.#said === "";
+            this.#compose(isSaid ? data : keys.value.slice(this.#isAccent ? 0 : BEFORE.length));
             this.#composeEnd();
             this.#textareaClear();
         }));
@@ -952,14 +957,14 @@ class Editor {
         });
     }
 
-    // With `isOver` it writes over the letter that is held, which for the browser is `BEFORE`.
-    #composeStart(isOver) {
+    // With `isAccent` it writes over the letter that is held.
+    #composeStart(isAccent) {
         this.act((core) => {
             const result = core.run("composeStart", { keyboard: true });
             if (result === "busy") return result;
-            const letter = isOver && this.#written?.isThere(core) ? this.#written : null;
+            const letter = isAccent && this.#written?.isThere(core) ? this.#written : null;
             this.#written = letter ?? new Written(core, "");
-            this.#written.over = isOver ? letter?.text ?? "" : null;
+            this.#written.over = isAccent ? letter?.text ?? "" : null;
             this.#isComposing = true;
             return result;
         });

@@ -202,6 +202,9 @@ const WAYS = [
         ["input", "deleteCompositionText"], ["end", ""], key("Backspace")]],
     ["WebKit", "a syllable of Korean, and the space that ends it", "글 ", [["start", ""], ...composed("ㄱ", "그", "글"),
         ["input", "insertFromComposition", "글 "], ["end", "글 "], key(" ")]],
+    // The end says nothing, and the word stays in the textarea. Seen in WebKit, as the next one (issue #844).
+    ["WebKit", "a word whose focus goes away", "にほ", [["start", ""], ...composed("に", "にほ"), ["end", ""]]],
+    ["WebKit", "a dead key whose focus goes away", "´", [["start", ""], ...composed("´"), ["end", ""]]],
     ["WebKit", "a word that comes only at the end", "你", [["start", ""], ["input", "insertFromComposition", "你"], ["end", "你"], key(" ")]],
     ["WebKit", "an accent that is chosen while its letter is held", "café",
         [..."cafe"].map((letter) => ["input", "insertText", letter]).concat([["input", "insertReplacementText", "é"]])],
@@ -238,6 +241,56 @@ for (const [engine, what, wanted, steps] of WAYS) {
         await same(page, "editor.text", "one \n");
     });
 }
+
+// What a field of the browser has after the same events: what comes takes the place of the word, and nothing else changes it.
+function fieldOf(steps) {
+    let text = "";
+    let [start, over] = ["", ""]; // What there was before the word, and the letter that it is over.
+    for (const [type, one, data] of steps) {
+        if (type === "start") [start, over] = one === " " ? [text.slice(0, -1), text.slice(-1)] : [text, ""];
+        else if (type !== "input") continue;
+        else if (/omposition/.test(one)) text = start + (over !== "" && data === " " ? over : data ?? "");
+        else if (one === "insertText") text += data;
+        else if (one === "insertReplacementText") text = text.slice(0, -1) + data;
+        else if (one === "deleteContentBackward") text = text.slice(0, -1);
+    }
+    return text;
+}
+
+test("writing", "the focus goes away in any moment of a word, and the text is the one of a field", async (page) => {
+    let count = 0;
+    await make(page, { text: "" });
+    for (const [engine, what, wanted, steps] of WAYS) {
+        assert.equal(fieldOf(steps), wanted, `${engine}: ${what}`);
+        for (let at = 1; at <= steps.length; at += 1) {
+            const past = steps.slice(0, at);
+            const last = past.findLast(([type]) => type !== "key" && type !== "input");
+            // Between what the word is and its input event nothing comes.
+            if (last === undefined || last[0] === "end" || past.at(-1)[0] === "update") continue;
+            // WebKit says nothing at the end, and the others say the word.
+            const all = [...past, ["end", engine === "WebKit" || last[0] === "start" ? "" : last[1]]];
+            assert.equal(await page.evaluate(`(() => {
+                editor.text = "one \\n";
+                editor.core.select([{ cursor: 4 }]);
+                editor.focus();
+                play(${JSON.stringify(all)});
+                $("#after").focus();
+                return editor.text;
+            })()`), `one ${fieldOf(all)}
+`, `${engine}: ${what}, step ${at}`);
+            count += 1;
+        }
+    }
+    assert(count > 30, "it tried something");
+    // And with the one of this browser.
+    await page.evaluate("(() => { editor.text = 'one \\n'; editor.core.select([{ cursor: 4 }]); editor.focus(); })()");
+    await page.say("Input.imeSetComposition", { text: "にほ", selectionStart: 2, selectionEnd: 2 });
+    await page.evaluate("$('#after').focus()");
+    await same(page, "editor.text", "one にほ\n");
+    await page.evaluate("editor.focus()");
+    await page.write("z");
+    await same(page, "editor.text", "one にほz\n");
+});
 
 test("writing", "an accent with several cursors, and an input method over what is selected", async (page) => {
     await make(page, { text: "\n\n" });
