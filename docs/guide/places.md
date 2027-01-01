@@ -61,12 +61,21 @@ For an error, a result of a search or `file.c:403`. `BLK_DO_MOVE_TO` is a click:
 closed fold it ends in another line. Three calls go anywhere, in this order: the selection, then what hides it opens, and
 then the screen goes there. `blk_editor_select` alone does not move the screen.
 
+After an edit the folds have steps left, which an app does after a frame. Until they end, `blk_folds_reveal` is `BLK_BUSY`, as
+`blk_folds_do`, so they end here first.
+
 ```c
+static void folds_end(const part *self) {
+    uint32_t state = BLK_FOLDS_MORE;
+    while (state == BLK_FOLDS_MORE) check(blk_folds_step(self->folds, &state), "look for folds");
+}
+
 static void place_go(const part *self, const blk_text *text, blk_position position) {
     uint64_t place = 0;
     check(blk_text_position_find(text, position, BLK_ENCODING_UTF16, &place), "find the place");
     const blk_selection selection = {.anchor = place, .cursor = place};
     check(blk_editor_select(self->editor, &selection, 1, NULL), "select");
+    folds_end(self);
     const blk_result opened = blk_folds_reveal(self->folds);
     if (opened != BLK_NOTHING_TO_DO) check(opened, "open its folds");
     check(blk_view_reveal(self->view, place, place, BLK_REVEAL_CENTER_OUTSIDE, 0), "show it");
@@ -218,6 +227,7 @@ int main(void) {
     const uint32_t closed[] = {20, 400};
     const blk_folds_command fold = {.size = sizeof(fold), .lines_count = 2, .lines = closed};
     check(blk_folds_do(left.folds, &fold), "fold");
+    log_add(document, "// Written just now.\n"); // And no frame came after it.
     place_go(&left, text, (blk_position){.line = 402, .column = 2});
     part_print(&left, text, "gone to a line");
 
@@ -250,5 +260,5 @@ gone to a line: line 402, column 2, 1 selections, 7910 pixels down
 as it was left: line 402, column 2, 1 selections, 7910 pixels down
 a rectangle: line 0, column 8, 3 selections, 0 pixels down
 the other part: line 402, column 2, 1 selections, 7910 pixels down
-802 lines
+803 lines
 ```

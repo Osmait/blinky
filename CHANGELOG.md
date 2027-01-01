@@ -2010,6 +2010,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   there. It was one more part of the last thing that was done in that file, so one `u` took back both, also a text that somebody typed.
 - In the guide, the page of the servers keeps an import that the server says before Enter, as it does most of the times. With the code of
   before it was lost, and the app **ended**.
+- The headers say each answer that a function gives, as `BLK_BUSY` of `blk_folds_reveal` after an edit: 45 functions had one that their
+  comment did not say. The answers are the ones of before. In the guide, the page of the places ends the steps of the folds before it opens
+  one. With the code of before an app that went to a line just after an edit **ended**.
 
 ## 0.8: language servers
 

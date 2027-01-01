@@ -407,7 +407,7 @@ blk_result blk_lsp_around_get(
 // The edits of a text, in the order that a command wants. BLK_INVALID if two of them are over the
 // same text or if one makes no sense, and then a server has a mistake: the others alone would leave
 // half of what it wants. One with a `snippet` and no `newText` is so: this client does not say that
-// it knows them.
+// it knows them. BLK_LIMIT_REACHED if there are more than `edits_max`: `*count` says how many.
 blk_result blk_lsp_edits_get(
     const blk_lsp_answer *from, blk_edit *edits, uint32_t edits_max, uint32_t *count);
 

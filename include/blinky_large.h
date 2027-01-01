@@ -251,7 +251,7 @@ blk_result blk_large_saved(blk_large *large, uint64_t edits);
 //
 // What other threads are counting is of no use after this and after saving, so when there is
 // nothing more to ask, the app asks once more from zero. BLK_LIMIT_REACHED if it is longer than
-// `file_bytes_max`.
+// `file_bytes_max`, and BLK_NOTHING_TO_DO if it has as many bytes as before and was not replaced.
 blk_result blk_large_file_set(blk_large *large, uint64_t file_bytes, uint32_t flags);
 
 // Finding -----------------------------------------------------------------------------------------
@@ -315,7 +315,7 @@ typedef struct blk_large_replaced {
 // struct. If undo was what had no room, what comes then is another step of it. When `next` and
 // `count` are the same after that, one match with its new text is more than half of
 // `undo_bytes_max`, and no step can have it. If the file is edited in the middle, `next` is of no
-// use.
+// use. It always goes forward: BLK_INVALID with BLK_LARGE_FIND_BACK.
 blk_result blk_large_replace(blk_large_find *find, const blk_large_find_options *options,
     const uint8_t *text, uint64_t text_bytes, blk_large_replaced *replaced);
 

@@ -133,6 +133,42 @@ static const sample samples_of_links[] = {
     {"dead_link", "a.md", "```c\n```\n`one accent, and [a](b.md)\n"},
 };
 
+// The header of the samples of the answers, which has what all of them say.
+static const char answers_header[] = "#define BLK_OK 0\n#define BLK_INVALID (-2)\n"
+                                     "#define BLK_BUSY (-6)\n#define BLK_UNSUPPORTED (-8)\n\n"
+                                     "// BLK_BUSY of another one.\n\n"
+                                     "// BLK_INVALID for a wrong one.\nblk_result blk_a(int a);\n"
+                                     "blk_result blk_a_too(\n    int a);\n\n"
+                                     "blk_result blk_b(int a);\n";
+
+static const sample samples_of_answers[] = {
+    {"answer_unsaid", "src/api/a.c", "blk_result blk_a(int a) {\n    return BLK_BUSY;\n}\n"},
+    {"answer_unsaid", "modules/vim/a.c",
+        "blk_result blk_a(\n    int a) {\n    return a == 0 ? BLK_OK : BLK_BUSY;\n}\n"},
+    {"answer_unsaid", "src/api/a.c",
+        "blk_result blk_a(int a) {\n    return a == BLK_BUSY ? BLK_BUSY : a;\n}\n"},
+    {"answer_unsaid", "src/api/a.c",
+        "int c(void) {\n}\n\nblk_result blk_b(int a) {\n    a = BLK_INVALID;\n    return a;\n}\n"},
+    {NULL, "src/api/a.c", "blk_result blk_a(int a) {\n    return BLK_INVALID; // BLK_BUSY\n}\n"},
+    {NULL, "src/api/a.c", "blk_result blk_a_too(int a) {\n    return BLK_INVALID;\n}\n"},
+    {NULL, "src/api/a.c", "blk_result blk_b(int a) {\n    return BLK_UNSUPPORTED;\n}\n"},
+    {NULL, "src/api/a.c", "blk_result blk_b(int a) {\n    return BLK_BUSY;\n}\n"}, // It is known.
+    {NULL, "src/api/a.c",
+        "blk_result blk_a(int a) {\n    if (a != BLK_BUSY) return a;\n    if (BLK_BUSY == (a)) "
+        "b();\n"
+        "    switch (a) {\n    case BLK_BUSY:\n    }\n    return BLK_OK;\n}\n"},
+    {NULL, "src/api/a.c",
+        "blk_result blk_a(int a) {\n    return BLK_OK;\n}\n\nstatic int b(void) {\n"
+        "    return BLK_BUSY;\n}\n"},
+    {NULL, "src/api/a.c", "static blk_result b(void) {\n    return BLK_BUSY;\n}\n"},
+    {NULL, "src/api/a.c", "blk_result blk_c(void) {\n    return BLK_BUSY;\n}\n"},
+    {NULL, "src/text/a.c", "blk_result blk_a(int a) {\n    return BLK_BUSY;\n}\n"},
+};
+
+static bool sample_is_known(const char *name) {
+    return strcmp(name, "blk_b BLK_BUSY") == 0;
+}
+
 // No rule looks inside of these, so they are not read.
 static const char *const samples_not_read[] = {"third_party/a/b.c", "web/a.png", "docs/a.txt"};
 
@@ -188,6 +224,15 @@ uint32_t tidy_samples_check(void) {
         report.count = 0;
         tidy_links_check(
             &report, &(tidy_file){.path = each->path, .text = each->text}, sample_exists);
+        wrong += sample_judge(each, &report);
+    }
+    const tidy_file header = {.path = "include/blinky.h", .text = answers_header};
+    const tidy_answers answers = {
+        .headers = &header, .headers_count = 1, .is_known = sample_is_known};
+    for (size_t index = 0; index < COUNT(samples_of_answers); index += 1) {
+        const sample *each = &samples_of_answers[index];
+        report.count = 0;
+        tidy_answers_check(&report, &(tidy_file){.path = each->path, .text = each->text}, &answers);
         wrong += sample_judge(each, &report);
     }
     return wrong;

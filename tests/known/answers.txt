@@ -1,0 +1,138 @@
+# The answers that a function for the apps gives, and that its comment in the header does not say. The rule `answer_unsaid` of
+# `tools/tidy/answers.c` reads the body of each one. Write the sentence in the header before a line here: an app that does not
+# know an answer ends with it, as the one of a page of the guide did (#837). `tests/known.h` says how this is read.
+
+[its comment says that it answers as `blk_folds_do`, which says them]
+blk_folds_press_do BLK_BUSY
+blk_folds_press_do BLK_INVALID
+blk_folds_press_do BLK_NOTHING_TO_DO
+
+[**Allocates**, and the app gave nothing]
+blk_lsp_create BLK_OUT_OF_MEMORY
+blk_together_create BLK_OUT_OF_MEMORY
+blk_vim_create BLK_OUT_OF_MEMORY
+
+[an object of another document, which is a mistake of the app]
+blk_editor_colours_set BLK_INVALID
+blk_editor_brackets_set BLK_INVALID
+blk_view_decorations_set BLK_INVALID
+blk_view_given_set BLK_INVALID
+blk_editor_indents_set BLK_INVALID
+
+[`blk_finding_open` and `blk_echoes_open` say it once for all the ones that need it]
+blk_finding_change BLK_INVALID
+blk_finding_scopes_take BLK_INVALID
+blk_finding_do BLK_INVALID
+blk_finding_moved BLK_INVALID
+blk_echoes_of_selection BLK_INVALID
+blk_echoes_of_word BLK_INVALID
+blk_echoes_go BLK_INVALID
+
+[a place, a text, a number or a limit that is not good: what the start of `blinky.h` says of BLK_INVALID for all of them]
+blk_document_create BLK_INVALID
+blk_text_chunk BLK_INVALID
+blk_text_read BLK_INVALID
+blk_text_position_of BLK_INVALID
+blk_text_grapheme_after BLK_INVALID
+blk_text_grapheme_before BLK_INVALID
+blk_search_open BLK_INVALID
+blk_language_find BLK_INVALID
+blk_language_name BLK_INVALID
+blk_lexer_start BLK_INVALID
+blk_lexer_type BLK_INVALID
+blk_lexer_language_of_file BLK_INVALID
+blk_document_edit_room BLK_INVALID
+blk_document_author_set BLK_INVALID
+blk_editor_language_set BLK_INVALID
+blk_editor_find_set BLK_INVALID
+blk_editor_link BLK_INVALID
+blk_editor_word BLK_INVALID
+blk_editor_block BLK_INVALID
+blk_editor_select BLK_INVALID
+blk_editor_pair_typed BLK_INVALID
+blk_editor_pair_deleted BLK_INVALID
+blk_editor_typing_start BLK_INVALID
+blk_document_colours_create BLK_INVALID
+blk_document_colours_language_set BLK_INVALID
+blk_document_colours_type BLK_INVALID
+blk_document_brackets_pair BLK_INVALID
+blk_document_brackets_next BLK_INVALID
+blk_given_create BLK_INVALID
+blk_server_tokens_read BLK_INVALID
+blk_decorations_create BLK_INVALID
+blk_view_settings_set BLK_INVALID
+blk_view_reveal BLK_INVALID
+blk_view_hint_add BLK_INVALID
+blk_view_zone_add BLK_INVALID
+blk_view_tall_add BLK_INVALID
+blk_view_box_get BLK_INVALID
+blk_view_boxes BLK_INVALID
+blk_document_indents_language_set BLK_INVALID
+blk_folds_get BLK_INVALID
+blk_picks_create BLK_INVALID
+blk_picks_get BLK_INVALID
+blk_completion_sources_set BLK_INVALID
+blk_completion_get BLK_INVALID
+blk_completion_select_at BLK_INVALID
+blk_completion_will_type BLK_INVALID
+blk_completion_preview BLK_INVALID
+blk_completion_late_edits BLK_INVALID
+blk_view_near BLK_INVALID
+blk_editor_hint_place BLK_INVALID
+blk_hint_labels_keep BLK_INVALID
+blk_formatting_letters_set BLK_INVALID
+blk_formatting_ask BLK_INVALID
+blk_formatting_answer BLK_INVALID
+blk_signatures_letters_set BLK_INVALID
+blk_signatures_answer BLK_INVALID
+blk_suggestions_state_get BLK_INVALID
+blk_next_edit_set BLK_INVALID
+blk_next_edit_rename BLK_INVALID
+blk_diff_create BLK_INVALID
+blk_diff_open BLK_INVALID
+blk_symbols_at BLK_INVALID
+blk_problems_next BLK_INVALID
+blk_references_next BLK_INVALID
+blk_actions_choose BLK_INVALID
+blk_actions_may_give BLK_INVALID
+blk_headings_open BLK_INVALID
+blk_scan_open BLK_INVALID
+blk_tint_write BLK_INVALID
+blk_growing_create BLK_INVALID
+blk_sticky_create BLK_INVALID
+blk_large_create BLK_INVALID
+blk_large_slide BLK_INVALID
+blk_large_place BLK_INVALID
+blk_large_erase BLK_INVALID
+blk_large_copy BLK_INVALID
+blk_large_file_set BLK_INVALID
+blk_large_find_next BLK_INVALID
+blk_large_count BLK_INVALID
+blk_large_counted BLK_INVALID
+blk_lsp_create BLK_INVALID
+blk_lsp_sent BLK_INVALID
+blk_lsp_read BLK_INVALID
+blk_lsp_start_server BLK_INVALID
+blk_lsp_notebook_changed BLK_INVALID
+blk_lsp_question_ask BLK_INVALID
+blk_lsp_ask BLK_INVALID
+blk_lsp_tell BLK_INVALID
+blk_lsp_reply BLK_INVALID
+blk_lsp_value_json BLK_INVALID
+blk_together_mark_set BLK_INVALID
+blk_together_send BLK_INVALID
+blk_together_cursors_write BLK_INVALID
+blk_ts_parse_create BLK_INVALID
+blk_vim_create BLK_INVALID
+blk_vim_window_name BLK_INVALID
+blk_vim_window_follow BLK_INVALID
+blk_vim_key BLK_INVALID
+blk_vim_text BLK_INVALID
+blk_vim_escape BLK_INVALID
+blk_vim_state_get BLK_INVALID
+blk_vim_event_next BLK_INVALID
+blk_vim_command BLK_INVALID
+blk_vim_action_define BLK_INVALID
+blk_vim_command_define BLK_INVALID
+blk_vim_register_get BLK_INVALID
+blk_vim_register_set BLK_INVALID

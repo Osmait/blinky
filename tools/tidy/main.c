@@ -2,6 +2,8 @@
 #include "scan.h"
 #include "tidy.h"
 
+#include "known.h"
+
 #include <dirent.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -13,6 +15,7 @@
 #include <unistd.h>
 
 #define FOLDER_COUNT_MAX 256U
+#define HEADER_COUNT 6U
 
 // Folders still to visit. A stack and not recursion, so it has a limit.
 typedef struct folder_stack {
@@ -52,7 +55,24 @@ static void folder_push(folder_stack *stack, const char *path) {
 typedef struct repository {
     char build[TIDY_TEXT_SIZE_BYTES_MAX];
     char inventory[TIDY_TEXT_SIZE_BYTES_MAX];
+    char headers[HEADER_COUNT][TIDY_TEXT_SIZE_BYTES_MAX];
+    tidy_file headers_files[HEADER_COUNT];
+    tidy_answers answers;
 } repository;
+
+static void headers_read(repository *whole) {
+    static const char *const paths[HEADER_COUNT] = {"include/blinky.h", "include/blinky_large.h",
+        "include/blinky_lsp.h", "include/blinky_together.h", "include/blinky_treesitter.h",
+        "include/blinky_vim.h"};
+    for (size_t index = 0; index < HEADER_COUNT; index += 1) {
+        (void)file_read(paths[index], whole->headers[index], sizeof(whole->headers[index]));
+        whole->headers_files[index] = (tidy_file){
+            .path = paths[index], .text = whole->headers[index]};
+    }
+    known_read("tests/known/answers.txt");
+    whole->answers = (tidy_answers){
+        .headers = whole->headers_files, .headers_count = HEADER_COUNT, .is_known = known_is};
+}
 
 static void entry_check(
     tidy_report *report, folder_stack *stack, const char *path, const repository *whole) {
@@ -71,6 +91,7 @@ static void entry_check(
     const tidy_file file = {.path = path, .text = text};
     tidy_file_check(report, &file);
     tidy_links_check(report, &file, file_exists);
+    tidy_answers_check(report, &file, &whole->answers);
 }
 
 // The pages of the first folder, which has other files that are of no rule.
@@ -141,6 +162,7 @@ static uint32_t repository_check(void) {
     for (size_t index = 0; index < sizeof(roots_optional) / sizeof(roots_optional[0]); index += 1) {
         if (file_exists(roots_optional[index])) folder_push(&stack, roots_optional[index]);
     }
+    headers_read(&whole);
     documents_check(&report);
     while (stack.count > 0) {
         char folder[TIDY_PATH_SIZE_BYTES_MAX];
@@ -150,9 +172,10 @@ static uint32_t repository_check(void) {
     }
     for (uint32_t index = 0; index < report.count; index += 1) {
         const tidy_finding *finding = &report.findings[index];
-        (void)fprintf(stderr, "%s:%u: %s\n", finding->path, finding->line, finding->rule);
+        (void)fprintf(stderr, "%s:%u: %s%s%s\n", finding->path, finding->line, finding->rule,
+            finding->what[0] == '\0' ? "" : ": ", finding->what);
     }
-    return report.count;
+    return report.count + known_unseen();
 }
 
 int main(int argument_count, char **arguments) {

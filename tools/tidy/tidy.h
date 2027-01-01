@@ -7,10 +7,12 @@
 #define TIDY_TEXT_SIZE_BYTES_MAX (1U << 20U)
 #define TIDY_PATH_SIZE_BYTES_MAX 512U
 #define TIDY_FINDING_COUNT_MAX 256U
+#define TIDY_WHAT_SIZE_BYTES_MAX 128U
 
 typedef struct tidy_finding {
     const char *rule;
-    uint32_t line; // Zero when it is about the whole file.
+    uint32_t line;                       // Zero when it is about the whole file.
+    char what[TIDY_WHAT_SIZE_BYTES_MAX]; // Of the rules that need a name. Or else, empty.
     char path[TIDY_PATH_SIZE_BYTES_MAX];
 } tidy_finding;
 
@@ -44,6 +46,17 @@ void tidy_links_check(tidy_report *report, const tidy_file *file, bool (*exists)
 
 /// Whether what others made is in the inventory. `inventory` is `THIRD_PARTY_NOTICES.md`.
 void tidy_dependency_check(tidy_report *report, const char *path, const char *inventory);
+
+/// What the headers say of the answers of their functions.
+typedef struct tidy_answers {
+    const tidy_file *headers; // The first one has the names of the answers.
+    uint32_t headers_count;
+    bool (*is_known)(const char *name); // As `blk_folds_reveal BLK_BUSY`, in `tests/known/`.
+} tidy_answers;
+
+/// Whether the comment of each function of a header says every answer that is written in its body,
+/// which is in `file`. One that comes from another function is not seen.
+void tidy_answers_check(tidy_report *report, const tidy_file *file, const tidy_answers *own);
 
 /// Every rule against an example that breaks it. Returns how many examples went wrong.
 uint32_t tidy_samples_check(void);

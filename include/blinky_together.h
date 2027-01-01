@@ -74,7 +74,7 @@ blk_result blk_together_create(const blk_together_options *options, blk_together
 blk_result blk_together_destroy(blk_together *together);
 
 // Asks for a larger block, takes everything there, and gives the old one back. A limit of zero
-// stays as it is. BLK_INVALID if one is smaller than now.
+// stays as it is. BLK_INVALID if one is smaller than now, and BLK_BUSY in the middle of an undo.
 blk_result blk_together_reserve(blk_together *together, const blk_together_limits *limits);
 
 // Which limit something reached.
@@ -218,6 +218,7 @@ typedef struct blk_together_cursors {
 // Writes a message with the selections of this person. The next one that the others get takes its
 // place. Its places are of the text of now, so what this person did goes before, with
 // `blk_together_send`. The selections that do not fit, or that nobody would keep, are left out.
+// BLK_LIMIT_REACHED if the name is longer than BLK_TOGETHER_NAME_BYTES_MAX.
 blk_result blk_together_cursors_write(blk_together *together, const blk_together_cursors *cursors,
     uint8_t *message, uint64_t message_max, uint64_t *message_bytes);
 

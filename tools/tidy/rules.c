@@ -72,6 +72,7 @@ void tidy_report_add(tidy_report *report, const char *rule, const char *path, ui
     tidy_finding *finding = &report->findings[report->count];
     finding->rule = rule;
     finding->line = line;
+    finding->what[0] = '\0';
     (void)snprintf(finding->path, sizeof(finding->path), "%s", path);
     report->count += 1;
 }
