@@ -422,15 +422,49 @@ void sim_do_vim_shown(sim *self) {
     }
 }
 
-/// A text that comes whole, as the one of an input method.
+/// Insert mode, with nothing that waits: a letter is written, and is no part of a key.
+static bool vim_is_plain(const sim *self, const blk_vim_state *state) {
+    return state->mode == BLK_VIM_INSERT && state->keys.text_bytes == 0 &&
+           (state->flags & BLK_VIM_STATE_WAITING) == 0 &&
+           blk_vim_wait_until(self->vim) == UINT64_MAX;
+}
+
+/// The letter before a place of a text, which goes back over it. The end of a line is one letter,
+/// as a document may write another one in its place.
+static uint8_t vim_letter_before(const uint8_t *text, uint64_t *place) {
+    const uint8_t letter = text[*place - 1U];
+    *place -= 1;
+    if (letter == '\n' && *place > 0 && text[*place - 1U] == '\r') *place -= 1;
+    return letter == '\r' ? '\n' : letter;
+}
+
+/// What is just before a place is some text.
+static void vim_ends_check(const sim_model *model, uint64_t place, blk_piece text) {
+    uint64_t at = place;
+    uint64_t left = text.text_bytes;
+    while (left > 0) {
+        TEST_CHECK(at > 0);
+        TEST_CHECK(vim_letter_before(model->text, &at) == vim_letter_before(text.text, &left));
+    }
+}
+
+/// A text that comes whole, as the one of an input method. It is written as it is, and the next
+/// letter goes after it, also over a place of a snippet (#830).
 static void vim_text(sim *self, sim_editor *editor) {
     self->time += KEY_TIME;
     const blk_piece text = sim_words(self);
     sim_say_piece(self, "text", text);
+    const blk_vim_state before = vim_state(self, editor);
+    const bool is_plain = vim_is_plain(self, &before);
     const bool is_refused = vim_is_refused(self, editor);
     const blk_result done = blk_vim_text(self->vim, editor->window, text, self->time);
     TEST_CHECK(!is_refused || done == BLK_BUSY);
     sim_vim_did(self, editor, "blk_vim_text", done, VIM_ALLOWED);
+    if (!is_plain || done != BLK_OK || self->has_ended) return;
+    const blk_vim_state state = vim_state(self, editor);
+    if ((state.flags & BLK_VIM_STATE_WAITING) != 0 || state.message_level == BLK_VIM_FAILS) return;
+    TEST_CHECK(state.mode == BLK_VIM_INSERT);
+    vim_ends_check(&editor->of->model, state.cursor, text);
 }
 
 /// A letter in Insert mode is in the text, or Vim says why not.
@@ -447,9 +481,7 @@ void sim_do_vim_insert(sim *self) {
     if (self->has_ended) return;
     self->vim_letters_at = editor->number;
     const blk_vim_state before = vim_state(self, editor);
-    const bool is_plain = before.mode == BLK_VIM_INSERT && before.keys.text_bytes == 0 &&
-                          (before.flags & BLK_VIM_STATE_WAITING) == 0 &&
-                          blk_vim_wait_until(self->vim) == UINT64_MAX;
+    const bool is_plain = vim_is_plain(self, &before);
     self->time += KEY_TIME;
     const uint32_t letter = kind == 2 ? 0xE9U : 'x';
     const bool is_refused = vim_is_refused(self, editor);

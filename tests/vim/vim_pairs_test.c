@@ -195,9 +195,11 @@ static void any_paste_is_as_without_pairs(void) {
 }
 
 /// A snippet with its first place selected between two brackets, its own ones or some that closed,
-/// and a text over it. The cursor is after all of the text, and what comes next goes there.
+/// and a text over it. The cursor is after all of the text, and what comes next goes there (#830).
+/// Without the flag of the module the editor still knows the pairs of the snippet.
 static void a_text_goes_over_a_place_inside_a_pair(void) {
-    static const char *const texts[] = {"x", "hello", "\xC3\xA9", "\xE2\x80\x8B", "a\nb"};
+    static const char *const texts[] = {
+        "x", "hello", "\xC3\xA9", "\xE2\x80\x8B", "a\nb", "\xE6\x97\xA5\xE6\x9C\xAC", "\"done\""};
     static const struct {
         const char *keys;
         const char *body;
@@ -207,16 +209,23 @@ static void a_text_goes_over_a_place_inside_a_pair(void) {
     } cases[] = {{"i(", "${1:b}", "(", ")", true}, {"i(", "${1:some}, ${2:c}", "(", ", c)", true},
         {"i", "foo(${1:b})", "foo(", ")", true},
         {"i", "[${1:some}, ${2:c}];$0", "[", ", c];", true}, {"i", "(a) ${1:b}", "(a) ", "", true},
-        {"i", "${1:b};", "", ";", false}};
-    for (uint32_t index = 0; index < 30; index += 1) {
-        const char *text = texts[index % 5U];
-        const uint32_t which = index / 5U;
+        {"i", "foo(${1:name})$0", "foo(", ")", true},
+        {"i", "foo($1, ${2:b})$0", "foo(", ", b)", true},
+        {"i", "console.log($1);$0", "console.log(", ");", true}, {"i", "${1:b};", "", ";", false}};
+    const uint32_t texts_count = sizeof(texts) / sizeof(texts[0]);
+    const uint32_t count = 2U * texts_count * (uint32_t)(sizeof(cases) / sizeof(cases[0]));
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bool closes = index % 2U == 0;
+        const char *text = texts[index / 2U % texts_count];
+        const uint32_t which = index / 2U / texts_count;
+        // Without the flag nothing closes what is typed.
+        if (!closes && cases[which].keys[1] != 0) continue;
         char expected[64];
         const int size = snprintf(
             expected, sizeof(expected), "%s%s!%s", cases[which].before, text, cases[which].after);
         TEST_CHECK(size > 0 && (size_t)size < sizeof(expected));
         vim_world world;
-        pairs_open(&world, blk_grammar_cpp(), "");
+        pairs_open_as(&world, blk_grammar_cpp(), "", closes ? BLK_VIM_CLOSES_PAIRS : 0U);
         TEST_CHECK(vim_world_keys(&world, cases[which].keys) == BLK_OK);
         const blk_snippet snippet = {.size = sizeof(snippet), .text = vim_piece(cases[which].body)};
         TEST_CHECK(blk_editor_snippet(world.editor, &snippet, NULL) == BLK_OK);
