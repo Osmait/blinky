@@ -17,7 +17,7 @@ use std::path::Path;
 use std::process::{self, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The colour of each kind of piece: the longest start that is here.
 const THEME: &[(&str, &str)] = &[
@@ -326,32 +326,38 @@ fn command_of(keys: &[u8]) -> Option<Command<'static>> {
     Some(if has_shift { command.selecting() } else { command })
 }
 
-/// `ESC [ < button ; column ; row M`, which a terminal sends for its mouse.
-fn mouse(keys: &[u8], editor: &mut Editor, view: &mut View) -> blinky::Result<bool> {
-    let Some(said) = keys.strip_prefix(b"\x1b[<").and_then(|said| said.strip_suffix(b"M")) else {
-        return Ok(false);
-    };
-    let said = String::from_utf8_lossy(said);
-    let numbers: Vec<i32> = said.split(';').filter_map(|number| number.parse().ok()).collect();
-    if let [button, column, row] = numbers[..] {
-        match button {
-            64 => view.scroll_by(-3)?,
-            65 => view.scroll_by(3)?,
-            0 | 32 => {
-                let hit = view.hit(column - 1 - NUMBERS_WIDTH as i32, row - 1)?;
-                let command = Command::new(Do::MoveTo).at(&hit);
-                editor.run(if button == 32 { command.selecting() } else { command })?;
-            }
-            _ => {}
+/// The mouse with the button down, as the terminal said it last: it says nothing while it is still.
+struct Drag {
+    column: i32,
+    row: i32,
+    /// It started in the first row, and did not leave it yet.
+    is_top: bool,
+    /// A key ends it until the mouse moves again. If the terminal did not say that the button went up,
+    /// the text would go on.
+    is_stopped: bool,
+}
+
+impl Drag {
+    /// Rows that the text goes down each time, as the mouse is out of it. A terminal says nothing over
+    /// its first row, so that one counts as out, as in Vim, but not for who selects a word there. Under
+    /// the text there is the line of the file.
+    fn down(&self, rows: u32) -> i64 {
+        match self.row {
+            _ if self.is_stopped => 0,
+            row if row > rows as i32 => 1,
+            ..=1 if !self.is_top => -1,
+            _ => 0,
         }
     }
-    Ok(true)
 }
 
 /// The editor with its file: everything but the terminal.
 pub struct App {
     pub editor: Editor,
-    view: View,
+    pub view: View,
+    /// Of the text on the screen.
+    rows: u32,
+    drag: Option<Drag>,
     path: String,
     /// The text that the file has.
     saved: u32,
@@ -375,6 +381,8 @@ impl App {
         Ok(App {
             view: View::new(&editor, Look::cells(75, 23).wrap(Wrap::Width))?,
             editor,
+            rows: 23,
+            drag: None,
             path: path.to_owned(),
             saved: document.content(),
             is_lossy: document.replaced_invalid(),
@@ -392,6 +400,9 @@ impl App {
     pub fn press(&mut self, key: &Key) -> bool {
         let asked = self.asked.take();
         self.said.clear();
+        if let Some(drag) = &mut self.drag {
+            drag.is_stopped = true;
+        }
         let done = match key {
             Key::Text(text) => self.editor.type_text(text),
             Key::Paste(text) => self.editor.paste(text),
@@ -408,7 +419,7 @@ impl App {
                 [b'\r' | b'\n'] => self.editor.type_text("\n"),
                 _ => match command_of(keys) {
                     Some(command) => self.editor.run(command),
-                    None => mouse(keys, &mut self.editor, &mut self.view),
+                    None => self.mouse(keys),
                 },
             },
         };
@@ -416,6 +427,64 @@ impl App {
             self.said = error.to_string();
         }
         true
+    }
+
+    /// `ESC [ < button ; column ; row M`, which a terminal sends for its mouse. With an `m` at the end the
+    /// button went up.
+    fn mouse(&mut self, keys: &[u8]) -> blinky::Result<bool> {
+        let Some((end, said)) = keys.strip_prefix(b"\x1b[<").and_then(<[u8]>::split_last) else {
+            return Ok(false);
+        };
+        let said = String::from_utf8_lossy(said);
+        let numbers: Vec<i32> = said.split(';').filter_map(|number| number.parse().ok()).collect();
+        let [button, column, row] = numbers[..] else { return Ok(false) };
+        match button {
+            // It goes up wherever it is, and one that goes down in the line of the file selects nothing.
+            0 if *end == b'm' || row > self.rows as i32 => self.drag = None,
+            0 => {
+                let hit = self.view.hit(column - 1 - NUMBERS_WIDTH as i32, row - 1)?;
+                self.editor.run(Command::new(Do::MoveTo).at(&hit))?;
+                self.drag = Some(Drag { column, row, is_top: row == 1, is_stopped: false });
+            }
+            32 => {
+                let Some(before) = &self.drag else { return Ok(false) };
+                let is_top = before.is_top && row <= 1;
+                self.drag = Some(Drag { column, row, is_top, is_stopped: false });
+                self.drag_select()?;
+            }
+            64 => self.view.scroll_by(-3)?,
+            65 => self.view.scroll_by(3)?,
+            _ => {}
+        }
+        Ok(true)
+    }
+
+    /// Selects up to the mouse, or to the nearest row that is seen.
+    fn drag_select(&mut self) -> blinky::Result<bool> {
+        let Some(drag) = &self.drag else { return Ok(false) };
+        let row = drag.row.clamp(1, self.rows as i32);
+        let hit = self.view.hit(drag.column - 1 - NUMBERS_WIDTH as i32, row - 1)?;
+        self.editor.run(Command::new(Do::LastMoveTo).at(&hit).selecting())
+    }
+
+    /// How often the text goes on with a mouse that is out of it, or `None` if it does not. In Monaco it is
+    /// 30 rows each second, or a whole screen of them.
+    pub fn drag_each(&self) -> Option<Duration> {
+        let drag = self.drag.as_ref()?;
+        (drag.down(self.rows) != 0).then(|| Duration::from_secs(1) / u32::max(self.rows, 30))
+    }
+
+    /// The next row of it, also while the mouse is still. Whether there was one.
+    pub fn drag_on(&mut self) -> blinky::Result<bool> {
+        let Some(drag) = &self.drag else { return Ok(false) };
+        let down = drag.down(self.rows);
+        let before = self.view.extent()?.scroll_top;
+        self.view.scroll_by(down)?;
+        if self.view.extent()?.scroll_top == before {
+            return Ok(false);
+        }
+        self.drag_select()?;
+        Ok(true)
     }
 
     fn ask(&mut self, key: u8, what: &str) {
@@ -452,6 +521,7 @@ impl App {
     }
 
     fn paint(&mut self, columns: u32, rows: u32) -> blinky::Result<(String, String)> {
+        self.rows = rows;
         self.view.set_look(self.view.look().size(columns, rows))?;
         let frame = self.view.frame()?;
         Ok((draw(&frame, rows)?, cursor_show(&frame)?))
@@ -477,22 +547,38 @@ fn keys_read() -> mpsc::Receiver<Vec<u8>> {
 fn edit(app: &mut App) -> io::Result<()> {
     let receiver = keys_read();
     let mut keys = Keys::default();
+    let mut is_new = true;
+    let mut moved = Instant::now(); // The text, with a drag that is out of it.
     loop {
-        let (columns, rows) = size();
-        print!("{}", app.screen(columns, rows));
-        io::stdout().flush()?;
-
-        let wait = Duration::from_millis(if keys.has_escape() { 50 } else { 3_600_000 });
+        if is_new {
+            let (columns, rows) = size();
+            print!("{}", app.screen(columns, rows));
+            io::stdout().flush()?;
+        }
+        let wait = match app.drag_each() {
+            _ if keys.has_escape() => Duration::from_millis(50),
+            Some(each) => each.saturating_sub(moved.elapsed()),
+            None => Duration::from_secs(3600),
+        };
         let bytes = match receiver.recv_timeout(wait) {
             Ok(bytes) => bytes,
             Err(RecvTimeoutError::Timeout) => Vec::new(),
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         };
+        is_new = false;
         keys.add(&bytes);
         while let Some(key) = keys.next(bytes.is_empty()) {
+            is_new = true;
             if !app.press(&key) {
                 return Ok(());
             }
+        }
+        if app.drag_each().is_some_and(|each| moved.elapsed() >= each) {
+            moved = Instant::now();
+            is_new |= app.drag_on().unwrap_or_else(|error| {
+                app.said = error.to_string();
+                true
+            });
         }
     }
 }

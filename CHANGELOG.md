@@ -29,6 +29,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In that editor, a drag of the mouse that leaves the text takes the text along, as in Monaco: faster when it is farther, and also if the mouse is still.
   It **selected lines that nobody saw**, and the screen stayed where it was. Who paints their own page or app has to do the same
   ([how](docs/guide/person.md)).
+- The examples of a terminal, in C and in Rust, and the one of a window do the same: they selected no more than a screen, or lines that nobody saw.
+  Who started an app from one of them has to take it.
 - The package has both builds of its module, and `@osmait/blinky/fast` is the address of the second one. `load` reads its module in node too, without
   being given its bytes, and says what came when an address gives something that is not a module.
 - An app in Rust has two crates in `rust/`: `blinky`, which is safe, and `blinky-sys`, with the raw declarations, which compiles the library with

@@ -41,6 +41,8 @@ const arguments_ns = 120 * std.time.ns_per_ms;
 const hover_ns = 300 * std.time.ns_per_ms;
 /// After the last letter, before a source suggests something.
 const guess_ns = 300 * std.time.ns_per_ms;
+/// Each second, for a drag that is out of the text: this or a whole screen of them, as in Monaco.
+const drag_rows_least = 30;
 /// For a frame to be on the screen.
 const settle_ns = 40 * std.time.ns_per_ms;
 
@@ -68,6 +70,11 @@ pub const Code = struct {
         press_ns: u64 = 0,
         press_place: u64 = 0,
         presses: u32 = 0,
+        /// The button went down in the text of this file, and did not go up yet.
+        is_dragging: bool = false,
+        /// Where the mouse is with that button down, while it is out of the text.
+        drag_out: ?gpuzi.Dragged = null,
+        drag_turn: u32 = 0,
         /// The text or the cursors changed.
         on_change: ?gpuzi.Handler = null,
         /// Escape, when the box of find is open.
@@ -302,6 +309,7 @@ pub const Code = struct {
         model.resize_as(code.data.model);
         code.data.model = model;
         code.state.presses = 0;
+        code.drag_end();
         if (context.lease(code.state.popup)) |lease| {
             defer lease.release();
             lease.value.data.model = model;
@@ -520,21 +528,27 @@ pub const Code = struct {
     }
 
     pub fn point(code: *Code, context: *Context, dragged: gpuzi.Dragged) void {
-        if (dragged.what == .release) return;
+        if (dragged.what == .release) return code.drag_end();
         const size = context.size_of(code.list_key()) orelse return;
         const scroll = context.scroll_of(code.list_key()) orelse return;
-        const x = dragged.fraction_x() * size[0];
-        const y = scroll[1] + dragged.fraction_y() * size[1];
-        const hit = code.data.model.hit(x - gutter, y);
         const is_drag = dragged.what == .drag;
+        // One that started in the arrow of a fold, or in another file, selects nothing.
+        if (is_drag and !code.state.is_dragging) return;
+        const x = dragged.fraction_x() * size[0];
+        var y = dragged.fraction_y() * size[1];
+        // Up to a row that is seen: not under the last one, nor behind the lines that stay at the top.
+        if (is_drag) y = @max(@min(y, size[1] - 1), code.sticky_height());
+        const hit = code.data.model.hit(x - gutter, scroll[1] + y);
         code.state.box = null;
         if (!is_drag) if (code.state.on_press) |handler| context.tell(handler);
-        if (!is_drag) {
+        if (is_drag) code.drag_look(context, dragged) else {
+            code.drag_end();
             if (x >= arrow_left and x < gutter and code.data.model.press_fold(hit.line)) {
                 return code.redraw(context);
             }
             // The numbers of the lines select them whole.
             if (x < arrow_left) code.state.presses = 3 else code.count_press(context, hit.place);
+            code.state.is_dragging = true;
         }
         const modifiers = context.modifiers();
         if (!is_drag and modifiers.ctrl) {
@@ -545,6 +559,61 @@ pub const Code = struct {
         const kind = kind_of_press(code.state.presses, is_drag, modifiers.alt);
         const selecting: u32 = if (is_drag or modifiers.shift) c.BLK_HOW_SELECTING else 0;
         code.do(context, kind, .{ .flags = selecting, .place = hit.place, .aside = hit.aside });
+    }
+
+    /// The height of the lines that stay at the top.
+    fn sticky_height(code: *const Code) f32 {
+        return @floatFromInt(code.data.model.sticky_count * row_height);
+    }
+
+    fn drag_end(code: *Code) void {
+        code.state.is_dragging = false;
+        code.state.drag_out = null;
+        code.state.drag_turn +%= 1;
+    }
+
+    /// gpuzi says the place inside of the text, or the nearest one of its sides, and nothing while the
+    /// mouse is still: then the time takes the text along.
+    fn drag_look(code: *Code, context: *Context, dragged: gpuzi.Dragged) void {
+        const is_out = dragged.y == 0 or dragged.y == gpuzi.Dragged.whole;
+        const was_out = code.state.drag_out != null;
+        code.state.drag_out = if (is_out) dragged else null;
+        if (is_out and !was_out) {
+            code.state.drag_turn +%= 1;
+            code.drag_wait(context);
+        }
+    }
+
+    fn drag_wait(code: *Code, context: *Context) void {
+        const size = context.size_of(code.list_key()) orelse return;
+        const rows: u64 = @intFromFloat(@max(size[1] / row_height, drag_rows_least));
+        const handler = context.on_with(.tick_drag, code.state.drag_turn);
+        // Without a timer free, the next move of the mouse tries again.
+        _ = context.timers().after(handler, std.time.ns_per_s / rows) catch {
+            code.state.drag_out = null;
+        };
+    }
+
+    /// Selects one row more than the ones that are seen, and the screen goes with the cursor.
+    pub fn tick_drag(code: *Code, context: *Context, turn: u32) void {
+        if (turn != code.state.drag_turn) return;
+        const dragged = code.state.drag_out orelse return;
+        const model = code.data.model;
+        const size = context.size_of(code.list_key()) orelse return code.drag_end();
+        const scroll = context.scroll_of(code.list_key()) orelse return code.drag_end();
+        const is_down = dragged.y != 0;
+        // Of the first row that is not seen whole at that side.
+        const row = if (is_down)
+            @floor((scroll[1] + size[1]) / row_height)
+        else
+            @ceil((scroll[1] + code.sticky_height()) / row_height) - 1;
+        if (row >= 0 and row < @as(f64, @floatFromInt(model.rows_count()))) {
+            const x = dragged.fraction_x() * size[0];
+            const hit = model.hit(x - gutter, row * row_height + row_height / 2);
+            const kind = kind_of_press(code.state.presses, true, false);
+            code.do(context, kind, .{ .flags = c.BLK_HOW_SELECTING, .place = hit.place, .aside = hit.aside });
+        }
+        code.drag_wait(context);
     }
 
     /// gpuzi says nothing when a list is scrolled. But then another row is under the mouse, and with

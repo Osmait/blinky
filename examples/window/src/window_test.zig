@@ -744,6 +744,108 @@ test "a click puts the cursor, and shift selects" {
     try std.testing.expectEqual(4, main_one.cursor);
 }
 
+/// What happens so many hundredths of a second after the start.
+const Later = struct { u32, gpuzi.testing.Input };
+
+/// All of it is one run, as each one is a window of its own, where no button is down.
+fn run_later(stage: *Stage, inputs: []const Later, hundredths: u32) !void {
+    var moments: [400]gpuzi.testing.Moment = undefined;
+    for (moments[0..hundredths], 0..) |*moment, index| {
+        stage.time_ns += 10 * std.time.ns_per_ms;
+        moment.* = .{ .time_ns = stage.time_ns };
+        for (inputs) |input| {
+            if (input[0] == index) moment.event = .{ .input = input[1] };
+        }
+    }
+    try stage.app.run(stage.ui.view(), moments[0..hundredths]);
+}
+
+const drag_lines = 400;
+
+/// The button goes down in a row, and the mouse goes away. Where the cursor is then, and how high it is on the screen.
+fn drag_away(is_from_end: bool, presses: u32, away_y: f32, more: []const Later, hundredths: u32) !struct { u32, f32 } {
+    const gpa = std.testing.allocator;
+    const text = try repeated("some words\n", drag_lines, "");
+    defer gpa.free(text);
+    var stage: Stage = undefined;
+    try stage.open("a.txt", text);
+    defer stage.close();
+    if (is_from_end) try stage.press("ctrl+end");
+    const at: gpuzi.testing.Point = .{ .x = code_zig.gutter + 2.1 * stage.model.letter, .y = 5 * 22 + 11 };
+    var inputs: [20]Later = undefined;
+    inputs[0] = .{ 1, .focus_gained };
+    inputs[1] = .{ 4, .{ .pointer_entered = at } };
+    for (0..presses) |press| {
+        const when: u32 = @intCast(6 + 4 * press);
+        inputs[2 + 2 * press] = .{ when, .{ .button_pressed = .left } };
+        inputs[3 + 2 * press] = .{ when + 2, .{ .button_released = .left } };
+    }
+    const count = 1 + 2 * presses; // The last one stays down.
+    inputs[count] = .{ 20, .{ .pointer_moved = .{ .x = at.x, .y = away_y } } };
+    @memcpy(inputs[count + 1 ..][0..more.len], more);
+    try run_later(&stage, inputs[0 .. count + 1 + more.len], hundredths);
+    try std.testing.expect(stage.model.selected()[0].anchor != stage.model.selected()[0].cursor);
+    return .{ stage.model.cursor_row(), stage.caret_top() };
+}
+
+test "a drag out of the text takes it along, also while the mouse is still" {
+    // The window has 600 pixels, and the line that says how things are is at the bottom of it.
+    for ([_]f32{ 595, 2_000 }) |away_y| {
+        const half = try drag_away(false, 1, away_y, &.{}, 70);
+        const whole = try drag_away(false, 1, away_y, &.{}, 120);
+        // 30 rows each second, and the last one is seen.
+        try std.testing.expect(whole[0] - half[0] >= 13 and whole[0] - half[0] <= 17);
+        for ([_]f32{ half[1], whole[1] }) |top| try std.testing.expect(top > 20 * 22 and top < 27 * 22);
+        // It ends with the button, and in the text it goes to where the mouse is.
+        const up = try drag_away(false, 1, away_y, &.{.{ 70, .{ .button_released = .left } }}, 250);
+        try std.testing.expect(up[0] - half[0] <= 1);
+        const back = try drag_away(false, 1, away_y, &.{.{ 70, .{ .pointer_moved = .{ .x = 200, .y = 10 * 22 + 11 } } }}, 250);
+        try std.testing.expect(back[0] < half[0] and back[1] > 9 * 22 and back[1] < 12 * 22);
+    }
+    // Up, and the two ends of the text.
+    const up = try drag_away(true, 1, -50, &.{}, 120);
+    try std.testing.expect(up[0] < drag_lines - 40 and up[0] > drag_lines - 70);
+    try std.testing.expect(up[1] < 2 * 22);
+    try std.testing.expectEqual(0, (try drag_away(false, 1, -50, &.{}, 120))[0]);
+    // By words and by lines too.
+    for ([_]u32{ 2, 3 }) |presses| {
+        try std.testing.expect((try drag_away(false, presses, 2_000, &.{}, 120))[0] > 45);
+        try std.testing.expect((try drag_away(true, presses, -50, &.{}, 120))[0] < drag_lines - 40);
+    }
+}
+
+test "a drag ends when another file is shown" {
+    const gpa = std.testing.allocator;
+    const text = try repeated("some words\n", drag_lines, "");
+    defer gpa.free(text);
+    var stage: Stage = undefined;
+    try stage.open("a.txt", text);
+    defer stage.close();
+    try stage.files.add("b.txt", text);
+    const second = &stage.files.current().model;
+    const first = stage.model;
+    try stage.press("ctrl+tab");
+    try std.testing.expect(&stage.files.current().model == first);
+    const at: gpuzi.testing.Point = .{ .x = code_zig.gutter + 2.1 * first.letter, .y = 5 * 22 + 11 };
+    const tab = gpuzi.testing.stroke("ctrl+tab");
+    const key: gpuzi.testing.Key = @fromBackingInt(1);
+    try run_later(&stage, &.{
+        .{ 1, .focus_gained },
+        .{ 4, .{ .pointer_entered = at } },
+        .{ 6, .{ .button_pressed = .left } },
+        .{ 20, .{ .pointer_moved = .{ .x = at.x, .y = 2_000 } } },
+        .{ 70, .{ .modifiers_changed = tab.modifiers } },
+        .{ 72, .{ .key_pressed = .{ .key = key, .stroke = tab } } },
+        .{ 74, .{ .key_released = key } },
+        .{ 90, .{ .pointer_moved = .{ .x = at.x, .y = 1_000 } } },
+        .{ 95, .{ .pointer_moved = .{ .x = at.x, .y = 200 } } },
+    }, 200);
+    try std.testing.expect(&stage.files.current().model == second);
+    try std.testing.expectEqual(second.selected()[0].anchor, second.selected()[0].cursor);
+    const row = first.cursor_row();
+    try std.testing.expect(row > 30 and row < 50);
+}
+
 test "with alt the mouse is of the last cursor, and the others stay" {
     for ([_]bool{ false, true }) |is_alt_up| {
         var stage: Stage = undefined;

@@ -147,6 +147,9 @@ drive(click_let_go.c "int f() {\n  a;\n}\nlast"
 # One that starts in the text selects, also through the last line.
 drive(click_drag.c "int f() {\n  a;\n}\nlast"
   "${escape}[<0;8;1M${escape}[<32;9;24M${escape}[<32;11;1M${escape}[<0;11;1mZ${save}${quit}" "Z f() {\n  a;\n}\nlast")
+# One that ends in the last line selects up to the end of what is seen.
+drive(click_drag_out.c "int f() {\n  a;\n}\nlast"
+  "${escape}[<0;8;1M${escape}[<32;20;24M${escape}[<0;20;24mZ${save}${quit}" "Z")
 # With Alt, with Ctrl and with Shift the wheel is still the wheel. 66 is to a side, and 128 another button.
 foreach(button 64 65 66 68 72 80 81 128)
   drive(wheel_${button}.c "int a;\nint b;\nint c;" "${escape}[<${button};12;3MX${save}${quit}"

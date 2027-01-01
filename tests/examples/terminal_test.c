@@ -36,13 +36,15 @@ static const char *path;
 static const char *server; // The one of `tests/lsp/pretend_server.c`, with its arguments.
 static const char *command = "none";
 static bool has_vim;
-static bool is_job; // Started by a shell, which can stop it.
+static bool is_job;                 // Started by a shell, which can stop it.
+static uint32_t open_lines = LINES; // What the file has.
+static const char *open_line = "one\n";
 
 // The program with a file of its own, which has the same lines each time.
 static void terminal_open(void) {
     FILE *file = fopen(path, "w");
     TEST_CHECK(file != NULL);
-    for (uint32_t line = 0; line < LINES; line += 1) (void)fputs("one\n", file);
+    for (uint32_t index = 0; index < open_lines; index += 1) (void)fputs(open_line, file);
     TEST_CHECK(fclose(file) == 0);
     const char *plain[] = {program, "--server", command, path, NULL};
     const char *with_vim[] = {program, "--vim", "--server", command, path, NULL};
@@ -706,6 +708,153 @@ static void a_crash_leaves_the_terminal(void) {
     }
 }
 
+// A drag out of the text -------------------------------------------------------------------------
+
+static uint64_t clock_ms(void) {
+    struct timespec now = {.tv_sec = 0};
+    TEST_CHECK(clock_gettime(CLOCK_MONOTONIC, &now) == 0);
+    return ((uint64_t)now.tv_sec * 1000U) + ((uint64_t)now.tv_nsec / 1000000U);
+}
+
+// Without waiting until nothing moves.
+static void keys_send(const char *keys) {
+    TEST_CHECK(write(self.master, keys, strlen(keys)) == (ssize_t)strlen(keys));
+}
+
+// The number of the line in a row of the screen.
+static uint32_t line_shown(uint32_t row) {
+    return (uint32_t)strtoul(terminal_row(row, 100), NULL, 10);
+}
+
+// Until that line is in that row, while nobody touches anything.
+static void line_wait(uint32_t row, uint32_t least, uint32_t most) {
+    while (line_shown(row) < least || line_shown(row) > most) TEST_CHECK(terminal_read(WAIT_MS));
+}
+
+// Nothing moves any more: what comes in that time is nothing.
+static void drag_is_over(void) {
+    terminal_settle();
+    terminal_forget();
+    TEST_CHECK(!terminal_read(QUIET_MS));
+}
+
+static uint32_t file_lines(void) {
+    FILE *file = fopen(path, "r");
+    TEST_CHECK(file != NULL);
+    uint32_t count = 0;
+    for (int letter = fgetc(file); letter != EOF; letter = fgetc(file)) count += letter == '\n';
+    TEST_CHECK(fclose(file) == 0);
+    return count;
+}
+
+// Writes over what is selected, and saves. The `Z` goes in the line of before in the place of the
+// letters from there to the same column of the last line.
+static void drag_write(uint32_t first, uint32_t last) {
+    terminal_keys(has_vim ? "cZ\x1b:wq\r" : "Z\x13\x11");
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    TEST_CHECK(file_lines() == open_lines - (last - first));
+    TEST_CHECK(file_has("oZne\n"));
+}
+
+// The terminal says where the mouse is once, and then it is still. The last row of the text is the
+// 29, and under it there is the line of state.
+static void a_drag_under_the_text_takes_it_along(void) {
+    open_lines = 300;
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        has_vim = turn == 1;
+        terminal_open();
+        terminal_settle();
+        const uint64_t start = clock_ms();
+        terminal_keys("\x1b[<0;9;10M\x1b[<32;9;30M");
+        line_wait(29, 90, open_lines);
+        // 30 lines each second, and no more: 61 of them are two seconds.
+        TEST_CHECK(clock_ms() - start >= 2000U);
+        keys_send("\x1b[<0;9;30m");
+        terminal_settle();
+        const uint32_t last = line_shown(29);
+        drag_is_over();
+        drag_write(10, last);
+    }
+    // To the end of the text, and there it waits.
+    has_vim = false;
+    open_lines = 60;
+    terminal_open();
+    terminal_keys("\x1b[<0;9;10M\x1b[<32;9;30M");
+    TEST_CHECK(terminal_shows("    61 "));
+    drag_is_over();
+    terminal_keys("\x1b[<0;9;30m\x11");
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+    open_lines = LINES;
+}
+
+// Over the first row there is nothing that the terminal can say.
+static void a_drag_to_the_first_row_takes_the_text_back(void) {
+    open_lines = 300;
+    terminal_open();
+    // The wheel, 20 times: the line 61 is the first one.
+    for (uint32_t turn = 0; turn < 20; turn += 1) {
+        keys_send("\x1b[<65;9;9M");
+    }
+    line_wait(1, 61, 61);
+    // Who selects a word in the first row stays there.
+    terminal_keys("\x1b[<0;9;1M\x1b[<32;10;1M");
+    terminal_settle();
+    TEST_CHECK(line_shown(1) == 61);
+    drag_is_over();
+    terminal_keys("\x1b[<32;9;20M\x1b[<32;9;1M");
+    TEST_CHECK(terminal_shows("     1 "));
+    terminal_keys("\x1b[<0;9;1m");
+    drag_is_over();
+    drag_write(1, 61);
+    open_lines = LINES;
+}
+
+// A key, as Escape, or the wheel: the terminal may have lost the end of the drag.
+static void a_key_ends_a_drag_out_of_the_text(void) {
+    open_lines = 3000;
+    static const char *const keys[] = {"\x1b[D", "\x1b[<64;9;9M", "\x1b[<32;9;20M", "x"};
+    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+        terminal_open();
+        terminal_keys("\x1b[<0;9;10M\x1b[<32;9;30M");
+        line_wait(29, 40, open_lines);
+        keys_send(keys[index]);
+        drag_is_over();
+        terminal_keys("\x11\x11");
+        int status = 0;
+        terminal_close(&status);
+        TEST_CHECK(WIFEXITED(status));
+    }
+    open_lines = LINES;
+}
+
+static void a_drag_to_a_side_takes_long_lines_along(void) {
+    open_lines = 20;
+    open_line = "START " DIGITS DIGITS DIGITS " END\n";
+    terminal_open();
+    terminal_keys("\x1b[<0;20;5M\x1b[<32;100;5M");
+    drag_is_over(); // The lines wrap, so there is nothing at the side.
+    terminal_keys("\x1b[<0;100;5m\x1bz");
+    terminal_settle();
+    TEST_CHECK(strstr(terminal_row(5, 100), "END") == NULL);
+    terminal_keys("\x1b[<0;20;5M\x1b[<32;100;5M");
+    TEST_CHECK(terminal_shows(" END"));
+    terminal_settle();
+    terminal_forget();
+    keys_send("\x1b[<32;3;5M");
+    TEST_CHECK(terminal_shows("START"));
+    drag_is_over();
+    terminal_keys("\x1b[<0;3;5m\x11");
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+    open_lines = LINES;
+    open_line = "one\n";
+}
+
 int main(int count, char **arguments) {
     static const test_case cases[] = {
         TEST_CASE(quitting_leaves_the_terminal),
@@ -731,6 +880,10 @@ int main(int count, char **arguments) {
         TEST_CASE(an_import_that_does_not_come_is_not_waited_for),
         TEST_CASE(a_server_that_never_pauses_stops_no_key),
         TEST_CASE(what_is_typed_before_the_start_stays),
+        TEST_CASE(a_drag_under_the_text_takes_it_along),
+        TEST_CASE(a_drag_to_the_first_row_takes_the_text_back),
+        TEST_CASE(a_key_ends_a_drag_out_of_the_text),
+        TEST_CASE(a_drag_to_a_side_takes_long_lines_along),
         TEST_CASE(stopping_gives_the_terminal_back),
         TEST_CASE(a_crash_leaves_the_terminal),
     };

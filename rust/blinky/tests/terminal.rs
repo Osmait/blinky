@@ -1,4 +1,5 @@
-//! What may lose a text in the example of a terminal: how it reads the keys, how it saves, and how it leaves.
+//! What may lose a text in the example of a terminal: how it reads the keys, how it saves, how it leaves, and a drag
+//! of the mouse that goes out of the text.
 #![cfg(unix)]
 // Its `main`, and what paints, run only in a terminal.
 #[allow(dead_code)]
@@ -398,4 +399,88 @@ fn a_new_file_is_made_where_its_name_says() {
         assert!(!save_limited(&path(name), &path("long")));
         assert_eq!(names(&folder), there, "{name}");
     }
+}
+
+const ROWS: i64 = 12;
+
+/// The first row that is seen, and the line of the cursor.
+fn places(app: &mut App) -> (i64, i64) {
+    let top = app.view.extent().unwrap().scroll_top;
+    let cursor = app.editor.selection().cursor;
+    (top as i64, app.editor.document().place(cursor).unwrap().line as i64)
+}
+
+fn point(app: &mut App, button: u32, row: i64, end: char) {
+    let keys = format!("\x1b[<{button};9;{row}{end}");
+    assert!(send(app, &mut Keys::default(), keys.as_bytes(), 64));
+}
+
+/// The mouse, the wheel, keys and the clock in any order, beside a model of what the text does.
+#[test]
+fn a_drag_out_of_the_text_takes_it_along() {
+    let file = folder("drag").join("a.txt");
+    fs::write(&file, "one line\n".repeat(200)).unwrap();
+    let mut went = [0, 0];
+    for seed in 1..=40 {
+        let mut chance = Chance(seed * 7919);
+        let mut app = open(&file);
+        app.screen(40, ROWS as u32);
+        let last = app.view.extent().unwrap().height as i64 - ROWS;
+        let (mut is_down, mut is_top, mut down) = (false, false, 0);
+        for step in 0..300 {
+            let what = format!("seed {seed}, step {step}");
+            let (top, line) = places(&mut app);
+            match chance.below(12) {
+                0 => {
+                    let row = 1 + chance.below(ROWS as usize + 1) as i64;
+                    point(&mut app, 0, row, 'M');
+                    (is_down, is_top, down) = (row <= ROWS, row == 1, 0);
+                    let wanted = if is_down { i64::min(top + row - 1, 200) } else { line };
+                    assert_eq!(places(&mut app), (top, wanted), "{what}");
+                }
+                1..=3 => {
+                    // The last one is the line of the file, which is not of the text.
+                    let row =
+                        [1, 1 + chance.below(ROWS as usize) as i64, ROWS + 1][chance.below(3)];
+                    point(&mut app, 32, row, 'M');
+                    is_top &= row == 1;
+                    down = if row > ROWS { 1 } else { -i64::from(row == 1 && !is_top) };
+                    down *= i64::from(is_down);
+                    let wanted = i64::min(top + i64::min(row, ROWS) - 1, 200);
+                    let wanted = if is_down { wanted } else { line };
+                    assert_eq!(places(&mut app), (top, wanted), "{what}: a row that is seen");
+                }
+                4 => {
+                    point(&mut app, 0, 5, 'm');
+                    (is_down, down) = (false, 0);
+                }
+                5 => {
+                    point(&mut app, 64 + chance.below(2) as u32, 5, 'M');
+                    down = 0;
+                }
+                6 => {
+                    assert!(send(&mut app, &mut Keys::default(), b"\x1b[1;2C", 64));
+                    down = 0;
+                }
+                _ if down != 0 => {
+                    // Each time that the clock says so, with a mouse that is still.
+                    let wanted = (top + down).clamp(0, last);
+                    assert_eq!(app.drag_on().unwrap(), wanted != top, "{what}");
+                    let (now, line) = places(&mut app);
+                    assert_eq!(now, wanted, "{what}");
+                    let edge = if down > 0 { now + ROWS - 1 } else { now };
+                    assert!(now == top || line == i64::min(edge, 200), "{what}: {line} of {now}");
+                    went[usize::from(down > 0)] += i64::abs(now - top);
+                }
+                _ => {}
+            }
+            let each = app.drag_each();
+            assert_eq!(each.is_some(), down != 0, "{what}");
+            assert!(
+                each.map_or(true, |each| each.as_millis() == 33),
+                "{what}: 30 rows each second"
+            );
+        }
+    }
+    assert!(went[0] > 200 && went[1] > 200, "it went nowhere: {went:?}");
 }

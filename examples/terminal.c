@@ -189,6 +189,7 @@ typedef struct find_box {
 #define ANSWER_MS 10000     // That a run without a terminal waits for a server.
 #define LOOK_MS 2000        // Between two looks at whether the file is still there.
 #define REST_MS 1000U       // That the import of a proposal may take, once it went in.
+#define DRAG_ROWS 30U // The fewest that a drag out of the text goes each second, as in Monaco.
 
 // What the server says that is wrong, and where it is now.
 typedef struct problem {
@@ -312,6 +313,12 @@ typedef struct app {
     bool is_gone;     // Somebody else deleted it, and the text is the only copy.
     bool save_asked;
     bool is_dragging;
+    // The mouse with the button down. The terminal says nothing more while it is still.
+    uint32_t drag_x;
+    uint32_t drag_y;
+    bool is_drag_top; // It started in the first row, and did not leave it yet.
+    bool is_drag_out; // It is out of the text, which goes to that side.
+    uint64_t drag_since;
     uint64_t undo_bytes; // The next reserve for undo.
     // Keys that came in two reads, and a paste that goes on.
     uint8_t input[INPUT_BYTES];
@@ -2976,18 +2983,87 @@ static void key_tilde(app *self, uint32_t code, uint32_t mods) {
     if (code == 6) run_kind(self, BLK_DO_DOWN, selecting | BLK_HOW_PAGED);
 }
 
-static void wheel(app *self, bool is_up) {
+// Moves the screen some rows and columns, and no more than to the end: the rest would be kept, and
+// the screen would go after a new line. False if it was there already.
+static bool screen_move(app *self, int64_t down, int64_t right) {
     blk_view_info info = {.size = sizeof(info)};
     while (blk_view_info_get(self->view, &info) == BLK_NEEDS_WIDTHS) widths_give(self);
-    const uint64_t before = info.scroll_top > 3U ? info.scroll_top - 3U : 0;
-    // No more than to the end. The rest would be kept, and the screen would go after a new line.
-    const uint64_t screen = self->rows - 1U;
-    const uint64_t last = info.height > screen ? info.height - screen : 0;
-    const uint64_t after = info.scroll_top + 3U < last ? info.scroll_top + 3U : last;
-    const uint64_t top = is_up ? before : after;
-    while (blk_view_scroll_set(self->view, top, info.scroll_left) == BLK_NEEDS_WIDTHS) {
+    const int64_t rows = (int64_t)self->rows - 1;
+    const int64_t columns = (int64_t)self->columns - (int64_t)GUTTER;
+    int64_t top = (int64_t)info.scroll_top + down;
+    int64_t left = (int64_t)info.scroll_left + right;
+    if (top > (int64_t)info.height - rows) top = (int64_t)info.height - rows;
+    if (top < 0) top = 0;
+    if (left > (int64_t)info.width - columns) left = (int64_t)info.width - columns;
+    if (left < 0) left = 0;
+    if (right == 0) left = (int64_t)info.scroll_left;
+    if (top == (int64_t)info.scroll_top && left == (int64_t)info.scroll_left) return false;
+    while (blk_view_scroll_set(self->view, (uint64_t)top, (uint32_t)left) == BLK_NEEDS_WIDTHS) {
         widths_give(self);
     }
+    return true;
+}
+
+static blk_view_hit mouse_hit(app *self, uint32_t x, uint32_t y) {
+    const int32_t left = x > GUTTER ? (int32_t)(x - GUTTER - 1U) : 0;
+    blk_view_hit hit = {.size = sizeof(hit)};
+    while (blk_view_hit_get(self->view, left, (int32_t)(y - 1U), &hit) == BLK_NEEDS_WIDTHS) {
+        widths_give(self);
+    }
+    return hit;
+}
+
+// To which sides the text goes, as the mouse is out of it. A terminal says nothing over its first
+// line, so that one counts as out, as in Vim, but not for who selects a word there. Under the text
+// there is the line of state.
+static void drag_ways(const app *self, int64_t *down, int64_t *right) {
+    *down = 0;
+    *right = 0;
+    if (self->drag_y >= self->rows) *down = 1;
+    if (self->drag_y <= 1U && !self->is_drag_top) *down = -1;
+    if (self->is_wrapping) return;
+    if (self->drag_x >= self->columns) *right = 1;
+    if (self->drag_x <= GUTTER) *right = -1;
+}
+
+// Selects up to the mouse, or to the nearest place that is seen.
+static void drag_select(app *self) {
+    uint32_t y = self->drag_y < self->rows ? self->drag_y : self->rows - 1U;
+    if (y < 1U) y = 1;
+    const blk_view_hit hit = mouse_hit(self, self->drag_x, y);
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = BLK_DO_LAST_MOVE_TO,
+        .flags = BLK_HOW_SELECTING,
+        .place = hit.place,
+        .aside = hit.aside};
+    (void)run(self, &command);
+    vim_follow(self, false);
+}
+
+static uint64_t drag_rows_each_second(const app *self) {
+    return self->rows > DRAG_ROWS ? self->rows - 1U : DRAG_ROWS;
+}
+
+// How long until the text goes on with the mouse, or -1 if it does not.
+static int drag_wait(const app *self) {
+    if (!self->is_drag_out) return -1;
+    const uint64_t each = 1000U / drag_rows_each_second(self);
+    const uint64_t gone = clock_ms() - self->drag_since;
+    return gone < each ? (int)(each - gone) : 0;
+}
+
+// The text goes on with a mouse that is out of it, also while it is still. Whether it moved.
+static bool drag_tick(app *self) {
+    if (drag_wait(self) != 0) return false;
+    self->drag_since = clock_ms();
+    int64_t down = 0;
+    int64_t right = 0;
+    drag_ways(self, &down, &right);
+    // As many parts of the screen to a side as down, which are more columns than rows.
+    const int64_t columns = self->columns / drag_rows_each_second(self);
+    if (!screen_move(self, down, right * (columns > 1 ? columns : 1))) return false;
+    drag_select(self);
+    return true;
 }
 
 // A click, a drag or the wheel, as `ESC [ < button ; x ; y M`.
@@ -2995,7 +3071,7 @@ static void key_mouse(app *self, uint32_t button, uint32_t x, uint32_t y, bool i
     // The first two bits are the button, and the three after them are Shift, Alt and Ctrl.
     if ((button & 64U) != 0) {
         const uint32_t side = button & 3U; // The last two are of a wheel that goes to the sides.
-        if (side < 2U) wheel(self, side == 0);
+        if (side < 2U) (void)screen_move(self, side == 0 ? -3 : 3, 0);
         return;
     }
     // From 128 on they are more buttons, which do nothing.
@@ -3004,23 +3080,29 @@ static void key_mouse(app *self, uint32_t button, uint32_t x, uint32_t y, bool i
         self->is_dragging = false; // Wherever it goes up.
         return;
     }
-    const bool is_drag = (button & 32U) != 0;
-    // One that did not start in the text, as on the arrow of a fold, selects nothing.
-    if (is_drag && !self->is_dragging) return;
-    if (!is_drag) self->is_dragging = false;
+    if ((button & 32U) != 0) {
+        // One that did not start in the text, as on the arrow of a fold, selects nothing.
+        if (!self->is_dragging) return;
+        self->drag_x = x;
+        self->drag_y = y;
+        if (y > 1U) self->is_drag_top = false;
+        int64_t down = 0;
+        int64_t right = 0;
+        drag_ways(self, &down, &right);
+        self->is_drag_out = down != 0 || right != 0;
+        drag_select(self);
+        return;
+    }
+    self->is_dragging = false;
     if (y < 1U || y >= self->rows) return;
     const bool is_gutter = x <= GUTTER;
-    const int32_t left = x > GUTTER ? (int32_t)(x - GUTTER - 1U) : 0;
-    blk_view_hit hit = {.size = sizeof(hit)};
-    while (blk_view_hit_get(self->view, left, (int32_t)(y - 1U), &hit) == BLK_NEEDS_WIDTHS) {
-        widths_give(self);
-    }
+    const blk_view_hit hit = mouse_hit(self, x, y);
     const bool is_alt = (button & 8U) != 0;
     const bool is_shift = (button & 4U) != 0;
     blk_fold fold;
     const uint32_t line = (uint32_t)line_of(self, hit.place);
     while (is_gutter && folds_step(self)) continue;
-    if (is_gutter && !is_drag && blk_folds_at_line(self->folds, line, &fold) == BLK_OK) {
+    if (is_gutter && blk_folds_at_line(self->folds, line, &fold) == BLK_OK) {
         const blk_folds_press press = {.size = sizeof(press),
             .line = line,
             .where = BLK_FOLDS_PRESS_ICON,
@@ -3031,12 +3113,12 @@ static void key_mouse(app *self, uint32_t button, uint32_t x, uint32_t y, bool i
     }
     blk_editor_command command = {
         .size = sizeof(command), .kind = BLK_DO_MOVE_TO, .place = hit.place, .aside = hit.aside};
-    if (is_alt && !is_drag && self->vim == NULL) command.kind = BLK_DO_CREATE_CURSOR;
-    if (is_drag) command.kind = BLK_DO_LAST_MOVE_TO;
-    if (is_shift || is_drag) command.flags = BLK_HOW_SELECTING;
+    if (is_alt && self->vim == NULL) command.kind = BLK_DO_CREATE_CURSOR;
+    if (is_shift) command.flags = BLK_HOW_SELECTING;
     (void)run(self, &command);
     vim_follow(self, false);
     self->is_dragging = true;
+    self->is_drag_top = y == 1U;
 }
 
 // Quits, or says what would be lost: then a second one quits.
@@ -3336,8 +3418,16 @@ static void keys(app *self, bool is_last) {
     while (at < self->input_count && !self->is_quitting) {
         self->help.words.count = 0;
         folds_before_key(self, self->input[at]);
+        // A key ends it until the mouse moves again. If the terminal did not say that the button
+        // went up, the text would go on.
+        const bool was_drag_out = self->is_drag_out;
+        self->is_drag_out = false;
         const uint64_t size = key(self, &self->input[at], self->input_count - at, is_last);
-        if (size == 0) break;
+        if (size == 0) {
+            self->is_drag_out = was_drag_out;
+            break;
+        }
+        if (self->is_drag_out && !was_drag_out) self->drag_since = clock_ms();
         at += size;
         // It may leave a cursor in something that is folded, as a search or undo does. The next key
         // finds it open, also if it came with this one: for Vim what is folded is one line.
@@ -3707,7 +3797,7 @@ static bool rest(app *self) {
             shown_forget(self); // Also with the size of before: it may have been another one.
             return true;
         }
-        if (server_listen(self) || rest_tick(self)) return true;
+        if (server_listen(self) || rest_tick(self) || drag_tick(self)) return true;
         if (proposals_tick(self) || vim_tick(self)) return true;
         if (self->is_late) return true;
         if (self->find.is_busy || self->find.is_stale) {
@@ -3736,6 +3826,8 @@ static bool events_wait(const app *self) {
         {.fd = terminal_mode_file(), .events = POLLIN}};
     const int wait = vim_wait(self);
     int most = wait < 0 || wait > LOOK_MS ? LOOK_MS : wait;
+    const int drag = drag_wait(self);
+    if (drag >= 0 && drag < most) most = drag;
     if (self->help.is_rest_late) {
         const uint64_t gone = clock_ms() - self->help.rest_since;
         const int left = gone < REST_MS ? (int)(REST_MS - gone) : 0;
