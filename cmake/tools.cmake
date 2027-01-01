@@ -5,6 +5,12 @@ blinky_program(tidy tools/tidy/answers.c tools/tidy/links.c tools/tidy/main.c to
 target_include_directories(tidy PRIVATE tools/tidy)
 add_test(NAME tidy COMMAND tidy "${PROJECT_SOURCE_DIR}")
 add_test(NAME tidy_samples COMMAND tidy --samples)
+set(languages_check -D "ROOT=${PROJECT_SOURCE_DIR}"
+  -P "${PROJECT_SOURCE_DIR}/cmake/check_languages.cmake")
+add_test(NAME languages_said COMMAND ${CMAKE_COMMAND} ${languages_check})
+add_test(NAME sample_languages_said COMMAND ${CMAKE_COMMAND} -D "EXPECTED=says '86 languages', and there are"
+  -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${CMAKE_COMMAND}
+  -D PAGES=tests/samples/languages.md ${languages_check})
 set(version_check -P "${PROJECT_SOURCE_DIR}/cmake/check_version.cmake")
 add_test(NAME version COMMAND ${CMAKE_COMMAND} -D "ROOT=${PROJECT_SOURCE_DIR}"
   -D "PACKAGE=${PROJECT_SOURCE_DIR}/build.zig.zon"

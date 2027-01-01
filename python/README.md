@@ -1,6 +1,6 @@
 # Blinky for Python
 
-The core of a code editor. It has the text, the cursors, undo, the colours of 86 languages, find and folds, and gives what is on the
+The core of a code editor. It has the text, the cursors, undo, the colours of 95 languages, find and folds, and gives what is on the
 screen, row by row. Your app paints it, in a window, a terminal or a web page.
 
 ```sh

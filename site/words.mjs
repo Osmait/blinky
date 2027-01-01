@@ -80,7 +80,9 @@ target_link_libraries(app PRIVATE
   blinky::blinky blinky::blinky_grammars)
 `,
         text: "It needs a compiler of C11 and nothing else. There are also ways [without CMake, and for " +
-            "Zig](docs/guide/start.md), and [for a web page](docs/guide/web.md).",
+            "Zig](docs/guide/start.md), and [for a web page](docs/guide/web.md). This repository has packages too for " +
+            "[Rust](docs/guide/rust.md), [Swift](docs/guide/swift.md), [Go](docs/guide/go.md), " +
+            "[Python](docs/guide/python.md), and [Kotlin and Java](docs/guide/kotlin.md).",
         where: "Every change is tested on Linux and in WebAssembly. It builds and works on macOS with Apple silicon, " +
             "and nobody has tried Windows with MSVC.",
     },
