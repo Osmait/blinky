@@ -124,7 +124,7 @@ const (
 	// `removeSecondaryCursors`.
 	DoOneCursor Do = 38
 
-	// `type`: `text`.
+	// `type`: `text`. Enter is `\n`: `blk_document_edit` says why.
 	DoType Do = 39
 
 	// `deleteLeft`.

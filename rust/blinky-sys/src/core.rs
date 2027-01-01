@@ -201,6 +201,13 @@ pub struct blk_answer {
 sized!(blk_answer);
 extern "C" {
     /// All of it is done, or nothing is. `answer` may be NULL.
+    ///
+    /// In any text that goes in, a `\r` alone is a line break, as `\n` and `\r\n` are. But in a document
+    /// of BLK_NEWLINE_CRLF, the last `\r` of a text that goes in where a line ends is half of the break
+    /// that is there, and it is not written. It is so for what a person types or pastes too, and at the
+    /// end of the document, as in Monaco, but not for a snippet. With BLK_HOW_KEYBOARD each letter goes
+    /// in alone, so it is so for each `\r` there. A terminal sends `\r` for Enter and for each break of
+    /// a paste: its app gives a `\n` for each one.
     pub fn blk_document_edit(document: *mut blk_document, command: *const blk_command, answer: *mut blk_answer) -> blk_result;
 }
 extern "C" {
@@ -1188,7 +1195,7 @@ pub const BLK_DO_LAST_WORD_SELECT: u32 = 36;
 pub const BLK_DO_CANCEL: u32 = 37;
 /// `removeSecondaryCursors`.
 pub const BLK_DO_ONE_CURSOR: u32 = 38;
-/// `type`: `text`.
+/// `type`: `text`. Enter is `\n`: `blk_document_edit` says why.
 pub const BLK_DO_TYPE: u32 = 39;
 /// `deleteLeft`.
 pub const BLK_DO_DELETE_LEFT: u32 = 40;

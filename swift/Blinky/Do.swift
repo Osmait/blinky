@@ -120,7 +120,7 @@ public enum Do: UInt32, CaseIterable, Sendable {
     /// `removeSecondaryCursors`.
     case oneCursor = 38
 
-    /// `type`: `text`.
+    /// `type`: `text`. Enter is `\n`: `blk_document_edit` says why.
     case type = 39
 
     /// `deleteLeft`.

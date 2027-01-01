@@ -168,7 +168,7 @@ public enum class Do(
      */
     ONE_CURSOR(38),
     /**
-     * `type`: `text`.
+     * `type`: `text`. Enter is `\n`: `blk_document_edit` says why.
      */
     TYPE(39),
     /**

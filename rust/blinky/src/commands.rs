@@ -88,7 +88,7 @@ pub enum Do {
     Cancel = 37,
     /// `removeSecondaryCursors`.
     OneCursor = 38,
-    /// `type`: `text`.
+    /// `type`: `text`. Enter is `\n`: `blk_document_edit` says why.
     Type = 39,
     /// `deleteLeft`.
     DeleteLeft = 40,

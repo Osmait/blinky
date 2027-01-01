@@ -90,7 +90,7 @@ class Do(IntEnum):
     ONE_CURSOR = 38
     """`removeSecondaryCursors`."""
     TYPE = 39
-    """`type`: `text`."""
+    """`type`: `text`. Enter is `\\n`: `blk_document_edit` says why."""
     DELETE_LEFT = 40
     """`deleteLeft`."""
     DELETE_RIGHT = 41
