@@ -415,16 +415,31 @@ void tidy_dependency_check(tidy_report *report, const char *path, const char *in
     if (strstr(inventory, row) == NULL) tidy_report_add(report, "dependency_unlisted", path, 0);
 }
 
-// Only JavaScript and Rust have places of their own. Reading Monaco needs the first one, and so do
-// the package for the web, with its example and its tests, and the web site (ADR 0015). The second
-// one is only for its crates (ADR 0022), and in the project that a language server of Rust reads.
+// The language of a package is only in its places: Rust by ADR 0022, and Swift by ADR 0023. What is
+// in `tests/lsp/projects/` is not of ours: a test gives it to the language server of that language.
+static const char *const package_places[][2] = {{"rust/", ".rs"},
+    {"tests/lsp/projects/rust/", ".rs"}, {"swift/", ".swift"}, {"examples/swift/", ".swift"},
+    {"tests/swift/", ".swift"}};
+
+typedef enum package_place { PACKAGE_NONE, PACKAGE_RIGHT, PACKAGE_WRONG } package_place;
+
+// Whether the language of a file is the one of a package, and whether the file is in its places.
+static package_place package_place_of(const char *path) {
+    package_place found = PACKAGE_NONE;
+    BK_ASSERT(path != NULL);
+    for (size_t index = 0; index < COUNT(package_places); index += 1) {
+        if (!scan_ends_with(path, package_places[index][1])) continue;
+        if (scan_starts_with(path, package_places[index][0])) return PACKAGE_RIGHT;
+        found = PACKAGE_WRONG;
+    }
+    return found;
+}
+
+// Of the others, only JavaScript has places of its own: reading Monaco needs it, and so do the
+// package for the web, with its example and its tests, and the web site (ADR 0015).
 static bool script_is_allowed(const char *path) {
     static const char *const folders[] = {"web/", "examples/web/", "tests/web/", "site/"};
     BK_ASSERT(path != NULL);
-    if (scan_ends_with(path, ".rs")) {
-        return scan_starts_with(path, "rust/") ||
-               scan_starts_with(path, "tests/lsp/projects/rust/");
-    }
     if (scan_starts_with(path, "oracle/")) return true;
     const bool is_web = scan_ends_with(path, ".js") || scan_ends_with(path, ".mjs") ||
                         scan_ends_with(path, ".d.ts");
@@ -435,8 +450,10 @@ static bool script_is_allowed(const char *path) {
 }
 
 static void check_script(tidy_report *report, const char *path) {
-    static const char *const endings[] = {".js", ".mjs", ".pl", ".py", ".rs", ".sh", ".ts"};
-    if (script_is_allowed(path)) return;
+    static const char *const endings[] = {".js", ".mjs", ".pl", ".py", ".sh", ".ts"};
+    const package_place place = package_place_of(path);
+    if (place == PACKAGE_WRONG) tidy_report_add(report, "script_language", path, 0);
+    if (place != PACKAGE_NONE || script_is_allowed(path)) return;
     for (size_t index = 0; index < COUNT(endings); index += 1) {
         if (scan_ends_with(path, endings[index])) {
             tidy_report_add(report, "script_language", path, 0);

@@ -5,6 +5,9 @@
 # Settings of one machine.
 /CMakeUserPresets.json
 /.claude/
+# What SwiftPM leaves beside a manifest.
+/.build/
+/Package.resolved
 # What Zig leaves beside the `build.zig` of an example.
 /examples/*/zig-pkg/
 /examples/*/.zig-cache/

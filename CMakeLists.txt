@@ -318,8 +318,9 @@ set(exact_numbers -ffp-contract=off)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|i.86)$" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
   list(APPEND exact_numbers -msse2 -mfpmath=sse)
 endif()
-set_source_files_properties(src/features/diff_table.c src/features/diff_join.c
-  src/language/tints.c src/language/tint_forms.c src/language/tint_write.c
+set(exact_files src/features/diff_table.c src/features/diff_join.c
+  src/language/tints.c src/language/tint_forms.c src/language/tint_write.c)
+set_source_files_properties(${exact_files}
   PROPERTIES COMPILE_OPTIONS "${exact_numbers}")
 
 # The grammars of Monaco, written by `oracle/grammars-write.mjs`. They are apart, because an app may
@@ -367,6 +368,7 @@ if(BLK_DEVELOPER)
   include(cmake/large.cmake)
   include(cmake/lsp.cmake)
   include(cmake/guide.cmake)
+  include(cmake/swift.cmake)
   include(cmake/together.cmake)
   include(cmake/vim.cmake)
   include(cmake/simulator.cmake)

@@ -11,7 +11,7 @@ file(GLOB_RECURSE formatted CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/*.[ch]"
   "${PROJECT_SOURCE_DIR}/include/*.h" "${PROJECT_SOURCE_DIR}/modules/*.[ch]"
   "${PROJECT_SOURCE_DIR}/tests/*.[ch]" "${PROJECT_SOURCE_DIR}/tools/*.[ch]"
   "${PROJECT_SOURCE_DIR}/examples/*.[ch]" "${PROJECT_SOURCE_DIR}/web/*.[ch]"
-  "${PROJECT_SOURCE_DIR}/bridge/*.[ch]"
+  "${PROJECT_SOURCE_DIR}/bridge/*.[ch]" "${PROJECT_SOURCE_DIR}/swift/*.[ch]"
   "${PROJECT_SOURCE_DIR}/docs/guide/*.h"
   "${PROJECT_SOURCE_DIR}/bench/*.[ch]")
 # The packages that Zig leaves in an example are of others.
@@ -70,6 +70,10 @@ foreach(file IN LISTS formatted)
   if(path MATCHES "^(bridge|web|tests/bridge|tests/web)/.*\\.c$")
     blinky_lint("${path}" ${lint_flags}
       "-I${PROJECT_SOURCE_DIR}")
+    continue()
+  endif()
+  # Its files are linted where they are.
+  if(path STREQUAL "swift/CBlinky/exact.c")
     continue()
   endif()
   if(path MATCHES "\\.c$" AND NOT path MATCHES "^tests/(samples|outside)/")

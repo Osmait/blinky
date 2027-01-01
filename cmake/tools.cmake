@@ -60,3 +60,13 @@ add_test(NAME sample_unicode COMMAND ${CMAKE_COMMAND} -D "EXPECTED=it is not wha
   "${PROJECT_SOURCE_DIR}/src/base/grapheme.h" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h"
   "${PROJECT_SOURCE_DIR}/src/base/grapheme.h" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h"
   "${PROJECT_SOURCE_DIR}/src/base/grapheme.h")
+
+# The commands of an editor as Swift names them.
+blinky_program(names tools/names/main.c)
+set(names_header "${PROJECT_SOURCE_DIR}/include/blinky.h")
+set(names_swift swift "${names_header}" "${PROJECT_SOURCE_DIR}/swift/Blinky/Do.swift")
+add_custom_target(names_written COMMAND names ${names_swift} VERBATIM)
+add_test(NAME names_swift COMMAND names --check ${names_swift})
+add_test(NAME sample_names COMMAND ${CMAKE_COMMAND} -D "EXPECTED=it is not what the header says"
+  -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- $<TARGET_FILE:names> --check swift
+  "${names_header}" "${PROJECT_SOURCE_DIR}/swift/Blinky/Command.swift")
