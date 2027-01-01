@@ -2041,6 +2041,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `BLK_DO_LINE_COMMENT` with `BLK_COMMENT_ADD` or `BLK_COMMENT_REMOVE`, and several cursors: the cursor of a line that has nothing to put or
   to take out stays there. It went to where the cursor of **another line** was, and the next letter was written in the middle of a word. And
   `BLK_DO_INDENTATION_TO_SPACES` and `BLK_DO_INDENTATION_TO_TABS` move every cursor with its text, and not only the main one.
+- One undo takes back an accepted proposal and its other edits, also when they end a snippet that was open. It took the word and **left its
+  import**, and with `BLK_ACCEPT_INSTEAD` the next proposal was BLK_NOTHING_TO_DO. It is so for `blk_completion_late_edits` too.
 
 ## 0.8: language servers
 

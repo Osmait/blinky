@@ -728,6 +728,46 @@ static void a_snippet_with_other_edits(void) {
     proposals_close(&self);
 }
 
+// Undo put back the last place of a snippet, and the cursor is beside it: the snippet is still
+// open, and ends with the next change of the cursor. That is the import of a proposal, which moves
+// it one line down, and both are one step of undo (#840).
+static void edits_that_end_a_snippet(void) {
+    static proposals_world self;
+    static const uint32_t keys[] = {
+        BLK_DO_RIGHT, BLK_DO_DELETE_RIGHT, BLK_DO_RIGHT, BLK_DO_DELETE_RIGHT, BLK_DO_UNDO};
+    for (uint32_t kind = 0; kind < 3; kind += 1) {
+        const bool is_late = kind == 1; // The line that comes later ends the others.
+        proposals_open(&self, "line\n");
+        view_world_cursor(&self.world, 0);
+        const blk_snippet snippet = {.size = sizeof(snippet), .text = piece("f(${1:a}, ${2:b})$0")};
+        TEST_CHECK(blk_editor_snippet(self.world.editor, &snippet, NULL) == BLK_OK);
+        for (uint32_t at = 0; at < sizeof(keys) / sizeof(keys[0]); at += 1) {
+            TEST_CHECK(view_world_run(&self.world, keys[at], NULL) == BLK_OK);
+        }
+        text_is(&self, "f(a b)line\n");
+        const blk_proposal words[] = {word("abc", 1), word("abd", 2)};
+        TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+        TEST_CHECK(answer(&self, words, 2) == BLK_OK);
+        const blk_unit_edit edit = import_at(0, 0);
+        const blk_completion_accept accept = {.size = sizeof(accept),
+            .flags = BLK_ACCEPT_WITH_OTHERS | (is_late ? BLK_ACCEPT_LATE : 0U),
+            .edits = is_late ? NULL : &edit,
+            .edits_count = is_late ? 0 : 1};
+        TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+        if (is_late) {
+            TEST_CHECK(blk_completion_late_edits(self.completion, &edit, 1, NULL) == BLK_OK);
+        }
+        text_is(&self, "import foo;\nf(a abcb)line\n");
+        if (kind < 2) {
+            TEST_CHECK(view_world_run(&self.world, BLK_DO_UNDO, NULL) == BLK_OK);
+            text_is(&self, "f(a b)line\n");
+        } else {
+            instead_is(&self, "f(a abdb)line\n");
+        }
+        proposals_close(&self);
+    }
+}
+
 // The core copies the texts, and an answer that is wrong leaves the request as it was.
 static void answers_that_are_wrong(void) {
     static proposals_world self;
@@ -1326,6 +1366,7 @@ int main(void) {
         TEST_CASE(a_letter_that_accepts),
         TEST_CASE(what_a_read_only_editor_accepts),
         TEST_CASE(a_snippet_with_other_edits),
+        TEST_CASE(edits_that_end_a_snippet),
         TEST_CASE(answers_that_are_wrong),
         TEST_CASE(answers_with_what_is_seen),
         TEST_CASE(a_list_for_an_editor_that_is_late),

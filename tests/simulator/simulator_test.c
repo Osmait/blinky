@@ -117,7 +117,7 @@ static const struct {
         GETS_TO(VIM_REPLACED_KEPT)},
     {"a snippet inside of another one, and an undo of another window, stopped the program",
         "xb9092b61eac797c wait:0 vim_insert:0 close:0 snippet:0 type:5dd6994ab7e2f71e history:b "
-        "type:0 accept:b9f41f1259e50 vim_half:0 snippet:c70b905fad352966 wait:0",
+        "type:0 accept:b9f41f1259e50 vim_half:0 snippet:2ba6 wait:0",
         HAS_NO_PLACE("the step that was apart is not made any more")},
     {"a closing bracket that moves its line went in the step of undo of the app",
         "x39dd3b2bd0e6d00 vim_reader:3ee175ac59fe92 type:6ab877ca5955db3a",
@@ -134,6 +134,8 @@ static const struct {
     {"a command that went on in another file joined the last step of undo there (#829)",
         "x0 open:0 window:b6f6f821a789f8b7 vim_shown:efb vim_shown:92b87f4bf4d29b4f",
         HAS_NO_PLACE("it is no strange case, and each step is its own by now")},
+    {"one undo of a proposal left its import, if it had ended a snippet (#840)",
+        "x0 snippet:9a741e5505266f94 accept:770839890c01cdd3", GETS_TO(ACCEPT_ENDS_SNIPPET)},
     {"the next blank line was looked for after the last row, for ever (#835)",
         "xf07534 edit:be6c4c41d9c0 resize:6a8a28804790", GETS_TO(ROWS_FEWER)},
     {"an app could not say the options of a window while a command waited in another one (#828)",
@@ -141,7 +143,7 @@ static const struct {
     {"what is typed after an edit of the app went in its step of undo (#797)",
         "x0 vim_insert:0 type_apart:0 vim_keys:0", GETS_TO(VIM_STEP_IS_CUT)},
     {"a place of a snippet that changes went in the step of undo of the app (#813)",
-        "xf55399b3f396377b vim_insert:0 snippet:2358fd86a218 type_apart:ecb3de403c7d4515 "
+        "xf55399b3f396377b vim_insert:0 snippet:2418 type_apart:ecb3de403c7d4515 "
         "vim_keys:94e9b64aaa85c8e8",
         GETS_TO(TRANSFORM_APART)},
     {"a command of CTRL-O left a snippet, and the editor heard it only if it waited for room",

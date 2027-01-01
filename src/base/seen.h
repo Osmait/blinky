@@ -51,6 +51,7 @@
     EACH(BREAKS_APART) /* unusual line breaks that go after an edit of the app */ \
     EACH(ELECTRIC_APART) /* a `}` that moves its line, and the last step is of the app */ \
     EACH(LATE_EDITS_APART) /* the late edits of a proposal, and the last step is of the app */ \
+    EACH(ACCEPT_ENDS_SNIPPET) /* the import of a proposal ends a snippet that was open */ \
     EACH(ACCEPT_UNDONE) /* what comes after a proposal, back after an undo */ \
     EACH(SCOPES_TOUCH) /* two places to find in that became one */ \
     EACH(REPLACE_UNDONE) /* a replacement of all that goes back in the middle */ \

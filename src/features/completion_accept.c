@@ -330,6 +330,11 @@ static bk_done accept_run(
     values.typed_count = self->typed.count;
     // The text may not make room by forgetting how to take the edits back.
     const bool has_edits = document->content != content;
+    if (has_edits && !bk_document_group_is_open(document)) {
+        // They ended a snippet that was open, which closes the step of undo. It goes on.
+        BK_SEEN(ACCEPT_ENDS_SNIPPET);
+        bk_document_group_open(document);
+    }
     if (has_edits) bk_document_keep(document, true);
     const bk_done done = bk_editor_do(
         self->editor, &(bk_do){.kind = BK_DO_SNIPPET, .snippet = &insert});
@@ -509,6 +514,7 @@ static void accept_waits(bk_completion *self, uint64_t content_before) {
     if (document->content == content_before) return;
     self->late.step = bk_document_step(document, content_before, BK_RECORD_PROPOSAL);
     self->late.has_undo = true;
+    bk_document_group_open(document); // They go in this step, also if the text ended a snippet.
 }
 
 bk_completion_accepted bk_completion_accept_one(

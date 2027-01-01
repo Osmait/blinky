@@ -387,14 +387,25 @@ static void complete_late_event(sim *self, const sim_event *event) {
 
 static void complete_accept(sim *self, sim_editor *editor, bool is_instead);
 
+/// The person takes back what was accepted last. Its edits and its text are one step: never a text
+/// that nobody saw.
+static void complete_undo(sim *self, sim_editor *editor) {
+    const sim_model *model = &editor->of->model;
+    const bool is_last = model->content == editor->accepted_content &&
+                         model->content != editor->accepted_before;
+    const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO};
+    const blk_result done = sim_command(self, editor, &undo);
+    if (self->has_ended) return;
+    TEST_CHECK(!is_last || done != BLK_OK || model->content == editor->accepted_before);
+}
+
 /// The key for another one instead, some time after one was accepted. Before it, the person may
 /// take back the one that is there.
 static void complete_instead_event(sim *self, const sim_event *event) {
     sim_editor *editor = sim_editor_of(self, event->who);
     if (editor == NULL || editor->completion == NULL) return;
     if (sim_choose(self, 3) == 0) {
-        const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO};
-        (void)sim_command(self, editor, &undo);
+        complete_undo(self, editor);
         if (self->has_ended) return;
     }
     complete_accept(self, editor, true);
@@ -512,6 +523,7 @@ static void complete_accept(sim *self, sim_editor *editor, bool is_instead) {
     if (is_late) {
         sim_later(self, complete_late_event, editor->number, 0);
     }
+    if (accept.edits_count > 0 && sim_choose(self, 4) == 3) complete_undo(self, editor);
 }
 
 // Arguments and format ----------------------------------------------------------------------------

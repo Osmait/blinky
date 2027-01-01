@@ -467,7 +467,7 @@ void sim_do_snippet(sim *self) {
     static const char *const texts[] = {"foo($1, ${2:b})$0",
         "${1:one}\n\t$1 ${1/(o)/${1:/upcase}/}$0", "${1|a,bb,ccc|} $1$0", "a$0b",
         "${1:x${2:y}}\n$2", "$CLIPBOARD$1", "\\$ $TM_CURRENT_WORD$1", "\t${1:o\nxo}-$1 $1$0",
-        "\t${1:o\nxo} ${1/(o)/${1:/upcase}/g}$0"};
+        "\t${1:o\nxo} ${1/(o)/${1:/upcase}/g}$0", "${1:a} ${2:b}$0"};
     sim_editor *editor = sim_any_editor(self);
     if (editor == NULL) return;
     const uint32_t kind = sim_choose(self, 4);
@@ -480,7 +480,7 @@ void sim_do_snippet(sim *self) {
     const bool is_busy = sim_is_busy(self, editor->of);
     const blk_snippet snippet = {.size = sizeof(snippet),
         .flags = sim_choose(self, 8) | (sim_choose(self, 2) * BLK_SNIPPET_WITHOUT_TOKENS),
-        .text = sim_piece(texts[sim_choose(self, 9)]),
+        .text = sim_piece(texts[sim_choose(self, 10)]),
         .units_before = sim_choose(self, 3),
         .units_after = sim_choose(self, 3),
         .clipboard = {.text = self->clipboard, .text_bytes = self->clipboard_bytes}};
@@ -494,9 +494,18 @@ void sim_do_snippet(sim *self) {
         SIM_LIMITS | SIM_BIT(BLK_NOTHING_TO_DO) | SIM_BIT(BLK_INVALID) | SIM_BIT(BLK_NEEDS_TOKENS) |
             SIM_BIT(BLK_UNSUPPORTED) | (is_busy ? SIM_BIT(BLK_BUSY) : 0U));
     if (done != BLK_OK || self->has_ended || sim_choose(self, 2) == 0) return;
-    // Who goes on writes what the others of its number take from it.
-    const blk_editor_command next = {.size = sizeof(next), .kind = BLK_DO_SNIPPET_NEXT};
-    (void)sim_command(self, editor, &next);
+    // Who goes on writes what the others of its number take from it. Or goes to the next place with
+    // the arrows and takes back what was deleted there: the cursor is where it was, and the place
+    // of the snippet may not have that text any more.
+    static const uint32_t keys[] = {
+        BLK_DO_SNIPPET_NEXT, BLK_DO_RIGHT, BLK_DO_RIGHT, BLK_DO_DELETE_RIGHT, BLK_DO_UNDO};
+    const bool is_next = sim_choose(self, 4) != 3;
+    const uint32_t end = is_next ? 1U : (uint32_t)(sizeof(keys) / sizeof(keys[0]));
+    for (uint32_t index = is_next ? 0U : 1U; index < end; index += 1) {
+        const blk_editor_command key = {.size = sizeof(key), .kind = keys[index]};
+        (void)sim_command(self, editor, &key);
+        if (self->has_ended) return;
+    }
 }
 
 /// The places of the word at the cursor that are after each other, as the names of a tag.
