@@ -109,6 +109,7 @@ catches.
 | `tools/promise/` | Compares the stable part of `blinky.h` with the one of each release that `data/api/` keeps |
 | `tools/rust/` | Writes the raw declarations of `rust/` from the headers, with the target `rust_raw`. **After changing a header** |
 | `tools/unicode/` | Writes `src/base/unicode_tables.h` from `data/unicode/`, with the target `unicode_tables` |
+| `bridge/` | What the packages of other languages share: a layer in C over `blinky.h`. Its tests are in `tests/bridge/` |
 | `web/` | The package for the web: a layer in C over `blinky.h`, and its JavaScript |
 | `rust/` | The crates for Rust: `blinky-sys`, which compiles the C, and `blinky`, which is safe |
 | `site/` | The web site, which a tool there makes from `docs/`: a home page with a Blinky inside, the documentation, and `llms.txt`. `site/README.md` says the rest |

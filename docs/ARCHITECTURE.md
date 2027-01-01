@@ -37,7 +37,18 @@ with an ordinary document over a window of them (`docs/budgets/large.md`, ADR 00
 `web/` is not a layer: it is an app over `blinky.h`, which includes nothing of `src/`. It becomes a module of WebAssembly
 with some files of JavaScript beside it, one of which is an editor for a page (`docs/budgets/web.md`, ADR 0015 and ADR 0021).
 
-`rust/` is not one either: its crates are over the headers, and compile the sources by themselves (ADR 0022).
+## For other languages
+
+`bridge/` is not a layer either: it is an app in C over `blinky.h` that the packages of other languages share. It gives memory, answers what
+the core asks for in the middle, and takes what a collector leaves in any order. Each package has over it a thin layer that turns its own
+objects into the ones of the bridge.
+
+- **Its places** count what a string of the language counts: bytes, code points, or units of UTF-16.
+- **Who may call** is said when a document opens: one thread, or any thread but one call at a time, for a goroutine and an actor go from one
+  to another. Whoever is not one of them is refused, and never waits.
+- **An old frame** is asked by the numbers of its rows, which no other view has. A row whose letters are not on the screen any more is refused.
+
+`rust/` is not over it: its crates are over the headers, and compile the sources by themselves (ADR 0022).
 
 ## A module
 

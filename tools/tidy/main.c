@@ -130,16 +130,16 @@ static void folder_check(
 
 static uint32_t repository_check(void) {
     static const char *const roots[] = {".github", "cmake", "src", "tests", "tools"};
-    static const char *const roots_optional[] = {
-        "bench", "docs", "examples", "include", "modules", "oracle", "rust", "third_party", "web"};
+    static const char *const roots_optional[] = {"bench", "bridge", "docs", "examples", "include",
+        "modules", "oracle", "rust", "third_party", "web"};
     static repository whole;
     static const char *const files[] = {"CMakeLists.txt", "build.zig.zon"};
     static folder_stack stack;
     static tidy_report report;
     const size_t length = file_read("CMakeLists.txt", whole.build, sizeof(whole.build));
     size_t end = length;
-    static const char *const parts[] = {"cmake/benches.cmake", "cmake/contents.cmake",
-        "cmake/fuzzers.cmake", "cmake/growth.cmake", "cmake/large.cmake",
+    static const char *const parts[] = {"cmake/benches.cmake", "cmake/bridge.cmake",
+        "cmake/contents.cmake", "cmake/fuzzers.cmake", "cmake/growth.cmake", "cmake/large.cmake",
         "cmake/large_library.cmake", "cmake/lint.cmake", "cmake/lsp.cmake",
         "cmake/lsp_library.cmake", "cmake/simulator.cmake", "cmake/tests_api.cmake",
         "cmake/tests_core.cmake", "cmake/tests_parity.cmake", "cmake/tests_terminal.cmake",
