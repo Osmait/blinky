@@ -168,6 +168,23 @@ static sim_editor *vim_shown(sim *self, uint32_t kind) {
     return sim_choose(self, 2) == 0 ? NULL : vim_any(self);
 }
 
+/// The last step of undo of a document, and the number of the text that it leaves.
+typedef struct vim_step {
+    uint32_t tag;
+    uint32_t content;
+} vim_step;
+
+static vim_step vim_step_last(const sim_document *of) {
+    blk_document_info info = {.size = sizeof(info)};
+    uint32_t place = 0;
+    vim_step step = {.tag = 0};
+    TEST_CHECK(blk_document_info_get(of->document, &info) == BLK_OK);
+    const blk_result found = blk_document_undo_step(of->document, 0, &place, &step.tag);
+    TEST_CHECK(found == BLK_OK || found == BLK_NOTHING_TO_DO);
+    step.content = info.content;
+    return step;
+}
+
 static void vim_answer_event(sim *self, const sim_event *event) {
     sim_editor *editor = sim_editor_of(self, event->who);
     const bool is_last = event->request == self->vim_request;
@@ -196,6 +213,7 @@ static void vim_answer_event(sim *self, const sim_event *event) {
                          (vim_state(self, editor).flags & BLK_VIM_STATE_WAITING) != 0;
     const bool moves = goes_on && shown != NULL && shown->of != editor->of;
     const uint64_t version = moves ? editor->of->model.version : 0U;
+    const vim_step before = moves ? vim_step_last(shown->of) : (vim_step){.tag = 0};
     sim_editor *there = goes_on && shown != NULL ? shown : editor;
     sim_vim_did(self, goes_on ? there : NULL, "blk_vim_answer",
         blk_vim_answer(self->vim, event->request, &reply, self->time),
@@ -204,6 +222,10 @@ static void vim_answer_event(sim *self, const sim_event *event) {
     // What waited is done in the text that is shown, and nothing of it in the one that was left.
     TEST_CHECK(editor->of->model.version == version);
     TEST_CHECK(vim_state(self, editor).mode == BLK_VIM_NORMAL);
+    // There it is a step of its own, so one `u` takes back nothing that was done before (#829).
+    const vim_step now = vim_step_last(shown->of);
+    const bool is_same = now.tag == before.tag && now.tag >= BLK_VIM_TAG_FIRST;
+    TEST_CHECK(!is_same || now.content == before.content);
 }
 
 void sim_vim_look(sim *self) {
@@ -381,11 +403,15 @@ void sim_do_vim_shown(sim *self) {
         ":silent! g/o/new|normal! Ax<CR>"};
     sim_editor *editor = vim_any(self);
     if (editor == NULL) return;
-    vim_type(self, editor, "<Esc>");
-    if (!self->has_ended) {
-        vim_type(self, editor, keys[sim_choose(self, sizeof(keys) / sizeof(keys[0]))]);
-    }
+    const uint32_t what = sim_choose(self, sizeof(keys) / sizeof(keys[0]));
+    const uint32_t number = editor->number;
     uint32_t answers = sim_choose(self, 4) * 2U;
+    // The window that is shown then may have a step of undo that was just typed.
+    if (answers > 2) vim_type(self, vim_other(self, editor), "<Esc>x");
+    editor = sim_editor_of(self, number);
+    if (editor == NULL || editor->window == 0) return;
+    vim_type(self, editor, "<Esc>");
+    vim_type(self, editor, keys[what]);
     while (answers > 0 && !self->has_ended && self->vim_asks != 0) {
         const sim_editor *asked = sim_editor_of(self, self->vim_asks);
         if (asked == NULL || asked->window == 0) return;

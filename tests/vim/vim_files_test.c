@@ -543,6 +543,51 @@ static void the_keys_go_where_the_app_goes(void) {
     }
 }
 
+/// What a command does in the window where it goes on is a step of undo of its own there, and not
+/// more of the last one that was typed in it (#829). What Neovim 0.13.0 does: the first line of `b`
+/// after all the keys, and after each `u`.
+static void a_command_that_goes_on_in_another_file_is_one_step_there(void) {
+    static const struct {
+        struct {
+            uint32_t file; // Where it is typed.
+            const char *keys;
+        } typed[3];
+        const char *lines[3];
+    } rows[] = {
+        {{{1, "Az<Esc>"}, {0, ":edit b|s/$/!/<CR>"}}, {"b1 xz!", "b1 xz", "b1 x"}},
+        {{{0, ":edit b|s/$/!/<CR>"}, {0, ":edit b|s/$/?/<CR>"}}, {"b1 x!?", "b1 x!", "b1 x"}},
+        {{{0, ":nnoremap gn :edit b<C-v><CR>x<CR>gn"}, {0, "gn"}}, {" x", "1 x", "b1 x"}},
+        {{{0, ":edit b|s/$/!/<CR>"}, {0, "qa:edit b|s/$/?/<CR>q"}}, {"b1 x!?", "b1 x!", "b1 x"}},
+        {{{0, ":edit b|s/$/!/|edit a|edit b|s/$/?/<CR>"}}, {"b1 x!?", "b1 x!", "b1 x"}},
+        {{{0, ":edit b|s/$/!/|s/$/?/<CR>"}}, {"b1 x!?", "b1 x", "b1 x"}},
+        {{{0, ":edit b|s/$/!/|edit a|s/$/;/|edit b|s/$/?/<CR>"}}, {"b1 x!?", "b1 x!", "b1 x"}},
+        {{{1, "x"}, {0, ":edit b|normal! xx<CR>"}}, {"x", "1 x", "b1 x"}},
+        {{{0, ":nnoremap gn :edit b<C-v><CR>xx<CR>gn"}}, {" x", "b1 x", "b1 x"}},
+        {{{1, "Az<Esc>"}, {0, "i<C-o>:edit b<CR>new<Esc>"}}, {"b1 xnewz", "b1 xz", "b1 x"}},
+        {{{1, "Az<Esc>"}, {0, ":g/a[23]/edit b|s/$/!/<CR>"}}, {"b1 xz!", "b1 xz", "b1 x"}},
+        {{{1, "x"}, {0, ":edit b<CR>."}, {0, ":edit b|normal! x<CR>"}}, {"x", " x", "1 x"}},
+    };
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        app self;
+        app_start_letters(&self);
+        for (uint32_t at = 0; at < 3 && rows[index].typed[at].keys != NULL; at += 1) {
+            self.shown = rows[index].typed[at].file;
+            app_play(&self, rows[index].typed[at].keys);
+        }
+        self.shown = 1;
+        for (uint32_t undone = 0; undone < 3; undone += 1) {
+            char wanted[TEXT_MAX];
+            (void)snprintf(
+                wanted, sizeof(wanted), "%s\nb2 x\nb3 x\nb4 x", rows[index].lines[undone]);
+            const bool is_right = app_has(&self, 1, wanted);
+            if (!is_right) (void)fprintf(stderr, "row %u, after %u undos\n", index, undone);
+            TEST_CHECK(is_right);
+            app_play(&self, "u");
+        }
+        app_end(&self);
+    }
+}
+
 /// Whatever somebody left open in the other window, the keys are of Normal mode there, as they are
 /// in Vim after `:edit`.
 static void the_other_window_starts_in_normal_mode(void) {
@@ -995,6 +1040,7 @@ int main(void) {
         TEST_CASE(a_key_is_done_after_another_window_had_no_room),
         TEST_CASE(a_key_is_of_the_window_where_it_was_typed),
         TEST_CASE(the_keys_go_where_the_app_goes),
+        TEST_CASE(a_command_that_goes_on_in_another_file_is_one_step_there),
         TEST_CASE(the_other_window_starts_in_normal_mode),
         TEST_CASE(nothing_waits_after_an_escape_of_the_app),
         TEST_CASE(an_action_may_go_to_another_window),

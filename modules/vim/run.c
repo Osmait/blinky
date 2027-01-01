@@ -496,6 +496,8 @@ void bk_vim_run_go(bk_vim_window *window, bk_vim_window *next) {
     BK_ASSERT(vim->blocked.number == 0);
     bk_vim_follow(next, (bk_vim_told){0}); // The app may have put the cursor in some place.
     bk_vim_run_to_normal(next);            // Somebody may have left it in the middle of something.
+    // Vim ends the step of a text when it leaves it, and nothing was typed there since (#829).
+    bk_vim_change_again(next);
     run_frames_go(window, next);
     bk_vim_insert_go(window, next);
     bk_vim_run_to_normal(window);

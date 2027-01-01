@@ -2006,6 +2006,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   after the question. They looked good, and went into another text.
 - `BLK_DO_BLANK_AFTER` with several cursors ends, where lines wrap. It **never returned** if the rows became fewer while it looked for a
   blank one, as after the width of the view changed twice without a frame between them.
+- In Vim, what a line, a mapping or a macro does after a command that shows another file, as `:edit b.txt|>`, is a step of undo of its own
+  there. It was one more part of the last thing that was done in that file, so one `u` took back both, also a text that somebody typed.
 
 ## 0.8: language servers
 
