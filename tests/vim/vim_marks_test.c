@@ -587,8 +587,9 @@ static void both_key(model *self, char *keys, test_random *random) {
 
 static void each_mark_is_as_in_a_list_of_lines(void) {
     static model self;
-    test_random random = {.state = 434};
-    for (uint32_t run = 0; run < RUNS; run += 1) {
+    const test_part part = test_part_asked();
+    test_random random = {.state = 434U + part.at};
+    for (uint32_t run = 0; run < RUNS / part.count; run += 1) {
         self = (model){.next = 6, .first = 1};
         self.states[0].count = 6;
         for (uint32_t row = 0; row < 6U; row += 1) {
@@ -704,8 +705,9 @@ static void area_undo(vim_world *world, area_steps *steps, bool is_redo, char *a
 static void each_step_gives_its_area_back(void) {
     const blk_piece text = vim_piece("one two (a b)\n\tfoo bar\n\nx\n  two one two\nend of it "
                                      "all\n\xC3\xB1o \xE6\x97\xA5 o\nlast o");
-    test_random random = {.state = 799};
-    for (uint32_t run = 0; run < AREA_RUNS; run += 1) {
+    const test_part part = test_part_asked();
+    test_random random = {.state = 799U + part.at};
+    for (uint32_t run = 0; run < AREA_RUNS / part.count; run += 1) {
         static char all[TEXT_MAX]; // The keys of this run.
         area_steps steps = {.done = 0};
         vim_world world;
@@ -943,8 +945,13 @@ static void a_jump_that_comes_back_is_none(void) {
     vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
 }
 
+// The first ones are slow, and do only the part that BLINKY_TEST_PART asks for. The other ones are
+// in its first part.
+#define DIVIDED_CASES 2U
+
 int main(void) {
-    static const test_case cases[] = {TEST_CASE(the_place_before_is_the_first_line),
+    static const test_case cases[] = {TEST_CASE(each_mark_is_as_in_a_list_of_lines),
+        TEST_CASE(each_step_gives_its_area_back), TEST_CASE(the_place_before_is_the_first_line),
         TEST_CASE(a_jump_that_comes_back_is_none),
         TEST_CASE(a_mark_after_the_end_leaves_the_last_letter), TEST_CASE(an_undo_is_a_jump),
         TEST_CASE(ctrl_o_leaves_no_place_of_its_line),
@@ -952,7 +959,7 @@ int main(void) {
         TEST_CASE(a_mark_goes_away_with_its_line), TEST_CASE(a_mark_keeps_its_column),
         TEST_CASE(a_mark_of_a_file_keeps_its_column), TEST_CASE(an_undo_gives_the_area_back),
         TEST_CASE(the_area_keeps_its_columns), TEST_CASE(a_line_has_one_jump),
-        TEST_CASE(each_mark_is_as_in_a_list_of_lines), TEST_CASE(each_step_gives_its_area_back),
         TEST_CASE(an_old_step_leaves_the_marks)};
-    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+    const bool is_first = test_part_asked().at == 0;
+    return test_run(cases, is_first ? sizeof(cases) / sizeof(cases[0]) : DIVIDED_CASES);
 }
