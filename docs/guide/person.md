@@ -156,6 +156,12 @@ static void compose(const app *self, const char *text, uint32_t units_before) {
 If something is selected when it starts, its first letters go in with `BLK_DO_TYPE`, which writes over the selection, and
 the next ones with `BLK_DO_COMPOSE`.
 
+`units_before` takes away what is before the cursor, whatever it is. Between two texts of the system the app may show another
+document, change this one for a server, or move the cursor, and then those units are not of the word. So an app that does any of these
+keeps where the word is, as with two anchors (`blk_anchor_add`), and looks before each `BLK_DO_COMPOSE` that the word still ends at the
+cursor of the same editor. If not, the word ends where it is, with `BLK_DO_COMPOSE_END`, and what comes next is another one, with
+nothing before it.
+
 ## All of it
 
 ```c

@@ -128,6 +128,11 @@ paint();
   `composeEnd`. Browsers do not agree: in Safari the text that was chosen is only in the `data` of `compositionend`, and the key
   that chose it comes after, with `keyCode` 229, which is not a key of the editor. On a Mac, an accent of a letter that is held
   goes in place of that letter. `web/editor.js` has all of it.
+- `unitsBefore` of a `compose` takes away what is before each cursor, whatever it is. While a word is written, the page may show
+  another text, or change this one or its cursors, as when a server answers. So keep where the word is, and look before each
+  `compose`: the editor is the one where it started, and the word is still there, just before the cursor. `document.changes()` says where
+  the edits of others were. If it is not, that word ended: `composeEnd`, and what comes goes in with an `unitsBefore` of zero. Give the textarea
+  another `value` then, out of `compositionupdate`, and the browser tells the input method that its word ended.
 
 ## Text from right to left
 

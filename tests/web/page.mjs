@@ -554,6 +554,9 @@ try {
     session = (await send("Target.attachToTarget", { targetId, flatten: true })).sessionId;
     await send("Runtime.enable");
     await send("Page.enable");
+    // The keys here are the ones of Linux and Windows, also if this is a Mac.
+    await send("Emulation.setUserAgentOverride",
+        { userAgent: await evaluate("navigator.userAgent"), platform: "Linux x86_64" });
     await send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await send("Emulation.setDeviceMetricsOverride",
         { width: 900, height: 500, deviceScaleFactor: 1, mobile: false });

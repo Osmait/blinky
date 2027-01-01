@@ -138,7 +138,7 @@ blinky_web_test(web_guide_page "${PROJECT_SOURCE_DIR}/tests/web/guide_page.mjs"
 # `npm` comes with node.
 blinky_web_test(web_package "${PROJECT_SOURCE_DIR}/tests/web/package.mjs" "${web_folder}"
   "${PROJECT_BINARY_DIR}/web-package" "${PROJECT_SOURCE_DIR}/include/blinky.h")
-foreach(part writing pointing app page)
+foreach(part writing meanwhile pointing app page)
   blinky_web_test(web_editor_${part} "${PROJECT_SOURCE_DIR}/tests/web/editor.mjs" "${web_folder}" ${part})
 endforeach()
 # React is of others, and is not in this repository: whoever has it in a folder says where it is, or puts it

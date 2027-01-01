@@ -19,6 +19,7 @@ const NO_ROOM = new Set(["limitReached", "outOfMemory"]);
 // Before the text of the textarea there is always this: a telephone says that it deletes a letter
 // only if there is one.
 const BEFORE = " ";
+const FOLLOWED_MOST = 100_000; // Changes of somebody else for each cursor: with more, a word ends there.
 
 // What the editor says. An app in another language gives its own in `words`.
 export const WORDS = {
@@ -112,6 +113,74 @@ function textPut(core, wanted) {
     return result;
 }
 
+// What the keyboard wrote last, before each cursor. An input method writes other letters in place of those, and so does
+// the accent of a letter that is held. Meanwhile the app may show another file, change the text or move the
+// cursors, and then the letters before a cursor are not of the word. So it is known where the word is, and not only
+// how long it was. `text` is what was written, which may be nothing yet, and then what is selected goes away with the
+// first letter.
+class Written {
+    #core;
+    #version;
+    #places;
+
+    constructor(core, text) {
+        this.#core = core;
+        this.text = text;
+        this.units = text.length; // What it takes now: an app may have written it in another way.
+        this.#version = core.document.info().version;
+        const bytes = bytesOf(text);
+        this.#places = core.selections.map(({ anchor, cursor }) => text !== ""
+            ? { start: cursor - bytes, end: cursor }
+            : { start: Math.min(anchor, cursor), end: Math.max(anchor, cursor) });
+    }
+
+    // Goes with the text after an edit of somebody else. False if nobody can say where it is: the edit was over a
+    // part of it and of something else, or there were several and nobody looked between them.
+    follow() {
+        const { document } = this.#core;
+        const { version } = document.info();
+        if (version === this.#version) return true;
+        const { since, list } = document.changes();
+        const places = this.#places;
+        if (since !== this.#version || list.length * places.length > FOLLOWED_MOST) return false;
+        let isOther = false;
+        for (const { start, endOld, endNew } of list) {
+            const more = endNew.byte - endOld.byte;
+            for (const place of places) {
+                if (start.byte >= place.end) continue;
+                const isBefore = endOld.byte <= place.start;
+                // Inside of the word, as an app that writes it in capitals.
+                const isInside = start.byte >= place.start && endOld.byte <= place.end;
+                if (!isBefore && (!isInside || this.text === "" || places.length > 1)) return false;
+                if (isBefore) place.start += more;
+                else isOther = true;
+                place.end += more;
+            }
+        }
+        if (isOther) this.units = document.text(places[0].start, places[0].end).length;
+        this.#version = version;
+        return true;
+    }
+
+    // If it is still before each cursor of the editor that is on the screen.
+    isThere(core) {
+        if (core !== this.#core || !this.follow()) return false;
+        const now = core.selections;
+        return now.length === this.#places.length && now.every(({ anchor, cursor }, index) => {
+            const { start, end } = this.#places[index];
+            return Math.max(anchor, cursor) === end &&
+                Math.min(anchor, cursor) === (this.text === "" ? start : end);
+        });
+    }
+}
+
+// What is selected stays: it was not the person who selected it, while a word was being written.
+function cursorsLeave(core) {
+    const { selections } = core;
+    if (selections.every(({ anchor, cursor }) => anchor === cursor)) return;
+    core.select(selections.map(({ cursor }) => ({ cursor })));
+}
+
 class Editor {
     #blinky;
     #forget; // The module failed, so nobody else gets it.
@@ -137,8 +206,12 @@ class Editor {
     #scale = 1; // Pixels of the text for each one of the bar.
     #widest = 0; // Pixels: the bar below does not come and go with each row.
     #scrolled = [0, 0]; // Where the editor left the bar: any other place is of a person.
-    #composed = null; // What an input method wrote until now, or null.
-    #replaced = ""; // The letter that it writes over, if there is one.
+    #written = null; // What the keyboard wrote last, or null if something else came after it.
+    #isComposing = false; // `#written` is a word that an input method has not ended.
+    #isWriting = false; // The browser is between the start and the end of a word.
+    #isInStep = false; // It is saying what the word is now.
+    #hasLeft = false; // The word ended here, and the browser does not know it yet.
+    #said = ""; // What it said last that the word is.
     #copied = null;
     #clicks = 0; // Of the button that is down: one, two for words, and three for lines.
     #leaves = false; // After Esc, Tab goes to what is after the editor.
@@ -288,7 +361,10 @@ class Editor {
     show(core) {
         if (!this.#opened.has(core)) throw new BlinkyError("`open` did not give it", "invalid");
         const before = this.#core;
-        if (before !== null && before !== core && !this.hasFailed) before.focus(false);
+        if (before !== null && before !== core && !this.hasFailed) {
+            this.#wordLeave();
+            before.focus(false);
+        }
         this.#find?.close(false);
         this.#core = core;
         this.#kept.clear();
@@ -384,6 +460,7 @@ class Editor {
     // Something changed: it is painted in the next frame, and the rest is done a bit each time.
     changed() {
         if (this.#failure !== null || this.#isOver) return;
+        this.#wordLook();
         this.#paintSoon();
         clearTimeout(this.#resting);
         this.#resting = setTimeout(() => this.#rest(), 0);
@@ -789,40 +866,39 @@ class Editor {
     #listenKeys(keys, listen) {
         listen(keys, "keydown", (event) => this.#keyDown(event));
         // What is written comes here, and not by its keys: a keyboard may write in many ways.
-        listen(keys, "input", () => {
-            if (this.#composed !== null) return;
+        listen(keys, "input", ({ isComposing }) => {
+            if (this.#hasLeft) this.#textareaClear();
+            if (this.#isWriting) return;
             const { value } = keys;
             keys.value = BEFORE;
+            if (isComposing) return; // Of a word that ended here.
             if (value.length < BEFORE.length) this.run("deleteLeft");
-            else if (!value.startsWith(BEFORE)) {
-                // An accent in place of the letter that is held, on a Mac.
-                this.run("compose", { text: value, unitsBefore: this.#unitBefore().length });
-            } else if (value !== BEFORE) {
-                this.run("type", { text: value.slice(BEFORE.length), keyboard: true });
+            else if (!value.startsWith(BEFORE)) this.#accent(value);
+            else if (value !== BEFORE) this.#type(value.slice(BEFORE.length));
+        });
+        const step = (action) => (event) => {
+            this.#isInStep = true;
+            try {
+                action(event);
+            } finally {
+                this.#isInStep = false;
             }
-        });
-        const compose = (data) => {
-            // For the browser, the letter that it writes over is `BEFORE`.
-            const text = data === BEFORE && this.#replaced !== "" ? this.#replaced : data;
-            // The first letters are typed, over what is selected. The others go in place of them.
-            const before = this.#composed;
-            if (text === before) return;
-            if (before === "") this.run("type", { text, keyboard: true });
-            else this.run("compose", { text, unitsBefore: before.length });
-            this.#composed = text;
         };
-        listen(keys, "compositionstart", ({ data }) => {
-            this.#replaced = data === BEFORE ? this.#unitBefore() : "";
-            this.#composed = this.#replaced;
-            this.run("composeStart", { keyboard: true });
-        });
-        listen(keys, "compositionupdate", ({ data }) => compose(data));
-        listen(keys, "compositionend", ({ data }) => {
-            compose(data); // What was chosen. Safari does not say it before.
-            this.#composed = null;
-            keys.value = BEFORE;
-            this.run("composeEnd", { keyboard: true });
-        });
+        listen(keys, "compositionstart", step(({ data }) => {
+            this.#isWriting = true;
+            this.#hasLeft = false;
+            this.#said = "";
+            this.#composeStart(data === BEFORE);
+        }));
+        listen(keys, "compositionupdate", step(({ data }) => {
+            this.#isWriting = true; // A browser may go on with a word that ended here.
+            this.#compose(data);
+        }));
+        listen(keys, "compositionend", step(({ data }) => {
+            this.#compose(data); // What was chosen. Safari does not say it before.
+            this.#composeEnd();
+            this.#textareaClear();
+        }));
         listen(keys, "focus", () => this.#focused(true));
         listen(keys, "blur", () => this.#focused(false));
         // The clipboard only has text. What else a copy said is kept, for when it comes back.
@@ -844,12 +920,116 @@ class Editor {
         });
     }
 
-    // The letter before the cursor, or nothing at the start of a line or after half of a pair.
-    #unitBefore() {
-        const { document, selections } = this.#core;
-        const { line, column } = document.positionOf(selections[0].cursor);
-        const unit = document.lineText(line).charAt(column - 1);
-        return /[\uD800-\uDFFF]/.test(unit) ? "" : unit;
+    // What the keyboard writes ------------------------------------------------------------------------
+
+    // All of it is done inside of `act`, so that it knows what there is when it is its turn.
+
+    #type(text) {
+        this.act((core) => {
+            const result = core.run("type", { text, keyboard: true });
+            if (result === "ok") this.#written = this.#letterOf(core, text);
+            return result;
+        });
+    }
+
+    // The last letter of a text that was typed, if it is the one before the cursor and not half of a pair.
+    #letterOf(core, text) {
+        const { document, selections: [{ cursor }] } = core;
+        const { line, column } = document.positionOf(cursor);
+        if (column === 0) return null;
+        const letter = document.text(document.placeOf({ line, column: column - 1 }), cursor);
+        return letter === text.at(-1) ? new Written(core, letter) : null;
+    }
+
+    // On a Mac, the accent goes in place of the letter that is held.
+    #accent(text) {
+        this.act((core) => {
+            const unitsBefore = this.#written?.isThere(core) ? this.#written.units : 0;
+            if (unitsBefore === 0) cursorsLeave(core);
+            const result = core.run("compose", { text, unitsBefore });
+            if (result !== "busy") this.#written = null;
+            return result;
+        });
+    }
+
+    // With `isOver` it writes over the letter that is held, which for the browser is `BEFORE`.
+    #composeStart(isOver) {
+        this.act((core) => {
+            const result = core.run("composeStart", { keyboard: true });
+            if (result === "busy") return result;
+            const letter = isOver && this.#written?.isThere(core) ? this.#written : null;
+            this.#written = letter ?? new Written(core, "");
+            this.#written.over = isOver ? letter?.text ?? "" : null;
+            this.#isComposing = true;
+            return result;
+        });
+    }
+
+    // The word is `data` now, in place of what it was.
+    #compose(data) {
+        if (data === this.#said) return;
+        this.#said = data;
+        this.act((core) => {
+            if (!this.#isComposing || !this.#written.isThere(core)) {
+                // It ended where it was, or it is not there any more, and this goes where the cursors are. Nothing of
+                // what is there goes away.
+                if (data === "") return "nothingToDo";
+                cursorsLeave(core);
+                if (core.run("composeStart", { keyboard: true }) === "busy") return "busy";
+                this.#written = new Written(core, "");
+                this.#written.over = null;
+                this.#isComposing = true;
+            }
+            const { over, units } = this.#written;
+            const text = over !== null && data === BEFORE ? over : data;
+            if (text === this.#written.text) return "nothingToDo";
+            // The first letters are typed, over what is selected. The others go in place of them.
+            const result = this.#written.text === "" ? core.run("type", { text, keyboard: true })
+                : core.run("compose", { text, unitsBefore: units });
+            if (result === "ok") {
+                this.#written = new Written(core, text);
+                this.#written.over = over;
+            }
+            return result;
+        });
+    }
+
+    #composeEnd() {
+        this.act((core) => {
+            if (!this.#isComposing) return "nothingToDo";
+            const result = core.run("composeEnd", { keyboard: true });
+            if (result === "busy") return result;
+            this.#written = null;
+            this.#isComposing = false;
+            return result;
+        });
+    }
+
+    // Something happened that may not be of the keyboard.
+    #wordLook() {
+        if (this.#written === null) return;
+        if (this.#isComposing && !this.#written.isThere(this.#core)) this.#wordLeave();
+        else if (!this.#isComposing && !this.#written.follow()) this.#written = null;
+    }
+
+    // A word that an input method writes ends where it is, as it is. What comes next is another one.
+    #wordLeave() {
+        this.#written = null;
+        if (!this.#isComposing) return;
+        this.#isComposing = false;
+        // Without the keyboard, it does nothing more with the word.
+        const end = (core) => core.run("composeEnd");
+        if (end(this.#core) === "busy") this.#queue.push(end);
+        if (this.#isInStep) this.#hasLeft = true;
+        else this.#textareaClear();
+    }
+
+    // With another value the browser ends its word, and says so to the input method. Not while it is saying what
+    // the word is: then it goes on with it.
+    #textareaClear() {
+        this.#parts.keys.value = BEFORE;
+        this.#isWriting = false;
+        this.#hasLeft = false;
     }
 
     #focused(hasFocus) {

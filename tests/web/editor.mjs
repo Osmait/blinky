@@ -68,25 +68,52 @@ const HELP = `Object.assign(window, {
         return [left + width / 4, top + height / 2];
     },
     said: () => $("#one .bk-says").textContent.trim(),
-    // The events of a browser, with what it does to the textarea before each input event.
-    play(steps) {
+    // The events of a browser, with what it does to the textarea before each input event. A browser that \`hears\` ends the
+    // word when a script changes the textarea, as WebKit and Chromium do, and only the next letters are of another one. One
+    // that does not says all of the word again. \`app\` is a step where the app does something, and \`change\` is the same inside of the
+    // next event \`change\`.
+    play(steps, hears = false) {
         const keys = $("#one .bk-keys");
         let before = null; // What it had when the composition started, or null.
+        let value = keys.value;
+        const stops = [];
+        let [whole, past] = ["", ""]; // The word, and what it had when it ended for a browser that hears.
+        const rest = (text) => past !== "" && text?.startsWith(past) ? text.slice(past.length) : text;
+        const say = (type, data) => keys.dispatchEvent(new CompositionEvent("composition" + type, { data, bubbles: true }));
         for (const [type, one, data = null] of steps) {
+            if (type === "app") {
+                one();
+                continue;
+            }
+            if (type === "change") {
+                const stop = editor.on("change", () => { stop(); one(); });
+                stops.push(stop);
+                continue;
+            }
+            // Not between what the word is now and its input event: then it writes the word all the same.
+            if (hears && type !== "input" && before !== null && keys.value !== value) {
+                before = value = keys.value;
+                past = whole;
+                if (type !== "end") say("start", "");
+            }
             if (type === "key") {
                 keys.dispatchEvent(new KeyboardEvent("keydown", { key: one, keyCode: 229, isComposing: before !== null, bubbles: true, cancelable: true }));
             } else if (type === "input") {
-                if (/omposition/.test(one) && before !== null) keys.value = before + (data ?? "");
+                if (/omposition/.test(one) && before !== null) keys.value = before + (rest(data) ?? "");
                 else if (one === "insertText") keys.value += data;
                 else if (one === "insertReplacementText") keys.value = keys.value.slice(0, -1) + data;
                 else if (one === "deleteContentBackward") keys.value = keys.value.slice(0, -1);
-                keys.dispatchEvent(new InputEvent("input", { inputType: one, data, isComposing: before !== null, bubbles: true }));
+                value = keys.value;
+                keys.dispatchEvent(new InputEvent("input", { inputType: one, data: rest(data), isComposing: before !== null, bubbles: true }));
             } else {
                 if (type === "start") before = one.length > 0 ? keys.value.slice(0, -one.length) : keys.value;
+                if (type === "start") [value, past] = [keys.value, ""];
                 if (type === "end") before = null;
-                keys.dispatchEvent(new CompositionEvent("composition" + type, { data: one, bubbles: true }));
+                whole = one;
+                say(type, rest(one));
             }
         }
+        for (const stop of stops) stop(); // There was no change after it.
     },
 }) && "ready"`;
 
@@ -220,6 +247,169 @@ test("writing", "an accent with several cursors, and an input method over what i
     await page.evaluate("(() => { editor.text = 'old'; editor.run('selectAll'); })()");
     await page.evaluate("play([['start', ''], ['update', 'ni'], ['input', 'insertFromComposition', '你'], ['end', '你'], ['key', ' ']])");
     await same(page, "editor.text", "你");
+});
+
+// Whatever the app does while a word is written, and in any moment of it, only what the person wrote goes away. The
+// letters of the files are capitals and the ones of a word are not, so a file has to have all the capitals that the app
+// left in it. A file that is not on the screen does not change, and neither is a word cut by an edit in another place.
+const MEANWHILE = `(ways) => {
+    const FIRST = "ONE TWO\\nTHREE\\n";
+    const capitals = (text) => text.replace(/[^A-Z\\n]/g, "");
+    const small = (text) => text.replace(/[^a-z\\u0080-\\uffff]/g, "");
+    const edit = (...edits) => editor.act(({ document }) => document.edit(edits));
+    const cursor = () => editor.core.selections[0].cursor;
+    let first, other, late;
+    // The ones of \`goesOn\` leave the word and its cursor as they were.
+    const goesOn = {
+        "nothing": () => editor.changed(),
+        "an edit in the same line, before it": () => edit({ start: 0, text: "S" }),
+        "an edit that takes letters away before it": () => edit({ start: 0, end: 2, text: "" }),
+        "an edit in the lines after it": () => edit({ start: editor.text.indexOf("\\n") < 0 ? 0 : first.document.line(1).start, text: "SERVER\\n" }),
+        "several edits at once": () => edit({ start: 0, text: "A" }, { start: 1, end: 2, text: "" }, { start: first.document.end().byte, text: "B" }),
+        "two edits, one after another": () => { edit({ start: 0, text: "S" }); edit({ start: 1, text: "T\\n" }); },
+        "the text with something more": () => { editor.text = "MORE " + editor.text; },
+        "other options": () => { editor.options({ tabSize: 3, wrap: true }); editor.options({ tabSize: 4, wrap: false }); },
+    };
+    const ends = {
+        "another file": () => editor.show(other),
+        "another file, and it closes this one": () => { editor.close(editor.show(other)); first = null; },
+        "another file and back": () => { editor.show(other); editor.show(first); },
+        "the text of the start": () => { editor.text = FIRST; },
+        "the text that is late by one key": () => { editor.text = late; },
+        "another text": () => { editor.text = "ANOTHER"; },
+        "nothing in the text": () => { editor.text = ""; },
+        "a cursor in another place": () => editor.act((core) => core.select([{ cursor: 1 }])),
+        "a cursor, without saying it": () => { editor.core.select([{ cursor: 2 }]); },
+        "two cursors": () => editor.act((core) => core.select([{ cursor: 1 }, { cursor: first.document.line(1).start + 3 }])),
+        "a command": () => editor.run("left"),
+        "a command that comes back": () => { editor.run("left"); editor.run("right"); },
+        "undo": () => editor.run("undo"),
+        "an edit at the cursor": () => edit({ start: cursor(), text: "S" }),
+        "an edit over the word and more": () => edit({ start: 1, end: cursor(), text: "S" }),
+        "two edits, without saying it": () => { first.document.edit([{ start: 0, text: "S" }]); first.document.edit([{ start: 0, text: "T" }]); },
+        "two edits over the word": () => editor.act(({ document }) => { document.edit([{ start: 3, end: cursor() }]); return document.edit([{ start: 0, text: "S" }]); }),
+        "only to read": () => editor.options({ readOnly: true }),
+    };
+    // These leave something selected, and a letter that is typed goes over it. So only inside of a word.
+    const selects = {
+        "a selection": () => editor.act((core) => core.select([{ anchor: 0, cursor: 3 }])),
+        "a selection, without saying it": () => { editor.core.select([{ anchor: 3, cursor: 0 }]); },
+        "another file with something selected": () => { other.select([{ anchor: 0, cursor: 5 }]); editor.show(other); },
+    };
+    const wrong = [];
+    let count = 0;
+    const run = (what, steps, app, { hears, isInside, isWhole, wanted }) => {
+        editor.options({ readOnly: false });
+        editor.text = FIRST;
+        first = editor.core;
+        other = editor.open({ text: "OTHER FILE\\nLAST\\n" });
+        other.select([{ cursor: 5 }]);
+        first.select([{ cursor: 3 }]);
+        editor.changed();
+        late = FIRST;
+        const files = [first, other];
+        const open = () => files.filter((file) => file !== null && (file !== files[0] || first !== null));
+        let left = null;
+        let hidden = null;
+        const texts = () => open().map((file) => file.document.text());
+        const does = () => {
+            app();
+            left = texts().map(capitals);
+            hidden = open().filter((file) => file !== editor.core).map((file) => [file, file.document.text()]);
+        };
+        const before = texts().map(capitals);
+        const at = steps.findIndex(([type]) => type === "here");
+        const now = () => { late = now.text; now.text = first?.document.text(); };
+        now.text = FIRST;
+        const all = steps.flatMap((step, index) => index === at ? [[isInside ? "change" : "app", does]]
+            : index < at ? [["app", now], step] : [step]);
+        let error = null;
+        try {
+            play(all, hears);
+        } catch (thrown) {
+            error = String(thrown);
+        }
+        count += 1;
+        const has = texts();
+        const good = JSON.stringify(has.map(capitals)) === JSON.stringify(left ?? before) &&
+            (hidden ?? []).every(([file, text]) => file.document.text() === text) &&
+            (!isWhole || small(has[0]) === small(wanted)) && $("#one .bk-keys").value === " ";
+        if (!good || error !== null) wrong.push([what, error, has, left ?? before].map((one) => typeof one === "string" ? one : JSON.stringify(one)).join("  "));
+        if (editor.core === other) {
+            if (first === null) editor.show(files[0] = editor.open({ text: FIRST }));
+            else editor.show(first);
+        }
+        editor.close(other);
+    };
+    for (const [engine, name, wanted, steps] of ways) {
+        const actions = Object.entries({ ...goesOn, ...ends, ...selects });
+        for (let at = 0; at <= steps.length; at += 1) {
+            const past = steps.slice(0, at);
+            const isOn = past.findLastIndex(([type]) => type === "start") > past.findLastIndex(([type]) => type === "end");
+            for (const [what, app] of actions) {
+                const isSelecting = Object.hasOwn(selects, what);
+                if (isSelecting && !isOn) continue;
+                // A Backspace out of a word takes away the letter before the cursor, whatever it is.
+                const end = steps.findIndex(([type, one], index) => index >= at &&
+                    (isSelecting ? type === "end" : one === "deleteContentBackward"));
+                const all = [...past, ["here"], ...(end < 0 ? steps.slice(at) : steps.slice(at, isSelecting ? end + 1 : end))];
+                for (const hears of isSelecting ? [false] : [false, true]) {
+                    for (const isInside of [false, true]) {
+                        run([engine, name, "before step " + at, what, ...(hears ? ["hears"] : []), ...(isInside ? ["inside of change"] : [])].join(", "),
+                            all, app, { hears, isInside, wanted, isWhole: end < 0 && Object.hasOwn(goesOn, what) });
+                    }
+                }
+            }
+        }
+    }
+    return { count, wrong: wrong.length, some: wrong.filter((_, index) => index % Math.ceil(wrong.length / 12) === 0) };
+}`;
+for (const engine of [...new Set(WAYS.map(([name]) => name))]) {
+    test("meanwhile", `${engine}: what an app does while a word is written`, async (page) => {
+        await make(page, { text: "", cursors: 100 });
+        await page.evaluate("editor.focus()");
+        const ways = WAYS.filter(([name]) => name === engine);
+        const { count, wrong, some } = await page.evaluate(`(${MEANWHILE})(${JSON.stringify(ways)})`);
+        assert.equal(wrong, 0, `${wrong} of ${count} are wrong, as\n${some.join("\n")}`);
+        assert(count > 100, "it tried something");
+    });
+}
+
+test("meanwhile", "an app that writes the word in another way, and one that destroys the editor", async (page) => {
+    for (const hears of [false, true]) {
+        for (const isWhole of [false, true]) {
+            // In capitals, after each letter: only what is not the same, or all of the text in two edits.
+            await make(page, { text: "ONE \n" });
+            await page.evaluate("(() => { editor.focus(); editor.run('lineEnd'); })()");
+            await page.evaluate(`editor.on("change", () => {
+                const wanted = editor.text.toUpperCase();
+                if (wanted === editor.text) return;
+                if (${!isWhole}) { editor.text = wanted; return; }
+                editor.act(({ document, selections: [{ cursor }], ...core }) => {
+                    document.edit([{ start: 0, end: cursor, text: wanted.slice(0, cursor) }]);
+                });
+            })`);
+            const [, , , steps] = WAYS.find(([engine]) => engine === "Android");
+            await page.evaluate(`play(${JSON.stringify(steps)}, ${hears})`);
+            // A browser that does not hear it says all of the word again. Nothing of before goes away.
+            await same(page, "editor.text", !isWhole || hears ? "ONE HI A\n" : "ONE HHI A\n");
+            await page.evaluate("editor.destroy()");
+        }
+    }
+    for (const [engine, what, , steps] of WAYS) {
+        for (let at = 0; at <= steps.length; at += 2) {
+            await make(page, { text: "ONE \n" });
+            await page.evaluate(`(() => { editor.focus(); const steps = ${JSON.stringify(steps)};
+                const keys = $("#one .bk-keys");
+                play(steps.slice(0, ${at}));
+                editor.destroy();
+                keys.value += "a";
+                for (const type of ["compositionupdate", "compositionend"]) keys.dispatchEvent(new CompositionEvent(type, { data: "a" }));
+                keys.dispatchEvent(new InputEvent("input", { data: "a" }));
+            })()`);
+            assert.equal(await page.evaluate("$('#one').childNodes.length"), 0, `${engine}, ${what}, step ${at}`);
+        }
+    }
 });
 
 test("writing", "an input method in the box to find", async (page) => {

@@ -58,7 +58,10 @@ export async function browserStart(chromium) {
                 if (one) one.bytes = params.encodedDataLength;
             }
         });
+        const { userAgent } = await send("Browser.getVersion");
         await Promise.all([say("Page.enable"), say("Runtime.enable"), say("Log.enable"), say("Network.enable"),
+            // The tests press Ctrl, as in Linux and Windows, also if this is a Mac.
+            say("Emulation.setUserAgentOverride", { userAgent, platform: "Linux x86_64" }),
             say("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: isPhone }),
             say("Emulation.setTouchEmulationEnabled", { enabled: isPhone }),
             say("Emulation.setScriptExecutionDisabled", { value: !hasScript }),

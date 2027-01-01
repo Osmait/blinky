@@ -41,7 +41,8 @@ again at `memory.buffer` before each use, and gives copies, never arrays over th
 
 `web/editor.js` keeps, besides what the core has, one element for each row of the screen and nothing for the rows that are not on it. What
 an event asks is done at once, and painted once in the next frame of the browser. While all is replaced the commands wait in a list,
-in their order. Its scripts are 33 KB with gzip, `blinky.js` and `memory.js` among them. All the editors of a page have one module, and so
+in their order. While an input method writes a word, it also keeps where that word is: two numbers for each cursor, which go with the text
+after the edits of others. Its scripts are 33 KB with gzip, `blinky.js` and `memory.js` among them. All the editors of a page have one module, and so
 one memory of 4 GiB. An editor that nobody destroys keeps its document until the page ends.
 
 ## Memory

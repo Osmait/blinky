@@ -55,6 +55,10 @@ console.log(editor.text.split("\n")[0]);
 
 Reading `text` copies all of it, so an app that saves does it some time after the last change, and not in each one.
 
+An app may change the text, move the cursors or show another file at any moment, also while an input method writes a word. An edit in
+another place leaves the word as it is. If the word is not before the cursor any more, it ends where it was, and the next letters go where the
+cursor is now. Nothing else goes away.
+
 | Event | When |
 | --- | --- |
 | `change` | The text changed |
