@@ -432,7 +432,8 @@ pub struct blk_match {
 }
 plain!(blk_match);
 extern "C" {
-    /// The search is valid as long as the text.
+    /// The search is valid as long as the text. BLK_LIMIT_REACHED if the pattern or the separators have
+    /// 4 GiB or more.
     pub fn blk_search_open(text: *const blk_text, options: *const blk_search_options, search: *mut blk_search) -> blk_result;
 }
 /// There are no more.
@@ -506,7 +507,8 @@ extern "C" {
     pub fn blk_lexer_clear(lexer: *mut blk_lexer);
 }
 extern "C" {
-    /// The state before the first line of a text.
+    /// The state before the first line of a text. BLK_LIMIT_REACHED if there is no room for more states:
+    /// `blk_lexer_clear` makes it.
     pub fn blk_lexer_start(lexer: *mut blk_lexer, language: u32, state: *mut u32) -> blk_result;
 }
 /// It is not one of the languages: the rest of the number is its name, as a type.
@@ -1494,6 +1496,8 @@ extern "C" {
     /// The app wrote a pair, and what closes it starts at `place`. From then on it is as one that the
     /// editor closed: typing what closes it goes over it, and deleting what opens it deletes both, as
     /// long as the cursor stays inside. So the cursor goes there before, with `blk_editor_select`.
+    /// BLK_BUSY while a sequence is open, and BLK_INVALID if `place` is not inside of the pair, or if
+    /// the pair is not in one line.
     pub fn blk_editor_pair_closed(editor: *mut blk_editor, place: u64, pair: blk_range) -> blk_result;
 }
 extern "C" {
@@ -1620,6 +1624,7 @@ extern "C" {
     /// goes inside of the snippet that is open. BLK_INVALID if two edits overlap; BLK_UNSUPPORTED for a
     /// pattern that only JavaScript has; and BLK_LIMIT_REACHED if it does not fit, also for a pattern
     /// that is too large. Nothing changes then.
+    /// BLK_NOTHING_TO_DO for a list without edits.
     /// The transforms of the place that it leaves are apart: `transforms_left_out`. `answer` may be
     /// NULL.
     pub fn blk_editor_snippet(editor: *mut blk_editor, snippet: *const blk_snippet, answer: *mut blk_editor_answer) -> blk_result;
@@ -1644,7 +1649,8 @@ extern "C" {
     pub fn blk_editor_snippet_state(editor: *mut blk_editor, state: *mut blk_snippet_state) -> blk_result;
 }
 extern "C" {
-    /// One option of that choice. Its text is valid until the editor changes.
+    /// One option of that choice. Its text is valid until the editor changes. BLK_INVALID if there is no
+    /// such option, or no choice there.
     pub fn blk_editor_snippet_option(editor: *mut blk_editor, index: u32, option: *mut blk_piece) -> blk_result;
 }
 /// The colours of the lines of a document, for the commands that read tokens: the state of Monarch
@@ -1815,7 +1821,8 @@ extern "C" {
     pub fn blk_document_brackets_pair(brackets: *mut blk_document_brackets, how: u32, place: u64, pair: *mut blk_bracket_pair) -> blk_result;
 }
 extern "C" {
-    /// The bracket of the text after a place, or before it if `is_back`. As the one above.
+    /// The bracket of the text after a place, or before it if `is_back`. BLK_NOTHING_TO_DO if there is
+    /// none in the lines that are known.
     pub fn blk_document_brackets_next(brackets: *mut blk_document_brackets, place: u64, is_back: u32, bracket: *mut blk_range) -> blk_result;
 }
 extern "C" {
@@ -2700,7 +2707,8 @@ extern "C" {
     pub fn blk_view_zone_add(view: *mut blk_view, zone: *const blk_zone, added: *mut blk_mark) -> blk_result;
 }
 extern "C" {
-    /// Another height, as the one that it had: in pixels or in parts of a row.
+    /// Another height, as the one that it had: in pixels or in parts of a row. This one and the next one
+    /// are BLK_NOTHING_TO_DO if there is no such zone by now.
     pub fn blk_view_zone_change(view: *mut blk_view, zone: blk_mark, height: u32) -> blk_result;
 }
 extern "C" {
@@ -2712,6 +2720,7 @@ extern "C" {
     pub fn blk_view_tall_add(view: *mut blk_view, start: u64, end: u64, height: u32, added: *mut blk_mark) -> blk_result;
 }
 extern "C" {
+    /// BLK_NOTHING_TO_DO if it is not there by now.
     pub fn blk_view_tall_remove(view: *mut blk_view, tall: blk_mark) -> blk_result;
 }
 /// What is under a pixel.
@@ -3126,7 +3135,8 @@ extern "C" {
 extern "C" {
     /// Goes over an editor, which lives until the box is closed. It searches nothing yet.
     /// BLK_NOTHING_TO_DO if it is already open, BLK_INVALID if `edits_max` is more than the one of the
-    /// editor, and BLK_LIMIT_REACHED if too many objects follow the document.
+    /// editor, and BLK_LIMIT_REACHED if too many objects follow the document. While it is closed, the
+    /// ones below that look for something, go or replace are BLK_INVALID.
     pub fn blk_finding_open(finding: *mut blk_finding, editor: *mut blk_editor) -> blk_result;
 }
 extern "C" {
@@ -3164,7 +3174,9 @@ extern "C" {
 extern "C" {
     /// Searches only in these parts, or in all the text with none. `flags` is BLK_FINDING_MOVING or
     /// zero, as below. A part of several lines takes them whole, without the last one if it ends where
-    /// that one starts.
+    /// that one starts. BLK_LIMIT_REACHED with more than `scopes_max`, BLK_BUSY while all is replaced,
+    /// and BLK_INVALID for a part that is not of the text, or before `blk_finding_open`. Nothing changes
+    /// then.
     pub fn blk_finding_scopes_set(finding: *mut blk_finding, scopes: *const blk_range, count: u32, flags: u32) -> blk_result;
 }
 /// An empty selection does not count, and a line break alone does not take its line. So does the
@@ -3344,7 +3356,8 @@ extern "C" {
 }
 extern "C" {
     /// The folds and the guides of an editor use them. NULL for none, which is not possible while the
-    /// editor has folds. The tab of the editor is theirs too, and of the other editors that use them.
+    /// editor has folds: others, or none, are BLK_BUSY then. The tab of the editor is theirs too, and of
+    /// the other editors that use them.
     pub fn blk_editor_indents_set(editor: *mut blk_editor, indents: *mut blk_document_indents) -> blk_result;
 }
 /// What can be folded in an editor, and what is folded: `FoldingController`. If the editor has a
@@ -3393,6 +3406,7 @@ extern "C" {
 }
 extern "C" {
     /// With another limit, or when they are turned off or on, all of them are forgotten, as in Monaco.
+    /// BLK_BUSY while a command of the editor is open, and BLK_INVALID above `limit_max`.
     pub fn blk_folds_settings_set(folds: *mut blk_folds, flags: u32, limit: u32) -> blk_result;
 }
 extern "C" {
@@ -3433,7 +3447,8 @@ plain!(blk_fold_given);
 extern "C" {
     /// The ranges for one version of the document, which are put in order where they are. With NULL the
     /// app has none, and then the indentation says them. BLK_NOTHING_TO_DO if the document has another
-    /// version now, and the next step asks again, or if folding is off.
+    /// version now, and the next step asks again, or if folding is off. BLK_INVALID if they were made
+    /// without BLK_FOLDS_HAS_RANGES.
     pub fn blk_folds_give(folds: *mut blk_folds, document_version: u64, ranges: *mut blk_fold_given, count: u32) -> blk_result;
 }
 extern "C" {
@@ -3520,7 +3535,8 @@ extern "C" {
 }
 extern "C" {
     /// Opens what hides the place where some selection starts. Monaco does it 200 ms after the cursors
-    /// moved.
+    /// moved. BLK_NOTHING_TO_DO if nothing hides it. BLK_BUSY as `blk_folds_do`: after an edit there are
+    /// steps left, so the app ends them and asks again.
     pub fn blk_folds_reveal(folds: *mut blk_folds) -> blk_result;
 }
 #[repr(C)]
@@ -3605,7 +3621,7 @@ extern "C" {
 extern "C" {
     /// Puts them back in order, if their lines are still the same ones. No cursor moves.
     /// `has_folded_imports` is what the information said when they were saved. BLK_LIMIT_REACHED if some
-    /// had no room.
+    /// had no room, and BLK_BUSY, and nothing changes, while a command of the editor is open.
     pub fn blk_folds_restore(folds: *mut blk_folds, saved: *const blk_fold_saved, count: u32, has_folded_imports: u32) -> blk_result;
 }
 /// A range as a language server gives it: lines, and units of UTF-16 of each one.
@@ -3838,12 +3854,12 @@ extern "C" {
     /// After the delay, if `is_quick`. With BLK_NEEDS_TOKENS, `*line_needed` has no colours yet: the app
     /// calls it again when it has them. BLK_NOTHING_TO_DO if nothing is asked, as in the middle of a
     /// word, without the focus (`blk_editor_focus_set`), or before `blk_completion_sources_set`.
-    /// BLK_BUSY while a sequence is open, and `blk_completion_ask` too.
+    /// BLK_BUSY while a sequence is open.
     pub fn blk_completion_tick(completion: *mut blk_completion, line_needed: *mut u32) -> blk_result;
 }
 extern "C" {
     /// `editor.action.triggerSuggest`. If `is_best`, `insertBestCompletion`: nobody sees them, and then
-    /// the `task` of the state says what to do.
+    /// the `task` of the state says what to do. BLK_BUSY while a sequence is open.
     pub fn blk_completion_ask(completion: *mut blk_completion, is_best: u32) -> blk_result;
 }
 extern "C" {
@@ -4002,7 +4018,8 @@ extern "C" {
     /// What the sources that were asked said, once each. BLK_NOTHING_TO_DO if nobody waits for it any
     /// more. If something in it is wrong it is BLK_INVALID, and the request still waits. So it is with a
     /// label that `blk_completion_get` gave of the same object. BLK_BUSY while a sequence is open, and
-    /// after it the app gives it again: it may still be waited for.
+    /// after it the app gives it again: it may still be waited for. BLK_LIMIT_REACHED with more blocks
+    /// than BLK_COMPLETION_BLOCKS_MAX.
     pub fn blk_completion_answer_give(completion: *mut blk_completion, answer: *const blk_completion_answer) -> blk_result;
 }
 #[repr(C)]
@@ -4031,6 +4048,7 @@ pub const BLK_COMPLETION_PREVIOUS: u32 = 1;
 pub const BLK_COMPLETION_FIRST: u32 = 2;
 pub const BLK_COMPLETION_LAST: u32 = 3;
 extern "C" {
+    /// BLK_NOTHING_TO_DO if none is seen.
     pub fn blk_completion_select(completion: *mut blk_completion, go: u32) -> blk_result;
 }
 extern "C" {
@@ -4043,7 +4061,7 @@ extern "C" {
 extern "C" {
     /// Before a text is typed, only for an app with letters that accept: `commits` are the ones of the
     /// proposal that is selected. If `*accepts` is 1, the app accepts it first, with BLK_ACCEPT_COMMIT,
-    /// and then it types the text.
+    /// and then it types the text. BLK_BUSY while a sequence is open.
     pub fn blk_completion_will_type(completion: *mut blk_completion, text: blk_piece, commits: blk_piece, accepts: *mut u32) -> blk_result;
 }
 /// The mode that is not the one of BLK_COMPLETION_REPLACE.
@@ -4098,8 +4116,9 @@ extern "C" {
     /// be accepted again. Only if it is BLK_ACCEPT_INSTEAD and has other edits, the one that was there
     /// may be gone. If its other edits had room and its text did not, they went in and out again: a
     /// cursor of another editor that was in what they replace may be beside it. BLK_INVALID also when
-    /// two cursors would write over the same letters, as two of them in one word. `accepted` may be
-    /// NULL.
+    /// two cursors would write over the same letters, as two of them in one word. BLK_LIMIT_REACHED also
+    /// with more edits than the `edits_max` of the proposals, and BLK_BUSY while a sequence is open.
+    /// `accepted` may be NULL.
     pub fn blk_completion_accept_one(completion: *mut blk_completion, accept: *const blk_completion_accept, accepted: *mut blk_completion_accepted) -> blk_result;
 }
 extern "C" {
@@ -4107,7 +4126,7 @@ extern "C" {
     /// The variables of a snippet have only their text by default. `flags` is zero or
     /// BLK_ACCEPT_OTHER_MODE. The text goes to `text`, and `edit` says the rest. BLK_LIMIT_REACHED if it
     /// does not fit, and `edit->text_bytes` is what it needs, or zero if it is the editor who has no
-    /// room.
+    /// room. BLK_BUSY while a sequence is open.
     pub fn blk_completion_preview(completion: *mut blk_completion, at: u32, flags: u32, text: *mut u8, text_bytes_max: u64, edit: *mut blk_edit) -> blk_result;
 }
 extern "C" {
@@ -4119,8 +4138,9 @@ extern "C" {
 extern "C" {
     /// The other edits of the last one, that came late. BLK_NOTHING_TO_DO if something changed before
     /// them or in what one of them replaces, or if undo took out the one that they are of: then none
-    /// goes in, and they are of no use. If they are refused, they can be given again. `accepted` may be
-    /// NULL.
+    /// goes in, and they are of no use. If they are refused, they can be given again: BLK_BUSY while a
+    /// sequence is open, and BLK_LIMIT_REACHED as above. Before the proposal is accepted they are not
+    /// late: they go in `edits` with it. `accepted` may be NULL.
     pub fn blk_completion_late_edits(completion: *mut blk_completion, edits: *const blk_unit_edit, edits_count: u32, accepted: *mut blk_completion_accepted) -> blk_result;
 }
 extern "C" {
@@ -4144,6 +4164,7 @@ pub struct blk_hint_place {
 }
 sized!(blk_hint_place);
 extern "C" {
+    /// BLK_BUSY while a sequence is open.
     pub fn blk_editor_hint_place(editor: *mut blk_editor, place: u64, found: *mut blk_hint_place) -> blk_result;
 }
 pub const BLK_HINT_ROOM_ANY: u32 = u32::MAX;
@@ -4236,7 +4257,7 @@ extern "C" {
     pub fn blk_formatting_letters_set(formatting: *mut blk_formatting, letters: blk_piece) -> blk_result;
 }
 extern "C" {
-    /// By hand, or before saving. A NULL range is all of the text.
+    /// By hand, or before saving. A NULL range is all of the text. BLK_BUSY while a sequence is open.
     pub fn blk_formatting_ask(formatting: *mut blk_formatting, range: *const blk_range) -> blk_result;
 }
 extern "C" {
@@ -4268,8 +4289,9 @@ extern "C" {
     /// Applies the answer to a request, in a group of undo of its own, and the cursors stay where they
     /// were. Monaco has BLK_EDIT_MOVES_ANCHORS in every edit, but not in one that changes all of the
     /// text. BLK_NOTHING_TO_DO if it came late: the text is as it was. With any other result that is not
-    /// BLK_OK the text is as it was too, and the same answer can be given again: after
-    /// BLK_LIMIT_REACHED, once `missing_bytes` are reserved. `answer` may be NULL.
+    /// BLK_OK the text is as it was too, and the same answer can be given again: after BLK_BUSY, once
+    /// the sequence that is open ends, and after BLK_LIMIT_REACHED, once `missing_bytes` are reserved.
+    /// `answer` may be NULL.
     pub fn blk_formatting_answer(formatting: *mut blk_formatting, request: u32, edits: *const blk_edit, count: u32, answer: *mut blk_editor_answer) -> blk_result;
 }
 /// When the signatures of a function are asked, seen and closed while its arguments are written, as
@@ -4516,7 +4538,7 @@ extern "C" {
     ///
     /// `others` are its `additionalTextEdits`, such as an import, in the text as it is now. They are
     /// written only if nothing of it is left, with any line breaks. BLK_INVALID, and nothing changes, if
-    /// one of them overlaps.
+    /// one of them overlaps. BLK_BUSY while a sequence is open.
     pub fn blk_suggestions_accept(suggestions: *mut blk_suggestions, part: u32, others: *const blk_edit, others_count: u32, answer: *mut blk_editor_answer) -> blk_result;
 }
 /// An edit that a source suggests anywhere in the text, that may take out what is there: the inline
@@ -4591,7 +4613,8 @@ extern "C" {
 }
 extern "C" {
     /// Writes all the pieces, in one group of undo, and leaves one cursor after the last one.
-    /// BLK_NOTHING_TO_DO if there is none, or if it is only a place to go to.
+    /// BLK_NOTHING_TO_DO if there is none, or if it is only a place to go to. BLK_BUSY while a sequence
+    /// is open.
     pub fn blk_next_edit_accept(next_edit: *mut blk_next_edit, answer: *mut blk_editor_answer) -> blk_result;
 }
 /// It changes nothing: `edit.start` is a place to go to, and its text and its end do not count.
@@ -4619,7 +4642,8 @@ extern "C" {
     /// As `blk_next_edit_set`, with what else its source knows. With the `id` of the one that there is,
     /// it is the same one again: it goes on as it was, and its source is not told that it ended. While
     /// some letter on the screen has no width, nobody knows if it is seen, and Tab goes there first: the
-    /// app gives them and offers it again.
+    /// app gives them and offers it again. BLK_INVALID with BLK_OFFER_PLACE and BLK_OFFER_LABEL at
+    /// once.
     pub fn blk_next_edit_offer(next_edit: *mut blk_next_edit, offer: *const blk_offer) -> blk_result;
 }
 /// In which way it is shown, with the rules of Monaco.
@@ -4764,7 +4788,7 @@ extern "C" {
     /// The cursor goes there and the screen shows it. Then Tab accepts it, until `blk_next_edit_show`
     /// finds the cursor somewhere else.
     /// A place to go to ends here, accepted. If it is in a fold, `blk_folds_reveal` opens it, as after
-    /// any other move. BLK_NOTHING_TO_DO if there is none.
+    /// any other move. BLK_NOTHING_TO_DO if there is none, and BLK_BUSY while a sequence is open.
     pub fn blk_next_edit_jump(next_edit: *mut blk_next_edit) -> blk_result;
 }
 extern "C" {
@@ -4821,7 +4845,8 @@ pub struct blk_rename_guess {
 sized!(blk_rename_guess);
 extern "C" {
     /// Whether an edit is really another name for something, as `renameSymbolProcessor` of Monaco. It
-    /// needs the colours of its lines. BLK_NOTHING_TO_DO if it is not.
+    /// needs the colours of its lines. BLK_NOTHING_TO_DO if it is not, and BLK_BUSY while a sequence is
+    /// open.
     pub fn blk_next_edit_rename(next_edit: *mut blk_next_edit, edit: *const blk_suggestion, guess: *mut blk_rename_guess) -> blk_result;
 }
 /// Marks the places of a text that are the same as what is selected, or as the word at the cursor.
@@ -4866,7 +4891,7 @@ extern "C" {
 extern "C" {
     /// Goes over an editor, which lives until they are closed. There are no marks yet.
     /// BLK_NOTHING_TO_DO if they are already open, and BLK_LIMIT_REACHED if too many objects follow the
-    /// document.
+    /// document. While they are closed, the ones below that mark something or go are BLK_INVALID.
     pub fn blk_echoes_open(echoes: *mut blk_echoes, editor: *mut blk_editor) -> blk_result;
 }
 extern "C" {
@@ -4899,7 +4924,8 @@ plain!(blk_echo);
 extern "C" {
     /// Marks these, which come from a language server, for the text as it is now. BLK_INVALID, and
     /// nothing changes, if a place is not one of the text, or if they are not in order, both by their
-    /// starts and by their ends. They may be one over another.
+    /// starts and by their ends. They may be one over another. BLK_LIMIT_REACHED, and nothing changes
+    /// either, with more than `matches_max`.
     pub fn blk_echoes_give(echoes: *mut blk_echoes, given: *const blk_echo, count: u32) -> blk_result;
 }
 extern "C" {
@@ -5388,7 +5414,8 @@ pub struct blk_heading {
 plain!(blk_heading);
 extern "C" {
     /// The next one: all the regions, and then all the marks. BLK_BUSY if it looked at more or less
-    /// `work` bytes and there is more text, and BLK_NOTHING_TO_DO after the last one.
+    /// `work` bytes and there is more text, and BLK_NOTHING_TO_DO after the last one. BLK_INVALID before
+    /// `blk_headings_open`.
     pub fn blk_headings_next(headings: *mut blk_headings, work: u32, heading: *mut blk_heading) -> blk_result;
 }
 /// Reads a text and finds what an editor marks in it. It allocates nothing and keeps no text, so
@@ -5628,8 +5655,8 @@ extern "C" {
     /// The same in another text: the one of `before`, and then what `text` has from its `start` on. It
     /// is for who replaces one match after another and does not write yet: it is what there will be
     /// there, so a `^` or a look behind see that, and not what goes away. `from` and the groups are
-    /// places of that text, counted from its first byte. BLK_INVALID also if `before` is not UTF-8.
-    /// NULL is nothing, and a start of 0.
+    /// places of that text, counted from its first byte. BLK_INVALID also if `before` is not UTF-8,
+    /// and BLK_LIMIT_REACHED also if all of it has 4 GiB or more. NULL is nothing, and a start of 0.
     pub fn blk_pattern_find_after(pattern: *mut blk_pattern, text: *const blk_text, before: *const blk_pattern_before, from: u64, groups: *mut blk_range, groups_count: *mut u32) -> blk_result;
 }
 extern "C" {

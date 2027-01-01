@@ -469,7 +469,7 @@ extern "C" {
     /// The edits of a text, in the order that a command wants. BLK_INVALID if two of them are over the
     /// same text or if one makes no sense, and then a server has a mistake: the others alone would leave
     /// half of what it wants. One with a `snippet` and no `newText` is so: this client does not say that
-    /// it knows them.
+    /// it knows them. BLK_LIMIT_REACHED if there are more than `edits_max`: `*count` says how many.
     pub fn blk_lsp_edits_get(from: *const blk_lsp_answer, edits: *mut blk_edit, edits_max: u32, count: *mut u32) -> blk_result;
 }
 pub const BLK_LSP_FILE_EDITED: u32 = 0;

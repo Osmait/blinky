@@ -78,7 +78,8 @@ extern "C" {
     /// yank work, and so does another window of the document whose editor has not that setting. The app
     /// still gets its actions and its commands, but for `format`.
     ///
-    /// It starts in Normal mode. `*window_number` is from 1 on.
+    /// It starts in Normal mode. `*window_number` is from 1 on. BLK_LIMIT_REACHED if there are
+    /// `windows_max` already.
     pub fn blk_vim_window_open(vim: *mut blk_vim, document: *mut blk_document, editor: *mut blk_editor, view: *mut blk_view, window_number: *mut u32) -> blk_result;
 }
 extern "C" {
@@ -143,6 +144,7 @@ extern "C" {
     /// and in the others each letter is a key. A `\r\n` is one line break, as in a text of Windows. A
     /// letter of several code points, as an emoji with its tone of skin, has to come in one text: `f`,
     /// `t` and `r` take it whole, and with `blk_vim_key` they only have its first code point.
+    /// BLK_LIMIT_REACHED if so many keys have no room: then none of them does anything.
     pub fn blk_vim_text(vim: *mut blk_vim, window_number: u32, text: blk_piece, time_ms: u64) -> blk_result;
 }
 /// The mappings of the person see them.
@@ -151,7 +153,8 @@ pub const BLK_VIM_KEYS_MAP: u32 = 1;
 /// done, and they go after it, as if they were typed then.
 pub const BLK_VIM_KEYS_FIRST: u32 = 2;
 extern "C" {
-    /// Keys as Vim writes them: `ciw`, `<Esc>`, `<C-v>jI#<Esc>`. BLK_INVALID if they make no sense.
+    /// Keys as Vim writes them: `ciw`, `<Esc>`, `<C-v>jI#<Esc>`. BLK_INVALID if they make no sense, and
+    /// BLK_LIMIT_REACHED if so many have no room: then none of them does anything.
     pub fn blk_vim_keys(vim: *mut blk_vim, window_number: u32, keys: blk_piece, flags: u32, time_ms: u64) -> blk_result;
 }
 extern "C" {
@@ -160,6 +163,7 @@ extern "C" {
     pub fn blk_vim_wait_until(vim: *const blk_vim) -> u64;
 }
 extern "C" {
+    /// BLK_NOTHING_TO_DO before that time, or if nothing waits.
     pub fn blk_vim_wait_end(vim: *mut blk_vim, time_ms: u64) -> blk_result;
 }
 extern "C" {
@@ -434,7 +438,7 @@ pub const BLK_VIM_ACTION_REPEATS: u32 = 8;
 pub const BLK_VIM_ACTION_ENDS_VISUAL: u32 = 16;
 extern "C" {
     /// An action of the app, for `<Plug>(name)`. 63 bytes at most, and the question too. The same name
-    /// again changes it.
+    /// again changes it. BLK_LIMIT_REACHED if there are `actions_max` already.
     pub fn blk_vim_action_define(vim: *mut blk_vim, name: blk_piece, flags: u32, question: blk_piece) -> blk_result;
 }
 pub const BLK_VIM_COMMAND_RANGE: u32 = 1;
@@ -446,7 +450,7 @@ pub const BLK_VIM_COMMAND_WAITS: u32 = 8;
 extern "C" {
     /// A command for `:`, which may be typed with its first `name_bytes_min` letters. It takes only what
     /// its flags say: lines before it, a `!`, or a text after it. With another thing it fails as in Vim,
-    /// and the app gets no request.
+    /// and the app gets no request. BLK_LIMIT_REACHED if there are `commands_max` already.
     pub fn blk_vim_command_define(vim: *mut blk_vim, name: blk_piece, name_bytes_min: u32, flags: u32) -> blk_result;
 }
 extern "C" {
@@ -459,7 +463,8 @@ extern "C" {
     /// A capital letter adds to it. `"` is the register `0`, and `p` puts it, as `setreg` of Vim does.
     /// `+` and `*` only keep it here: nobody asks the clipboard. A `\r\n` is one line break in those
     /// two, and in the others a `\r` stays, as it is Enter in a macro. `text` may be the one that
-    /// `blk_vim_register_get` gave, or a part of it.
+    /// `blk_vim_register_get` gave, or a part of it. BLK_LIMIT_REACHED, and the register stays as it
+    /// was, if the text has no room in `text_bytes_max`.
     pub fn blk_vim_register_set(vim: *mut blk_vim, name: u32, text: blk_piece, text_kind: u32) -> blk_result;
 }
 extern "C" {

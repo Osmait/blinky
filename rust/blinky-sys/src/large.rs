@@ -251,7 +251,7 @@ extern "C" {
     ///
     /// What other threads are counting is of no use after this and after saving, so when there is
     /// nothing more to ask, the app asks once more from zero. BLK_LIMIT_REACHED if it is longer than
-    /// `file_bytes_max`.
+    /// `file_bytes_max`, and BLK_NOTHING_TO_DO if it has as many bytes as before and was not replaced.
     pub fn blk_large_file_set(large: *mut blk_large, file_bytes: u64, flags: u32) -> blk_result;
 }
 /// What an editor finds is only in the window. This one goes over the whole file, some pages in each
@@ -337,7 +337,7 @@ extern "C" {
     /// struct. If undo was what had no room, what comes then is another step of it. When `next` and
     /// `count` are the same after that, one match with its new text is more than half of
     /// `undo_bytes_max`, and no step can have it. If the file is edited in the middle, `next` is of no
-    /// use.
+    /// use. It always goes forward: BLK_INVALID with BLK_LARGE_FIND_BACK.
     pub fn blk_large_replace(find: *mut blk_large_find, options: *const blk_large_find_options, text: *const u8, text_bytes: u64, replaced: *mut blk_large_replaced) -> blk_result;
 }
 /// Nobody knows how many lines a file has until all of it is read. With 10 GB that is as long as the
