@@ -196,7 +196,7 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
 
   # The rows of the tests that only type keys, with that build too: what Vim does is the same if
   # each command waits. Those that read the events by themselves cannot. Name, and in how many parts.
-  foreach(one arrows|1 breaks|1 commands|5 count|1 ends|1 insert|8 keys|1 line|1 marks|1 patterns|1
+  foreach(one arrows|1 breaks|1 commands|5 count|1 ends|1 insert|8 keys|1 line|1 marks|2 patterns|1
       range|1 tags|1 width|1)
     string(REPLACE "|" ";" one "${one}")
     list(GET one 0 file)
