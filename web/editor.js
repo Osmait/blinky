@@ -79,6 +79,19 @@ const isInMargin = ({ paint }) =>
     paint.some((one) => ["glyph", "lines", "firstLine", "margin"].includes(one));
 const isBehind = ({ paint }) => paint.some((one) => one === "back" || one === "block");
 
+const clamp = (number, least, most) => Math.max(least, Math.min(number, most));
+
+// How many pixels the text goes each second when the mouse is out of it in a drag, or 0 inside. It is the speed of Monaco, in
+// parts of `part` pixels: lines, or letters to a side. `at` is from the start of the `size` pixels that are seen.
+function dragSpeed(at, size, part) {
+    if (at > 0 && at < size) return 0;
+    const out = (at <= 0 ? -at : at - size) / part;
+    const seen = size / part;
+    const speed = out <= 1.5 ? Math.max(30, seen * (1 + out))
+        : out <= 3 ? Math.max(60, seen * (2 + out)) : Math.max(200, seen * (7 + out));
+    return (at <= 0 ? -speed : speed) * part;
+}
+
 const bytesOf = (text) => new TextEncoder().encode(text).length;
 const isHalf = (unit) => unit >= 0xDC00 && unit <= 0xDFFF; // The second one of a pair.
 
@@ -215,6 +228,8 @@ class Editor {
     #said = null; // What it said last that the word is, or null if it said nothing yet.
     #copied = null;
     #clicks = 0; // Of the button that is down: one, two for words, and three for lines.
+    #dragged = null; // The last move of the mouse with that button down, or null.
+    #dragging = 0; // The frame that moves the text because the mouse is out of it, or 0.
     #leaves = false; // After Esc, Tab goes to what is after the editor.
     #spokenLine = -1;
     #spokenCursors = 1;
@@ -366,6 +381,7 @@ class Editor {
             this.#wordLeave();
             before.focus(false);
         }
+        this.#dragEnd(); // It was in the other one.
         this.#find?.close(false);
         this.#core = core;
         this.#kept.clear();
@@ -392,6 +408,7 @@ class Editor {
         clearTimeout(this.#resting);
         const { root } = this.#parts;
         root.ownerDocument.defaultView?.cancelAnimationFrame(this.#frame);
+        this.#dragEnd();
         for (const end of this.#ends) end();
         root.remove();
         this.#listeners.clear();
@@ -829,10 +846,18 @@ class Editor {
                 : ["moveTo", "wordSelect", "lineSelect"], event.shiftKey);
         });
         listen(code, "pointermove", (event) => {
-            if (!isMouse || this.#clicks === 0 || event.buttons !== 1) return;
-            this.#mouse(event, ["lastMoveTo", "lastWordSelect", "lastLineSelect"], true);
+            if (!isMouse || this.#clicks === 0) return;
+            if (event.buttons !== 1) { // It went up where nobody saw it, or there is another one.
+                this.#dragEnd();
+                return;
+            }
+            this.#dragged = event;
+            this.#dragSelect();
+            if (this.#dragging === 0 && this.#dragSpeeds().some(Boolean)) this.#dragGoOn();
         });
-        listen(code, "pointerup", () => { this.#clicks = 0; });
+        for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+            listen(code, type, () => this.#dragEnd());
+        }
         listen(scroll, "scroll", () => {
             const { scrollTop, scrollLeft } = scroll;
             if (Math.abs(scrollTop - this.#scrolled[0]) < 1 &&
@@ -1083,5 +1108,65 @@ class Editor {
         const hit = this.hit(event);
         if (hit === null) return;
         this.run(commands[this.#clicks - 1], { place: hit.place, aside: hit.aside, selecting });
+    }
+
+    // Where the text is seen: without the numbers of the lines and the bars.
+    #seen() {
+        const { code, view } = this.#parts;
+        const { left, top } = code.getBoundingClientRect();
+        return { left, top, width: view.clientWidth - code.offsetLeft, height: view.clientHeight };
+    }
+
+    // Up to the place under the mouse, or to the nearest one that is seen: nobody selects what they do not see.
+    #dragSelect() {
+        const { left, top, width, height } = this.#seen();
+        const { clientX, clientY } = this.#dragged;
+        this.#mouse({ clientX: this.#isWrapping ? clientX : clamp(clientX, left, left + width - 1),
+            clientY: clamp(clientY, top, top + height - 1) },
+        ["lastMoveTo", "lastWordSelect", "lastLineSelect"], true);
+    }
+
+    // Down and to the right.
+    #dragSpeeds() {
+        if (this.#dragged === null) return [0, 0]; // The app ended it, as with another file.
+        const { left, top, width, height } = this.#seen();
+        const { clientX, clientY } = this.#dragged;
+        return [dragSpeed(clientY - top, height, this.#row),
+            this.#isWrapping ? 0 : dragSpeed(clientX - left, width, this.#letter)];
+    }
+
+    // While the button is down and the mouse is out of the text, the text goes to that side, also if the mouse is still.
+    #dragGoOn() {
+        const window = this.#parts.root.ownerDocument.defaultView;
+        const before = performance.now();
+        this.#dragging = window.requestAnimationFrame(() => {
+            this.#dragging = 0;
+            if (this.#failure !== null || this.#isOver) return;
+            const speeds = this.#dragSpeeds();
+            if (!speeds.some(Boolean)) return;
+            this.#guard(() => this.#dragStep(speeds, (performance.now() - before) / 1000));
+            if (this.#dragged !== null && this.#failure === null) this.#dragGoOn();
+        });
+    }
+
+    #dragStep([down, right], seconds) {
+        if (this.isWaiting) return;
+        const { scroll } = this.#parts;
+        const { scrollTop, scrollLeft, height } = this.#core.view();
+        // The core keeps what is asked past the end, and would go there when more text comes.
+        const top = clamp(Math.round(scrollTop + down * seconds), 0, height - scroll.clientHeight);
+        const left = clamp(Math.round(scrollLeft + right * seconds), 0,
+            scroll.scrollWidth - scroll.clientWidth);
+        if (top === scrollTop && left === scrollLeft) return;
+        this.#core.scroll(top, left);
+        this.#dragSelect();
+        this.changed();
+    }
+
+    #dragEnd() {
+        this.#clicks = 0;
+        this.#dragged = null;
+        this.#parts.root.ownerDocument.defaultView?.cancelAnimationFrame(this.#dragging);
+        this.#dragging = 0;
     }
 }

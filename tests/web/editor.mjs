@@ -562,6 +562,209 @@ test("pointing", "the mouse", async (page) => {
     await page.until("/^line (1\\d|2\\d)$/.test(rows()[0])");
 });
 
+// The mouse out of the text with the button down. The clock is the one of the test, so the speed is always the same.
+const DRAG = `void Object.assign(window, {
+    take() {
+        const due = new Map();
+        let [now, last] = [0, 0];
+        const { requestAnimationFrame, cancelAnimationFrame } = window;
+        window.give = () => {
+            delete performance.now;
+            Object.assign(window, { requestAnimationFrame, cancelAnimationFrame });
+        };
+        performance.now = () => now;
+        window.requestAnimationFrame = (action) => { last += 1; due.set(last, action); return last; };
+        window.cancelAnimationFrame = (id) => due.delete(id);
+        window.step = (ms, count = 1) => {
+            for (; count > 0; count -= 1) {
+                now += ms;
+                for (const id of [...due.keys()]) { // One may take away another one of the same frame.
+                    const action = due.get(id);
+                    due.delete(id);
+                    action?.(now);
+                }
+            }
+        };
+    },
+    area() {
+        const [{ left, top }, view] = [$("#one .bk-code").getBoundingClientRect(), $("#one .bk-view")];
+        return { left, top, width: view.clientWidth - $("#one .bk-code").offsetLeft, height: view.clientHeight };
+    },
+    // So far from the text, or inside of it.
+    move(side, far, isDown = true) {
+        const { left, top, width, height } = area();
+        const at = { inside: [60, 60], below: [60, height + far], above: [60, -far], right: [width + far, 60],
+            left: [-far, 60], corner: [width + far, height + far] }[side];
+        $("#one .bk-code").dispatchEvent(new PointerEvent("pointermove", { clientX: left + at[0], clientY: top + at[1],
+            buttons: isDown ? 1 : 0, pointerType: "mouse", bubbles: true }));
+    },
+    up: (type = "pointerup") => $("#one .bk-code").dispatchEvent(new PointerEvent(type, { bubbles: true })),
+    places: () => { const { scrollTop, scrollLeft } = editor.core.view(); return [scrollTop, scrollLeft]; },
+    // The end of what is selected, as it is painted: in what is seen, or what is wrong. A letter at a side may be cut, and the
+    // two ends of a line may be far from there, as all of the line is selected.
+    wrong() {
+        const { left, top, width, height } = area();
+        const one = $("#one .bk-cursor")?.getBoundingClientRect();
+        if (!one) return "no cursor is painted";
+        const { document: text, selections: [{ cursor }] } = editor.core;
+        const isBreak = (from, to) => ["", "\\n"].includes(text.text(Math.max(0, from), to));
+        const isEnd = isBreak(cursor, cursor + 1) || isBreak(cursor - 1, cursor);
+        const isSeen = one.bottom > top && one.top < top + height && (isEnd || one.left > left - 9 && one.left < left + width + 9);
+        return isSeen ? null : "the cursor is at " + [one.left - left, one.top - top] + " of " + [width, height];
+    },
+})`;
+const LONG = Array.from({ length: 3001 }, (_, line) => `line ${line} ${"of some words ".repeat(line % 40)}`).join("\n");
+
+// The button goes down in the middle, with the real mouse.
+async function dragStart(page, options = {}, count = 1) {
+    await make(page, { text: LONG, ...options });
+    await page.until("rows().length > 3");
+    await page.evaluate(DRAG);
+    await page.evaluate("editor.core.scroll(20000, 300), editor.changed()");
+    await page.until("!rows()[0].startsWith('line 0 ')");
+    const [x, y] = await page.evaluate("(({ left, top }) => [left + 60, top + 150])(area())");
+    for (let click = 1; click < count; click += 1) await page.click(x, y, { clickCount: click });
+    await page.say("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: count });
+    await page.painted();
+    await page.evaluate("take()");
+    return async () => {
+        await page.say("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: count });
+        await page.evaluate("editor.destroy(), give()");
+    };
+}
+
+test("pointing", "a drag that leaves the text takes it along, as in Monaco", async (page) => {
+    // Parts of the screen each second: lines, or letters to a side.
+    const speedOf = (out, seen) => out <= 1.5 ? Math.max(30, seen * (1 + out))
+        : out <= 3 ? Math.max(60, seen * (2 + out)) : Math.max(200, seen * (7 + out));
+    for (const wrap of [false, true]) {
+        const end = await dragStart(page, { wrap });
+        const { width, height } = await page.evaluate("area()");
+        const [row, letter] = await page.evaluate(`[parseFloat(getComputedStyle($("#one .bk-row")).height),
+            pixel(0, 1)[0] - pixel(0, 0)[0]]`);
+        for (const [side, axis, sign, size, part] of [["below", 0, 1, height, row], ["above", 0, -1, height, row],
+            ["right", 1, 1, width, letter], ["left", 1, -1, width, letter]]) {
+            for (const far of [0, 10, 20, 40, 60, 100, 300]) {
+                const [before, after, still, wrong, last] = await page.evaluate(`(() => {
+                    editor.core.scroll(20000, 300);
+                    move("${side}", ${far});
+                    const before = places();
+                    step(10, 20);
+                    const [after, problem] = [places(), wrong()];
+                    move("inside", 0);
+                    step(10, 20);
+                    return [before, after, places(), problem, $("#one .bk-scroll").scrollWidth - $("#one .bk-scroll").clientWidth];
+                })()`);
+                const what = `${side} by ${far}, ${wrap ? "with" : "without"} wrapping`;
+                assert.equal(wrong, null, what);
+                assert.deepEqual(still, after, `${what}: inside it does not move`);
+                assert.equal(after[1 - axis], before[1 - axis], `${what}: only to that side`);
+                const wanted = wrap && axis === 1 ? 0 : sign * speedOf(far / part, size / part) * part / 5;
+                const went = after[axis] - before[axis];
+                // Each frame goes to a whole pixel. To the sides there is not always so much.
+                const isNear = Math.abs(went - wanted) <= 12 || (axis === 1 && [0, last].includes(after[1]));
+                assert.equal(isNear, true, `${what}: it went ${went} and not ${wanted}`);
+            }
+        }
+        await end();
+    }
+});
+
+test("pointing", "a drag out of the text ends where the text does, and with the button", async (page) => {
+    for (const [count, type] of [[1, "pointerup"], [2, "pointercancel"], [3, "lostpointercapture"], [1, null]]) {
+        const end = await dragStart(page, {}, count);
+        const ends = await page.evaluate(`(() => {
+            const { scroll } = { scroll: $("#one .bk-scroll") };
+            const all = [];
+            for (const side of ["below", "above", "corner"]) {
+                move(side, 400);
+                step(100, 200);
+                const { scrollTop, scrollLeft, height } = editor.core.view();
+                all.push([side, wrong(), scrollTop, height - scroll.clientHeight, editor.core.selections[0].cursor,
+                    scrollLeft, scroll.scrollWidth - scroll.clientWidth]);
+            }
+            return [all, editor.text.length];
+        })()`);
+        const [[below, above, corner], length] = ends;
+        for (const one of [below, above, corner]) assert.equal(one[1], null, `${count} clicks, ${one[0]}`);
+        assert.equal(below[2], below[3], "the last line is seen");
+        assert.equal(above[2], 0);
+        assert.equal(above[4] < 20, true, "up to the first line");
+        assert.deepEqual([corner[2], corner[5]], [corner[3], corner[6]], "both ways at once");
+        assert.equal(below[4] > length - 700, true, "up to the last line");
+        // More text: the screen stays where it is, and did not keep a place past the end.
+        assert.deepEqual(await page.evaluate(`(() => {
+            const before = places();
+            editor.text += "more\\n".repeat(200);
+            return [places()[0] - before[0], editor.core.view().height > before[0] + 4000];
+        })()`), [0, true]);
+        // Each of these ends it, and also a move without the button, which went up where nobody saw it.
+        const isStill = () => page.evaluate(`(() => {
+            editor.core.scroll(20000, 0);
+            move("below", 100);
+            const before = String(places());
+            step(10, 9);
+            return String(places()) === before;
+        })()`);
+        assert.equal(await isStill(), false);
+        await page.evaluate(type === null ? 'move("below", 100, false)' : `up("${type}")`);
+        assert.equal(await isStill(), true, `${type} ends it`);
+        await end();
+    }
+});
+
+// What an app, and the person, may do while the text goes by, in any order.
+test("pointing", "whatever the app does while a drag takes the text along", async (page) => {
+    for (let seed = 1; seed <= 12; seed += 1) {
+        const end = await dragStart(page, { wrap: seed % 3 === 0 }, 1 + seed % 3);
+        const problem = await page.evaluate(`(() => {
+            let [chance, isDown, isOver] = [${seed} * 7919, true, false];
+            const below = (most) => { chance = (chance * 48271) % 2147483647; return chance % most; };
+            const first = editor.core;
+            const other = editor.open("another\\n".repeat(900));
+            const isOther = () => editor.core === other;
+            const done = [];
+            const show = (core) => { editor.show(core); isDown = false; };
+            const actions = {
+                move: () => move(["below", "above", "right", "left", "corner", "inside"][below(6)], below(400)),
+                step: () => step(1 + below(50), 1 + below(5)),
+                show: () => show(isOther() ? first : other),
+                showInside: () => { const stop = editor.on("frame", () => { stop(); show(isOther() ? first : other); }); step(16, 2); stop(); },
+                text: () => { editor.text = "short\\n".repeat(below(40)); },
+                more: () => { editor.text += "more\\n".repeat(below(400)); },
+                wheel: () => { editor.core.scroll(below(30000), 0); editor.changed(); },
+                undo: () => editor.run("undo"),
+                up: () => { up(); isDown = false; },
+                resize: () => { $("#one").style.height = 80 + below(300) + "px"; editor.resize(); },
+            };
+            const names = Object.keys(actions);
+            for (let count = 0; count < 120; count += 1) {
+                const name = names[below(names.length)];
+                done.push(name);
+                try { actions[name](); } catch (error) { return done.slice(-6) + ": " + error.stack; }
+                if (editor.hasFailed) return done.slice(-6) + ": it failed";
+                step(0, 2); // What is left to paint.
+                const [before, selected] = [String(places()), JSON.stringify(editor.core.selections)];
+                step(30, 3);
+                if (!isDown && (String(places()) !== before || JSON.stringify(editor.core.selections) !== selected)) {
+                    return done.slice(-6) + ": it goes on with the button up";
+                }
+                if (isDown && String(places()) !== before && wrong() !== null) return done.slice(-6) + ": " + wrong();
+                const { scrollTop, height } = editor.core.view();
+                if (scrollTop > Math.max(0, height - $("#one .bk-scroll").clientHeight)) return done.slice(-6) + ": past the end";
+            }
+            // And in the middle of it the editor goes away.
+            move("below", 50);
+            editor.destroy();
+            step(16, 3);
+            $("#one").style.height = "";
+            return null;
+        })()`);
+        assert.equal(problem, null, `seed ${seed}`);
+        await end();
+    }
+});
+
 // The textarea is under the pointer after a click, and nobody sees it.
 test("pointing", "a press where the cursor is", async (page) => {
     await make(page, { text: "one two three four\nfive\n" });

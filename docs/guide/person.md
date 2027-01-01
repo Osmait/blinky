@@ -9,6 +9,7 @@ All of it is a command of `blk_editor_do`, or one call of the view. Which key do
 #include "app.h"
 
 #define SCREEN_HEIGHT 100
+#define ROW_HEIGHT 20
 
 typedef struct app {
     blk_document *document;
@@ -136,6 +137,32 @@ static void wheel_turn(const app *self, int64_t pixels) {
 }
 ```
 
+**A drag that leaves the view.** A command of the mouse does not move the screen, and `blk_view_hit_get` also answers for a row that is under it. So an
+app that only sends each move selects lines that nobody sees, and the next key deletes them. While the button is down and the mouse
+is out, also if it is still, the app moves the text in each frame, and then selects up to the nearest place that is seen.
+In Monaco the text goes as many lines each second as the screen has, and that again for each line of distance, with no less
+than 30. From a line and a half on it is one screen more, with no less than 60, and from three on it is seven screens, and that again for
+each line, with no less than 200. If the lines do not wrap, it is the same to the sides, in letters. It ends when the button goes up, when
+the system takes the mouse away, and when the app shows another document.
+
+```c
+// For each frame while the button is down. This one has the first speed, and the least one.
+static void drag_frame(const app *self, int32_t x, int32_t y, int64_t milliseconds) {
+    const int32_t last = SCREEN_HEIGHT - 1;
+    int32_t seen = y;
+    if (y < 0) seen = 0;
+    if (y > last) seen = last;
+    if (seen != y) {
+        const int64_t lines_out = (y < 0 ? seen - y : y - seen) / ROW_HEIGHT;
+        const int64_t least = (int64_t)30 * ROW_HEIGHT;
+        int64_t speed = SCREEN_HEIGHT * (1 + lines_out); // Pixels each second.
+        if (speed < least) speed = least;
+        wheel_turn(self, (y < 0 ? -speed : speed) * milliseconds / 1000);
+    }
+    mouse_do(self, BLK_DO_LAST_MOVE_TO, x, seen);
+}
+```
+
 ## Accents and other alphabets
 
 A dead key, or an input method for Japanese or Chinese, writes something that changes until the person accepts it. The
@@ -175,7 +202,7 @@ static void app_open(app *self, const char *text) {
     check(blk_view_settings_usual(&settings), "ask for the usual settings");
     settings.width = 400;
     settings.height = SCREEN_HEIGHT;
-    settings.row_height = 20;
+    settings.row_height = ROW_HEIGHT;
     settings.units = 1;
     settings.narrow = 10; // Each letter of ASCII has 10 pixels.
     settings.wide = 20;
@@ -246,6 +273,15 @@ int main(void) {
     check(blk_view_info_get(self.view, &info), "ask the view");
     (void)printf("%llu pixels, from %llu\n", (unsigned long long)info.height,
         (unsigned long long)info.scroll_top);
+
+    // The button goes down in the last line, and the mouse waits above the view.
+    mouse_do(&self, BLK_DO_MOVE_TO, 0, 50);
+    for (uint32_t frame = 0; frame < 20; frame += 1) drag_frame(&self, 0, -10, 16);
+    check(blk_view_info_get(self.view, &info), "ask the view");
+    blk_selection selected;
+    (void)blk_editor_selections(self.editor, &selected, 1);
+    (void)printf("dragged to %llu, from pixel %llu\n", (unsigned long long)selected.cursor,
+        (unsigned long long)info.scroll_top);
     app_close(&self);
     return 0;
 }
@@ -274,4 +310,5 @@ dragged:
 three
 twoéone
 340 pixels, from 210
+dragged to 2, from pixel 30
 ```
