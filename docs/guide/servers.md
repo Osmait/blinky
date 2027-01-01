@@ -23,6 +23,20 @@ The core asks nobody and has no clock. After anything that the editor did, read 
 
 #include <blinky_lsp.h>
 
+#define IMPORTS_MAX 16
+#define IMPORT_BYTES_MAX 4096
+
+// The other edits of a proposal, which the server says apart.
+typedef struct import {
+    uint32_t item;    // The `id` of the proposal,
+    uint32_t request; // and the question about it, while the answer does not come.
+    bool is_here;     // The answer came before Enter.
+    bool is_late;     // Enter came before the answer.
+    uint32_t count;
+    blk_unit_edit edits[IMPORTS_MAX];
+    uint8_t text[IMPORT_BYTES_MAX]; // What they write.
+} import;
+
 typedef struct app {
     blk_document *document;
     blk_editor *editor;
@@ -32,7 +46,7 @@ typedef struct app {
     uint32_t file;     // Its number in the client.
     uint32_t asked;    // What the proposals asked for,
     uint32_t question; // and the number of that question to the server.
-    uint32_t import;   // The question about the other edits of a proposal.
+    import import;     // Of the proposal that is selected, or of the last one that was accepted.
     blk_snapshot *asked_text; // The text of when the proposals were asked for.
     blk_proposal *proposals;  // PROPOSALS_MAX of them, for the answers.
 } app;
@@ -80,7 +94,7 @@ static void import_read(app *self, const blk_lsp_event *event);
 static void event_do(app *self, const blk_lsp_event *event) {
     if (event->kind == BLK_LSP_READY) (void)printf("the server is ready\n");
     if (event->kind == BLK_LSP_LOST) (void)printf("the server ended\n");
-    if (event->request != 0 && event->request == self->import) import_read(self, event);
+    if (event->request != 0 && event->request == self->import.request) import_read(self, event);
     if (event->request == 0 || event->request != self->question) return;
     if (event->kind != BLK_LSP_ANSWERED) return;
     // `is_old` says that the text changed meanwhile, and the places are of the one that was asked
@@ -146,6 +160,10 @@ the answer is there before Enter. The question is the proposal, as the server sa
 
 ```c
 static void import_ask(app *self) {
+    import *own = &self->import;
+    // What is here, or on its way, is of the one that was selected before.
+    if (own->request != 0) (void)blk_lsp_cancel(self->lsp, own->request);
+    *own = (import){.request = 0};
     blk_completion_state state = {.size = sizeof(state)};
     check(blk_completion_state_get(self->completion, &state), "ask for the state");
     if (state.selected == BLK_COMPLETION_NONE) return;
@@ -160,53 +178,89 @@ static void import_ask(app *self) {
     check(blk_lsp_value_json(self->lsp, item.id, json, sizeof(json), &bytes), "copy it");
     params.text_bytes = bytes;
     const uint32_t method = BLK_LSP_COMPLETION_ITEM_RESOLVE;
-    check(blk_lsp_ask(self->lsp, method, params, 0, &self->import), "ask for the rest of it");
+    check(blk_lsp_ask(self->lsp, method, params, 0, &own->request), "ask for the rest of it");
+    own->item = item.id;
 }
 ```
 
-If Enter comes first, the proposal goes in at once with `BLK_ACCEPT_LATE`, and its edits go in when they come, with
-`blk_completion_late_edits`. Three things are easy to get wrong:
+The answer comes before Enter or after it, and **an app needs both ways**:
 
-1. **The server may only answer for the text of the list.** rust-analyzer says no import once it was told of another one, and
-   accepting is a change. `blk_lsp_document_hold` keeps the text that the server has until that question is answered. The
-   app calls it before it accepts, and goes on calling `blk_lsp_document_changed` as always.
-2. **It has to be short.** Meanwhile nothing else can be asked about that text: more proposals, the arguments of a function
-   and a format are `BLK_LIMIT_REACHED`, so the app asks again when it ends. The client has no clock: after a second, call
-   `blk_lsp_cancel`, and the server gets all of the text. A save does not wait either.
-3. **The places are of the text of the list**, and not of the one of now. Take a snapshot when you ask for the proposals, and keep
-   it until the list closes and its imports are in.
+- **Before.** Nothing is accepted yet, so `blk_completion_late_edits` has nothing to do with them. The app keeps the edits, and
+  gives them in `edits` when somebody accepts that proposal. What they write is of the client and goes away with its next event,
+  so it keeps a copy.
+- **After.** The proposal goes in at once with `BLK_ACCEPT_LATE`, and its edits go in when they come, with
+  `blk_completion_late_edits`.
 
 ```c
-#define IMPORTS_MAX 16
-
 static void import_read(app *self, const blk_lsp_event *event) {
-    self->import = 0;
+    import *own = &self->import;
+    own->request = 0;
     if (event->kind != BLK_LSP_ANSWERED) return; // It stays without them. Tell the person.
     const blk_text *text = blk_snapshot_text(self->asked_text);
     const blk_lsp_answer from = {.lsp = self->lsp,
         .text = text,
         .value = blk_lsp_value_of(self->lsp, event->value, "additionalTextEdits")};
     blk_edit edits[IMPORTS_MAX];
-    blk_unit_edit units[IMPORTS_MAX];
-    uint32_t count = 0;
-    check(blk_lsp_edits_get(&from, edits, IMPORTS_MAX, &count), "read its edits");
-    for (uint32_t at = 0; at < count; at += 1) {
+    check(blk_lsp_edits_get(&from, edits, IMPORTS_MAX, &own->count), "read its edits");
+    uint64_t bytes = 0;
+    for (uint32_t at = 0; at < own->count; at += 1) {
+        const blk_edit *edit = &edits[at];
         blk_position start;
         blk_position end;
-        check(blk_text_position_of(text, edits[at].start, BLK_ENCODING_UTF16, &start), "find it");
-        check(blk_text_position_of(text, edits[at].end, BLK_ENCODING_UTF16, &end), "find its end");
-        units[at] = (blk_unit_edit){.range = {.line = (uint32_t)start.line,
-                                        .start = (uint32_t)start.column,
-                                        .line_end = (uint32_t)end.line,
-                                        .end = (uint32_t)end.column},
-            .text = {.text = edits[at].text, .text_bytes = edits[at].text_bytes}};
+        check(blk_text_position_of(text, edit->start, BLK_ENCODING_UTF16, &start), "find it");
+        check(blk_text_position_of(text, edit->end, BLK_ENCODING_UTF16, &end), "find its end");
+        if (edit->text_bytes > IMPORT_BYTES_MAX - bytes) return; // As if it had not come.
+        uint8_t *copy = &own->text[bytes];
+        if (edit->text_bytes > 0) memcpy(copy, edit->text, edit->text_bytes);
+        bytes += edit->text_bytes;
+        own->edits[at] = (blk_unit_edit){.range = {.line = (uint32_t)start.line,
+                                             .start = (uint32_t)start.column,
+                                             .line_end = (uint32_t)end.line,
+                                             .end = (uint32_t)end.column},
+            .text = {.text = copy, .text_bytes = edit->text_bytes}};
     }
+    own->is_here = !own->is_late;
+    if (own->is_here) return; // For when somebody accepts it.
     // BLK_NOTHING_TO_DO if somebody took the proposal out meanwhile.
-    const blk_result done = blk_completion_late_edits(self->completion, units, count, NULL);
+    const blk_result done =
+        blk_completion_late_edits(self->completion, own->edits, own->count, NULL);
     if (done != BLK_NOTHING_TO_DO) check(done, "put the import");
     check(blk_lsp_document_changed(self->lsp, self->file), "tell the server");
 }
+
+// Enter, or Tab.
+static void proposal_accept(app *self) {
+    blk_completion_state state = {.size = sizeof(state)};
+    check(blk_completion_state_get(self->completion, &state), "ask for the state");
+    if (state.selected == BLK_COMPLETION_NONE) return;
+    blk_completion_item item;
+    check(blk_completion_get(self->completion, state.selected, &item), "look at one");
+    import *own = &self->import;
+    const bool is_its = own->item == item.id; // And not of another one that was selected before.
+    blk_completion_accept accept = {.size = sizeof(accept), .at = state.selected};
+    if (is_its && own->is_here) {
+        accept.edits = own->edits;
+        accept.edits_count = own->count;
+    } else if (is_its && own->request != 0) {
+        check(blk_lsp_document_hold(self->lsp, self->file, own->request), "keep the server's text");
+        accept.flags = BLK_ACCEPT_LATE;
+        own->is_late = true;
+    }
+    check(blk_completion_accept_one(self->completion, &accept, NULL), "accept");
+    check(blk_lsp_document_changed(self->lsp, self->file), "tell the server");
+}
 ```
+
+Three things are easy to get wrong:
+
+1. **The server may only answer for the text of the list.** rust-analyzer says no import once it was told of another one, and
+   accepting is a change. `blk_lsp_document_hold` keeps the text that the server has until that question is answered. The
+   app calls it before it accepts, only if the answer is still to come, and goes on calling `blk_lsp_document_changed` as always.
+2. **It has to be short.** Meanwhile nothing else can be asked about that text: more proposals, the arguments of a function
+   and a format are `BLK_LIMIT_REACHED`, so the app asks again when it ends. The client has no clock: after a second, call
+   `blk_lsp_cancel`, and the server gets all of the text. A save does not wait either.
+3. **The places are of the text of the list**, and not of the one of now, in both ways. Take a snapshot when you ask for the
+   proposals, and keep it until the list closes and its imports are in.
 
 ## All of it
 
@@ -216,7 +270,8 @@ is typed, and the rest is what a real app does when it waits for its events:
 <!-- c
 // A server in the same program. It says the word that the person types after 1,000 others.
 static const char *server_words(void) {
-    static char words[32768] = "[";
+    static char words[32768];
+    memcpy(words, "[", 2);
     for (uint32_t at = 0; at < 1000; at += 1) {
         char word[32];
         const int bytes = snprintf(word, sizeof(word), "{\"label\":\"value%u\"},", (unsigned)at);
@@ -322,11 +377,12 @@ static void app_open(app *self) {
         "open the file");
 }
 
-int main(void) {
+// Somebody types a letter, and accepts what the server says.
+static void person_write(bool is_import_first) {
     app self = {.document = NULL};
     app_open(&self);
     letter_type(&self, "p");
-    server_wait(&self);
+    server_wait(&self); // The proposals come, and the app asks what the first one has to import.
 
     blk_completion_state state = {.size = sizeof(state)};
     check(blk_completion_state_get(self.completion, &state), "ask for the state");
@@ -336,17 +392,17 @@ int main(void) {
         (void)printf("%s %.*s\n", at == state.selected ? ">" : " ", (int)item.label.text_bytes,
             (const char *)item.label.text);
     }
-    // Enter, before the server says what it has to import.
-    check(blk_lsp_document_hold(self.lsp, self.file, self.import), "keep the text of the server");
-    const blk_completion_accept accept = {
-        .size = sizeof(accept), .at = state.selected, .flags = BLK_ACCEPT_LATE};
-    check(blk_completion_accept_one(self.completion, &accept, NULL), "accept");
-    check(blk_lsp_document_changed(self.lsp, self.file), "tell the server");
-    text_print(blk_document_text(self.document));
-    (void)printf("\nand then\n");
-    server_wait(&self);
+    // Most of the times, the import is here before Enter.
+    if (is_import_first) server_wait(&self);
+    proposal_accept(&self);
     text_print(blk_document_text(self.document));
     (void)printf("\n");
+    if (!is_import_first) {
+        (void)printf("and then\n");
+        server_wait(&self);
+        text_print(blk_document_text(self.document));
+        (void)printf("\n");
+    }
 
     // The process of the server ends without being asked. That is said once.
     blk_lsp_lose(self.lsp);
@@ -360,11 +416,25 @@ int main(void) {
     blk_snapshot_release(self.asked_text);
     check(blk_document_destroy(self.document), "close");
     free(self.proposals);
+}
+
+int main(void) {
+    (void)printf("The import before Enter:\n");
+    person_write(true);
+    (void)printf("Enter before the import:\n");
+    person_write(false);
     return 0;
 }
 ```
 
 ```output
+The import before Enter:
+the server is ready
+> printf
+#include <stdio.h>
+printf();
+the server ended
+Enter before the import:
 the server is ready
 > printf
 printf();

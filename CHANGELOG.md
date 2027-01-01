@@ -2008,6 +2008,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   blank one, as after the width of the view changed twice without a frame between them.
 - In Vim, what a line, a mapping or a macro does after a command that shows another file, as `:edit b.txt|>`, is a step of undo of its own
   there. It was one more part of the last thing that was done in that file, so one `u` took back both, also a text that somebody typed.
+- In the guide, the page of the servers keeps an import that the server says before Enter, as it does most of the times. With the code of
+  before it was lost, and the app **ended**.
 
 ## 0.8: language servers
 
