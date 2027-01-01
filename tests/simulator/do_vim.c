@@ -177,6 +177,15 @@ static sim_editor *vim_shown(sim *self, uint32_t kind) {
     return sim_choose(self, 2) == 0 ? NULL : vim_any(self);
 }
 
+static bool vim_inserts(uint32_t mode) {
+    return mode == BLK_VIM_INSERT || mode == BLK_VIM_REPLACE;
+}
+
+/// Also in the command of a CTRL-O, which goes back to its insert.
+static bool vim_is_in_insert(const blk_vim_state *state) {
+    return vim_inserts(state->mode) || (state->flags & BLK_VIM_STATE_ONE_COMMAND) != 0;
+}
+
 /// The last step of undo of a document, and the number of the text that it leaves.
 typedef struct vim_step {
     uint32_t tag;
@@ -223,6 +232,7 @@ static void vim_answer_event(sim *self, const sim_event *event) {
     const bool moves = goes_on && shown != NULL && shown->of != editor->of;
     const uint64_t version = moves ? editor->of->model.version : 0U;
     const vim_step before = moves ? vim_step_last(shown->of) : (vim_step){.tag = 0};
+    const blk_vim_state there_before = moves ? vim_state(self, shown) : (blk_vim_state){.size = 0};
     sim_editor *there = goes_on && shown != NULL ? shown : editor;
     sim_vim_did(self, goes_on ? there : NULL, "blk_vim_answer",
         blk_vim_answer(self->vim, event->request, &reply, self->time),
@@ -231,7 +241,9 @@ static void vim_answer_event(sim *self, const sim_event *event) {
     // What waited is done in the text that is shown, and nothing of it in the one that was left.
     TEST_CHECK(editor->of->model.version == version);
     TEST_CHECK(vim_state(self, editor).mode == BLK_VIM_NORMAL);
-    // There it is a step of its own, so one `u` takes back nothing that was done before (#829).
+    // There it is a step of its own, so one `u` takes back nothing that was done before (#829). An
+    // insert that was open there ends first, and the blanks that it takes away are of its step.
+    if (vim_is_in_insert(&there_before)) return;
     const vim_step now = vim_step_last(shown->of);
     const bool is_same = now.tag == before.tag && now.tag >= BLK_VIM_TAG_FIRST;
     TEST_CHECK(!is_same || now.content == before.content);
@@ -265,10 +277,6 @@ static bool vim_is_too_many(const sim *self, const sim_editor *editor, const cha
     return true;
 }
 
-static bool vim_inserts(uint32_t mode) {
-    return mode == BLK_VIM_INSERT || mode == BLK_VIM_REPLACE;
-}
-
 /// Whether a command of another window waits for its answer. The keys of this one would be done in
 /// the text of that one, so none is taken.
 static bool vim_is_refused(const sim *self, const sim_editor *editor) {
@@ -289,9 +297,7 @@ static void vim_type(sim *self, sim_editor *editor, const char *keys) {
     sim_vim_did(self, editor, "blk_vim_keys", done, VIM_ALLOWED);
     if (self->has_ended || !sim_is_read_only(editor)) return;
     // Nor does an insert start there. One that was open goes on.
-    const bool was_open = vim_inserts(before.mode) ||
-                          (before.flags & BLK_VIM_STATE_ONE_COMMAND) != 0;
-    TEST_CHECK(was_open || !vim_inserts(vim_state(self, editor).mode));
+    TEST_CHECK(vim_is_in_insert(&before) || !vim_inserts(vim_state(self, editor).mode));
 }
 
 void sim_vim_escape(sim *self, sim_editor *editor) {
@@ -513,7 +519,8 @@ void sim_do_vim_proposal(sim *self) {
     sim_editor *editor = vim_any(self);
     if (editor == NULL) return;
     vim_type(self, editor, "<Esc>a");
-    if (self->has_ended) return;
+    // While another window waits for an answer it is refused, and nobody writes a function here.
+    if (self->has_ended || !vim_inserts(vim_state(self, editor).mode)) return;
     const bool is_busy = sim_is_busy(self, editor->of);
     const blk_snippet snippet = {
         .size = sizeof(snippet), .text = sim_piece(texts[sim_choose(self, 4)])};

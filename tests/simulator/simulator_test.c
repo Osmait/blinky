@@ -136,6 +136,14 @@ static const struct {
         HAS_NO_PLACE("it is no strange case, and each step is its own by now")},
     {"one undo of a proposal left its import, if it had ended a snippet (#840)",
         "x0 snippet:9a741e5505266f94 accept:770839890c01cdd3", GETS_TO(ACCEPT_ENDS_SNIPPET)},
+    {"a function that is accepted while another window of Vim waits, over selections that overlap",
+        "x0 window:b32cacbc3f827ac9 select:ddc599a234fbf vim_question:e vim_proposal:2b",
+        HAS_NO_PLACE("the simulator was wrong: its keys were refused, and it went on (#842)")},
+    {"the blanks of an insert that ends because its window is shown",
+        "xad780ec1912fa298 compose_letter:b5780 screen:456 compose_letter:0 find_go:4 history:0 "
+        "command:1 find_go:0 find_go:0 vim_keys:339c536ca5aec1fa snapshot:0 "
+        "vim_keys:c57be341c6bdf327",
+        HAS_NO_PLACE("the simulator was wrong: they are of the step of that insert (#842)")},
     {"the next blank line was looked for after the last row, for ever (#835)",
         "xf07534 edit:be6c4c41d9c0 resize:6a8a28804790", GETS_TO(ROWS_FEWER)},
     {"an app could not say the options of a window while a command waited in another one (#828)",
