@@ -159,6 +159,7 @@ static void check_room(const room_case *one) {
 }
 
 static void a_command_goes_on_after_the_room(void) {
+    const test_part part = test_part_asked();
     static const room_case cases[] = {
         {{">G", "j.", "3j>>"}, 256, 1},
         {{"3>G", "j2."}, 0, 1},
@@ -190,7 +191,7 @@ static void a_command_goes_on_after_the_room(void) {
         {{"/one<CR>gg", ":1,//;?x?t$<CR>", "n"}, 0, 1},
     };
     for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
-        check_room(&cases[index]);
+        if (index % part.count == part.at) check_room(&cases[index]);
     }
 }
 
@@ -212,6 +213,7 @@ static void a_command_that_waits_says_things_once(void) {
 /// Letter by letter, broken in lines, in the rows of a block, over others, and with tabs that are
 /// written as blanks. The room is for all of them, as the first ones cannot be taken back.
 static void a_register_that_is_typed_waits_before_its_first_letter(void) {
+    const test_part part = test_part_asked();
     static const room_case cases[] = {
         {{"\"ayG", "jo<C-r>a<Esc>", "."}, 256, 1},
         {{":set tw=9<CR>600J0\"ay$", "o  <C-r>a<Esc>", "."}, 256, 1},
@@ -222,7 +224,7 @@ static void a_register_that_is_typed_waits_before_its_first_letter(void) {
         {{":set et sw=8 ts=8<CR>:1,300s/ /\\t/g<CR>gg\"ay300j", "Go<C-r>a<Esc>"}, 256, 1},
     };
     for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
-        check_room(&cases[index]);
+        if (index % part.count == part.at) check_room(&cases[index]);
     }
 }
 
@@ -289,11 +291,13 @@ static void a_register_asks_for_about_what_its_letters_need(void) {
 /// `:` is the motion of an operator, and it may write too. The room is for both, as the first one
 /// cannot be taken back.
 static void an_operator_waits_before_its_line(void) {
+    const test_part part = test_part_asked();
     static const char *const keys[] = {"gU:1,2t$<CR>", "g~:$m0<CR>", ">:1t$<CR>", "gc:1t$|$<CR>",
         "g?:1s/one/two/|$<CR>", "d:1,2t$<CR>", "y:1t$|$<CR>", "gU:normal! x<lt>Esc>G<CR>"};
     static const uint32_t free_bytes[] = {1100, 1300, 1536, 2048, 3000, 4096, 6000, 9000, 20000};
     for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
         for (uint32_t size = 0; size < sizeof(free_bytes) / sizeof(free_bytes[0]); size += 1) {
+            if (size % part.count != part.at) continue;
             const room_case one = {{keys[index]}, free_bytes[size], 0};
             check_room(&one);
         }
@@ -303,6 +307,7 @@ static void an_operator_waits_before_its_line(void) {
 /// The line may also undo or redo, with more text after it than before. Some of its steps may wait
 /// alone, and the operator comes after the last one.
 static void an_operator_waits_after_an_undo(void) {
+    const test_part part = test_part_asked();
     static const room_case cases[] = {
         {{"gUG", "G", "g~:undo<CR>"}, 0, 1},
         {{"gUG", "u", "G", "g~:redo<CR>"}, 0, 1},
@@ -318,6 +323,7 @@ static void an_operator_waits_after_an_undo(void) {
     static const uint32_t free_bytes[] = {0, 1100, 4096};
     for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
         for (uint32_t size = 0; size < sizeof(free_bytes) / sizeof(free_bytes[0]); size += 1) {
+            if (size % part.count != part.at) continue;
             room_case one = cases[index];
             one.free_bytes = free_bytes[size];
             one.rooms = size == 0 ? one.rooms : 0;
@@ -446,6 +452,7 @@ static blk_snapshot *memory_hold(vim_world *world, bool takes) {
 /// With an app that has no more, a command of several edits is done whole, or not at all: neither
 /// its text nor its registers.
 static void a_refused_command_leaves_nothing_half_done(void) {
+    const test_part part = test_part_asked();
     static const char *const keys[][2] = {{"yy", "Vjjp"}, {"\"ay5j", "viw\"ap"},
         {"\"ay5j", "viw\"aP"}, {"yiw", "<C-v>jjep"}, {"\"ay9j3j", "V9j\"ap"}, {"yiww", "velp"},
         {"<C-v>jjey", "Vjjp"}, {"yy", "<C-v>jjep"}, {"", "ysiw)"}, {"", "ysj}"}, {"", "ds)"},
@@ -457,6 +464,7 @@ static void a_refused_command_leaves_nothing_half_done(void) {
     const uint32_t count = sizeof(keys) / sizeof(keys[0]);
     uint32_t refused = 0;
     for (uint32_t index = 0; index < 2U * count * SIZES; index += 1) {
+        if (index % part.count != part.at) continue;
         const char *const *one = keys[index / SIZES % count];
         const bool is_held = index >= count * SIZES;
         vim_world little;
@@ -489,6 +497,7 @@ static void a_refused_command_leaves_nothing_half_done(void) {
         vim_world_close(&little);
         vim_world_close(&large);
     }
+    refused *= part.count;
     TEST_CHECK(refused > 2U * count && refused < 2U * count * (SIZES - 2U));
 }
 
@@ -969,6 +978,7 @@ static uint32_t refuse_one(
 /// more by then, or another editor is in the middle of something. Whatever the command was, if the
 /// text is as before, the marks are where they were.
 static void refuse_each(const char *text, uint64_t cursor) {
+    const test_part part = test_part_asked();
     static marked_text before;
     vim_world world;
     marked_open(&world, text, cursor);
@@ -977,7 +987,7 @@ static void refuse_each(const char *text, uint64_t cursor) {
     vim_world_close(&world);
     uint32_t wrong = 0;
     uint32_t refused = 0;
-    for (uint32_t index = 0; index < VIM_WRITERS; index += 1) {
+    for (uint32_t index = part.at; index < VIM_WRITERS; index += part.count) {
         for (uint32_t left = 0; left < QUESTIONS_MAX; left += 1) {
             refuser self = {.left = left};
             marked_open(&world, text, cursor);
@@ -988,7 +998,7 @@ static void refuse_each(const char *text, uint64_t cursor) {
         }
     }
     TEST_CHECK(wrong == 0);
-    TEST_CHECK(refused > VIM_WRITERS);
+    TEST_CHECK(refused * part.count > VIM_WRITERS);
 }
 
 static void a_refusal_leaves_the_marks_of_a_line(void) {
@@ -1134,16 +1144,22 @@ static void a_put_over_an_area_waits_before_it(void) {
     TEST_CHECK(refused > AREA_ROUNDS / 8U / part.count);
 }
 
+// The first ones are slow, and do only the part that BLINKY_TEST_PART asks for. The other ones are
+// in its first part.
+#define DIVIDED_CASES 8U
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_command_goes_on_after_the_room),
-        TEST_CASE(a_command_that_waits_says_things_once),
-        TEST_CASE(a_register_that_is_typed_waits_before_its_first_letter),
-        TEST_CASE(a_register_asks_for_about_what_its_letters_need),
-        TEST_CASE(an_operator_waits_before_its_line), TEST_CASE(an_operator_waits_after_an_undo),
-        TEST_CASE(a_guess_refuses_nothing), TEST_CASE(the_keys_after_it_wait),
-        TEST_CASE(without_more_room_it_says_so),
+        TEST_CASE(a_put_over_an_area_waits_before_it), TEST_CASE(an_operator_waits_before_its_line),
+        TEST_CASE(an_operator_waits_after_an_undo),
         TEST_CASE(a_refused_command_leaves_nothing_half_done),
-        TEST_CASE(a_command_asks_no_more_after_a_refusal),
+        TEST_CASE(a_refusal_leaves_the_marks_of_a_line),
+        TEST_CASE(a_refusal_leaves_the_marks_of_a_text),
+        TEST_CASE(a_register_that_is_typed_waits_before_its_first_letter),
+        TEST_CASE(a_command_that_waits_says_things_once),
+        TEST_CASE(a_register_asks_for_about_what_its_letters_need),
+        TEST_CASE(a_guess_refuses_nothing), TEST_CASE(the_keys_after_it_wait),
+        TEST_CASE(without_more_room_it_says_so), TEST_CASE(a_command_asks_no_more_after_a_refusal),
         TEST_CASE(letters_that_nobody_typed_ask_once), TEST_CASE(a_place_is_the_same_after_a_wait),
         TEST_CASE(a_count_without_end_ends), TEST_CASE(too_many_edits_for_one_step_are_told_apart),
         TEST_CASE(typing_goes_on_when_its_step_is_full),
@@ -1152,9 +1168,7 @@ int main(void) {
         TEST_CASE(a_long_step_asks_for_the_room_of_all_its_edits), TEST_CASE(a_text_waits_too),
         TEST_CASE(a_text_of_the_clipboard_waits_twice), TEST_CASE(an_escape_forgets_the_request),
         TEST_CASE(a_click_ends_the_count_that_waits),
-        TEST_CASE(any_answer_of_an_author_is_a_refusal),
-        TEST_CASE(a_refusal_leaves_the_marks_of_a_line),
-        TEST_CASE(a_refusal_leaves_the_marks_of_a_text),
-        TEST_CASE(a_put_over_an_area_waits_before_it)};
-    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+        TEST_CASE(any_answer_of_an_author_is_a_refusal)};
+    const bool is_first = test_part_asked().at == 0;
+    return test_run(cases, is_first ? sizeof(cases) / sizeof(cases[0]) : DIVIDED_CASES);
 }

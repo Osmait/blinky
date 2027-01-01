@@ -316,7 +316,10 @@ static void letters_are_as_without_vim(uint32_t seed) {
 }
 
 static void any_letters_are_as_without_vim(void) {
-    for (uint32_t seed = 1; seed <= 300; seed += 1) letters_are_as_without_vim(seed);
+    const test_part part = test_part_asked();
+    for (uint32_t seed = 1 + part.at; seed <= 300; seed += part.count) {
+        letters_are_as_without_vim(seed);
+    }
 }
 
 #define SAME_RUNS 900U
@@ -339,6 +342,7 @@ typedef enum same_way {
 /// editor remembers a pair until its cursor leaves it, and it hears where the cursor is at the end
 /// of each call: the text is the same in any case (#807).
 static void any_keys_are_the_same_in_one_call(void) {
+    const test_part part = test_part_asked();
     // The ones after the first `SAME_SAFE` may fail, and then a mapping ends there, as in Vim.
     static const char *const keys[] = {"\"", "\"", "\"", "\"x", "(", ")", "{", "}", "x", "<CR>",
         "<CR>", "<Esc>a", "<Esc>A", "<Esc>o", "<Esc>O", "<Esc>I", "<BS>", "<C-w>", "<C-u>",
@@ -363,6 +367,7 @@ static void any_keys_are_the_same_in_one_call(void) {
                                : lasts[chance % (sizeof(lasts) / sizeof(lasts[0]))];
             test_text_add(all, sizeof(all), typed[index]);
         }
+        if (run % part.count != part.at) continue;
         uint64_t cursors[SAME_WAYS] = {0};
         for (uint32_t way = 0; way < ways; way += 1) {
             vim_world world;
@@ -395,26 +400,24 @@ static void any_keys_are_the_same_in_one_call(void) {
             wrong += is_same ? 0U : 1U;
         }
     }
+    rooms *= part.count;
     if (rooms < SAME_ROOMS_MIN) (void)fprintf(stderr, "only %u waited for room\n", rooms);
     TEST_CHECK(rooms >= SAME_ROOMS_MIN);
     TEST_CHECK(wrong == 0);
 }
 
+// The first ones are slow, and do only the part that BLINKY_TEST_PART asks for. The other ones are
+// in its first part.
+#define DIVIDED_CASES 2U
+
 int main(void) {
-    static const test_case cases[] = {
-        TEST_CASE(what_opens_closes),
-        TEST_CASE(what_closes_is_typed_over),
-        TEST_CASE(backspace_deletes_both),
-        TEST_CASE(enter_opens_a_block),
-        TEST_CASE(other_commands_do_the_same),
-        TEST_CASE(a_text_that_comes_whole_closes_nothing),
-        TEST_CASE(a_paste_is_only_its_letters),
-        TEST_CASE(any_paste_is_as_without_pairs),
-        TEST_CASE(a_text_goes_over_a_place_inside_a_pair),
-        TEST_CASE(some_modes_close_nothing),
-        TEST_CASE(the_settings_of_the_editor_say_which),
-        TEST_CASE(any_letters_are_as_without_vim),
-        TEST_CASE(any_keys_are_the_same_in_one_call),
-    };
-    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+    static const test_case cases[] = {TEST_CASE(any_keys_are_the_same_in_one_call),
+        TEST_CASE(any_letters_are_as_without_vim), TEST_CASE(what_opens_closes),
+        TEST_CASE(what_closes_is_typed_over), TEST_CASE(backspace_deletes_both),
+        TEST_CASE(enter_opens_a_block), TEST_CASE(other_commands_do_the_same),
+        TEST_CASE(a_text_that_comes_whole_closes_nothing), TEST_CASE(a_paste_is_only_its_letters),
+        TEST_CASE(any_paste_is_as_without_pairs), TEST_CASE(a_text_goes_over_a_place_inside_a_pair),
+        TEST_CASE(some_modes_close_nothing), TEST_CASE(the_settings_of_the_editor_say_which)};
+    const bool is_first = test_part_asked().at == 0;
+    return test_run(cases, is_first ? sizeof(cases) / sizeof(cases[0]) : DIVIDED_CASES);
 }

@@ -1,6 +1,7 @@
 // How fast the text is, with the protocol of section 10 of PLAN.md.
 //
 // Usage: text_bench KIND MIB [FILE]
+// With zero MIB it only sees that it works: 1 MiB, and a tenth of the keys.
 //
 // One process is one run. Five are needed, pinned to one core, while the computer does nothing
 // else. `docs/benchmarks/` has the results.
@@ -41,7 +42,8 @@ typedef struct bench {
     bk_document *document;
     test_random random;
     uint32_t allocations;
-    bool touches; // The app decides when the system clears the pages. Not while somebody types.
+    uint32_t less; // Ten to do a tenth of it, and else one.
+    bool touches;  // The app decides when the system clears the pages. Not while somebody types.
 } bench;
 
 static void *bench_allocate(void *context, uint64_t size_bytes, uint64_t alignment_bytes) {
@@ -127,21 +129,21 @@ static void bench_lookups(bench *self) {
     const bk_reader reader = bk_document_reader(self->document);
     const bk_tree_sums end = bk_reader_end(&reader);
     uint64_t sum = 0; // Used at the end, so that the compiler cannot remove the work.
-    for (uint32_t index = 0; index < LOOKUPS; index += 1) {
+    for (uint32_t index = 0; index < LOOKUPS / self->less; index += 1) {
         const bk_line line = {below(self, bk_line_count(&reader))};
         const uint64_t start = report_now();
         sum += bk_line_start(&reader, line).of[BK_SUM_BYTES];
         report_add(report_now() - start);
     }
     report_times(&self->about, "start of a line");
-    for (uint32_t index = 0; index < LOOKUPS; index += 1) {
+    for (uint32_t index = 0; index < LOOKUPS / self->less; index += 1) {
         const bk_unit unit = {below(self, end.of[BK_SUM_UNITS])};
         const uint64_t start = report_now();
         sum += bk_unit_find(&reader, unit).of[BK_SUM_BYTES];
         report_add(report_now() - start);
     }
     report_times(&self->about, "UTF-16 to byte");
-    for (uint32_t index = 0; index < LOOKUPS; index += 1) {
+    for (uint32_t index = 0; index < LOOKUPS / self->less; index += 1) {
         const bk_byte byte = {place_before(self, below(self, end.of[BK_SUM_BYTES]))};
         const uint64_t start = report_now();
         const bk_tree_sums place = bk_reader_place(&reader, byte);
@@ -190,7 +192,7 @@ static void bench_keys(bench *self, key_around around, bool jumps, const char *n
         .text = &self->text, .document = self->document, .random = &self->random, .jumps = jumps};
     bk_snapshot *held = NULL;
     uint32_t refused = 0;
-    const uint32_t count = around == AROUND_RECOVERY ? KEYS / 4U : KEYS;
+    const uint32_t count = (around == AROUND_RECOVERY ? KEYS / 4U : KEYS) / self->less;
     for (uint32_t turn = 0; turn < count; turn += 1) {
         if (around == AROUND_RECOVERY) {
             uint32_t replaced = 0;
@@ -229,7 +231,7 @@ static void bench_keys(bench *self, key_around around, bool jumps, const char *n
 
 static void bench_session(bench *self) {
     session day = {.text = &self->text, .document = self->document, .random = &self->random};
-    for (uint32_t turn = 0; turn < SESSION_EDITS; turn += 1) {
+    for (uint32_t turn = 0; turn < SESSION_EDITS / self->less; turn += 1) {
         const blk_edit edit = session_edit(&day, turn);
         const bk_edit_batch batch = {
             .edits = &edit, .count = 1, .continues = session_continues(turn), .forgets = true};
@@ -248,7 +250,7 @@ static void bench_session(bench *self) {
 static void bench_undo(bench *self) {
     bk_answer answer;
     uint32_t count = 0;
-    for (; count < SESSION_EDITS; count += 1) {
+    for (; count < SESSION_EDITS / self->less; count += 1) {
         const uint64_t start = report_now();
         const bk_result result = bk_document_undo(self->document, &answer);
         const uint64_t time = report_now() - start;
@@ -267,10 +269,12 @@ static void bench_undo(bench *self) {
 
 int main(int argc, char **argv) {
     TEST_CHECK(argc == 3 || argc == 4);
-    const uint32_t size_mib = (uint32_t)strtoul(argv[2], NULL, 10);
+    const bool is_tried = strcmp(argv[2], "0") == 0;
+    const uint32_t size_mib = is_tried ? 1U : (uint32_t)strtoul(argv[2], NULL, 10);
     TEST_CHECK(size_mib > 0);
     TEST_CHECK(size_mib <= 1024);
-    bench self = {.about = {.kind = argv[1], .size_mib = size_mib, .state = "new"}};
+    bench self = {.about = {.kind = argv[1], .size_mib = size_mib, .state = "new"},
+        .less = is_tried ? 10U : 1U};
     self.random.state = 7;
     self.text = argc == 4 ? corpus_read(argv[3], size_mib * MIB)
                           : corpus_create(argv[1], size_mib * MIB);

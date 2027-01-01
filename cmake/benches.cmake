@@ -2,7 +2,7 @@
 
 # Only run by hand: a time is not a test. Here it is only seen that it still works.
 blinky_program(text_bench bench/text.c bench/corpus.c bench/report.c bench/session.c tests/test.c)
-add_test(NAME text_bench COMMAND text_bench cjk 1)
+add_test(NAME text_bench COMMAND text_bench cjk 0)
 blinky_program(colour_bench bench/colour.c bench/report.c ${colours} tests/test.c)
 target_link_libraries(colour_bench PRIVATE blinky_grammars)
 add_test(NAME colour_bench COMMAND colour_bench c 1 "${PROJECT_SOURCE_DIR}/bench/colour.c")

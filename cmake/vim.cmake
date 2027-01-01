@@ -21,6 +21,21 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
         ENVIRONMENT "BLINKY_TEST_CASES=${part}/${parts};${sanitizer_environment}")
     endforeach()
   endfunction()
+  # And for one with cases that are slow alone: REPEATS runs of each part, where those cases do only
+  # some of their work.
+  function(blinky_vim_test_repeats name parts repeats)
+    blinky_program(${name} ${ARGN} tests/test.c)
+    target_include_directories(${name} PRIVATE modules)
+    target_link_libraries(${name} PRIVATE blinky_vim)
+    math(EXPR last "${parts} * ${repeats} - 1")
+    foreach(one RANGE ${last})
+      math(EXPR part "${one} % ${parts}")
+      math(EXPR repeat "${one} / ${parts}")
+      add_test(NAME ${name}_${one} COMMAND ${name})
+      set_tests_properties(${name}_${one} PROPERTIES TIMEOUT 60 ENVIRONMENT
+        "BLINKY_TEST_CASES=${part}/${parts};BLINKY_TEST_PART=${repeat}/${repeats};${sanitizer_environment}")
+    endforeach()
+  endfunction()
   blinky_vim_test_parts(vim_module_test 8 tests/vim/module_test.c tests/vim/vim_world.c
     tests/text/app.c)
   blinky_vim_test_parts(vim_commands_test 5 tests/vim/vim_commands_test.c tests/vim/vim_world.c
@@ -47,7 +62,7 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   target_link_libraries(api_every_order_test PRIVATE blinky_large blinky_lsp blinky_together
     blinky_grammars)
   blinky_test_split(api_every_order_test 8 REPEATS)
-  blinky_vim_test_parts(vim_pairs_test 8 tests/vim/vim_pairs_test.c tests/vim/vim_world.c
+  blinky_vim_test_repeats(vim_pairs_test 4 3 tests/vim/vim_pairs_test.c tests/vim/vim_world.c
     tests/text/app.c)
   target_link_libraries(vim_pairs_test PRIVATE blinky_grammars)
   blinky_vim_test(vim_find_lines_test tests/vim/vim_find_lines_test.c tests/vim/vim_world.c
@@ -70,7 +85,7 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   blinky_vim_test(vim_count_test tests/vim/vim_count_test.c tests/vim/vim_world.c tests/text/app.c)
   blinky_vim_test(vim_registers_test tests/vim/vim_registers_test.c tests/vim/vim_world.c
     tests/text/app.c)
-  blinky_vim_test(vim_marks_test tests/vim/vim_marks_test.c tests/vim/vim_world.c
+  blinky_vim_test_parts(vim_marks_test 2 tests/vim/vim_marks_test.c tests/vim/vim_world.c
     tests/text/app.c)
   blinky_vim_test(vim_read_only_test tests/vim/vim_read_only_test.c tests/vim/vim_writers.c
     tests/vim/vim_world.c tests/text/app.c)
@@ -124,12 +139,12 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     tests/vim/vim_world.c tests/text/app.c tests/odd.c tests/test.c)
   target_include_directories(vim_random_test PRIVATE modules)
   target_link_libraries(vim_random_test PRIVATE blinky_vim blinky_grammars)
-  foreach(part RANGE 13)
+  foreach(part RANGE 16)
     add_test(NAME vim_random_test_${part} COMMAND vim_random_test ${part})
     set_tests_properties(vim_random_test_${part} PROPERTIES TIMEOUT 60
       ENVIRONMENT "${sanitizer_environment}")
   endforeach()
-  blinky_vim_test_parts(vim_room_test 16 tests/vim/vim_room_test.c tests/vim/vim_writers.c
+  blinky_vim_test_repeats(vim_room_test 8 4 tests/vim/vim_room_test.c tests/vim/vim_writers.c
     tests/vim/vim_world.c tests/text/app.c)
   blinky_vim_test_parts(vim_cut_test 4 tests/vim/vim_cut_test.c tests/vim/vim_world.c
     tests/text/app.c)
@@ -222,7 +237,7 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   target_include_directories(vim_waiting_random_test PRIVATE modules)
   target_compile_definitions(vim_waiting_random_test PRIVATE VIM_WORLD_WAITS)
   target_link_libraries(vim_waiting_random_test PRIVATE blinky_vim_waiting blinky_grammars)
-  foreach(part RANGE 13)
+  foreach(part RANGE 15)
     add_test(NAME vim_waiting_random_test_${part} COMMAND vim_waiting_random_test ${part})
     set_tests_properties(vim_waiting_random_test_${part} PROPERTIES TIMEOUT 60
       ENVIRONMENT "${sanitizer_environment}")
