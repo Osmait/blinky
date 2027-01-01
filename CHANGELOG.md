@@ -6,6 +6,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 - There is a package for Swift, for macOS, iOS and Linux: `import Blinky` has a document, an editor, its view and the box to find, as classes that need no
   care with memory nor threads ([how](docs/guide/swift.md)). `CBlinky` is the header as it is, and the modules are products of their own.
+- There is a package for Go, with cgo: `go get github.com/Osmait/blinky/go/blinky` has a document, an editor, its view and the box to find. A frame is a copy, two
+  goroutines at once panic, and what nobody closes goes with the garbage collector ([how](docs/guide/go.md)).
 - The package for the web has an editor that is ready, `@osmait/blinky/editor`: `create(element, { text, language })` puts it in an element, with its
   colours as variables of CSS, the keyboard, input methods, telephones, the clipboard, a box to find and a screen reader
   ([how](docs/guide/page.md)). The web site and `examples/web/` use it. The core alone is `@osmait/blinky`.

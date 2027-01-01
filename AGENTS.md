@@ -69,7 +69,8 @@ fail.
 - A new dependency needs the approval of the owner first.
 - No scripts: tools are in C and the build is in CMake. JavaScript is only in `oracle/`, `web/`, `examples/web/`,
   `tests/web/` and `site/`. `docs/adr/0015-javascript-for-the-web.md` says why. Each package has its language and nobody
-  else: Rust in `rust/`, and Swift in `Package.swift`, `swift/`, `examples/swift/` and `tests/swift/`.
+  else: Rust in `rust/`; Swift in `Package.swift`, `swift/`, `examples/swift/` and `tests/swift/`; and Go in `sources.go`, `go/` and
+  `examples/go/`.
 - Everything in the repository is written in English.
 - Commit or publish only when asked.
 
@@ -112,6 +113,7 @@ catches.
 | `tools/unicode/` | Writes `src/base/unicode_tables.h` from `data/unicode/`, with the target `unicode_tables` |
 | `bridge/` | What the packages of other languages share: a layer in C over `blinky.h`. Its tests are in `tests/bridge/` |
 | `swift/` | The package for Swift, whose manifest is `Package.swift`. After changing it, `ctest -R swift` |
+| `go/` | The package for Go, whose module is `go.mod`. After a new file of `src/` or `grammars/`, the target `go_written`. After changing it, `ctest -R go_` |
 | `web/` | The package for the web: a layer in C over `blinky.h`, and its JavaScript |
 | `rust/` | The crates for Rust: `blinky-sys`, which compiles the C, and `blinky`, which is safe |
 | `site/` | The web site, which a tool there makes from `docs/`: a home page with a Blinky inside, the documentation, and `llms.txt`. `site/README.md` says the rest |

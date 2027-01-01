@@ -41,7 +41,7 @@ with some files of JavaScript beside it, one of which is an editor for a page (`
 
 `bridge/` is not a layer either: it is an app in C over `blinky.h` that the packages of other languages share. It gives memory, answers what
 the core asks for in the middle, and takes what a collector leaves in any order. Each package has over it a thin layer that turns its own
-objects into the ones of the bridge, as `swift/` (ADR 0023).
+objects into the ones of the bridge, as `swift/` and `go/` (ADR 0023 and ADR 0024).
 
 - **Its places** count what a string of the language counts: bytes, code points, or units of UTF-16.
 - **Who may call** is said when a document opens: one thread, or any thread but one call at a time, for a goroutine and an actor go from one

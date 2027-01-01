@@ -12,6 +12,7 @@ file(GLOB_RECURSE formatted CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/*.[ch]"
   "${PROJECT_SOURCE_DIR}/tests/*.[ch]" "${PROJECT_SOURCE_DIR}/tools/*.[ch]"
   "${PROJECT_SOURCE_DIR}/examples/*.[ch]" "${PROJECT_SOURCE_DIR}/web/*.[ch]"
   "${PROJECT_SOURCE_DIR}/bridge/*.[ch]" "${PROJECT_SOURCE_DIR}/swift/*.[ch]"
+  "${PROJECT_SOURCE_DIR}/go/*.[ch]"
   "${PROJECT_SOURCE_DIR}/docs/guide/*.h"
   "${PROJECT_SOURCE_DIR}/bench/*.[ch]")
 # The packages that Zig leaves in an example are of others.
@@ -67,13 +68,13 @@ foreach(file IN LISTS formatted)
       "-I${PROJECT_SOURCE_DIR}" --target=wasm32-unknown-unknown -ffreestanding -mbulk-memory)
     continue()
   endif()
-  if(path MATCHES "^(bridge|web|tests/bridge|tests/web)/.*\\.c$")
-    blinky_lint("${path}" ${lint_flags}
-      "-I${PROJECT_SOURCE_DIR}")
+  # Its files are linted where they are.
+  if(path MATCHES "^(swift/CBlinky/exact|go/blinky/(bridge|core|[a-z0-9_]+_grammar))\\.c$")
     continue()
   endif()
-  # Its files are linted where they are.
-  if(path STREQUAL "swift/CBlinky/exact.c")
+  if(path MATCHES "^(bridge|go|web|tests/bridge|tests/web)/.*\\.c$")
+    blinky_lint("${path}" ${lint_flags}
+      "-I${PROJECT_SOURCE_DIR}")
     continue()
   endif()
   if(path MATCHES "\\.c$" AND NOT path MATCHES "^tests/(samples|outside)/")

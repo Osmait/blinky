@@ -27,7 +27,8 @@ compares what it prints with what the page says.
 21. [In a web page](web.md): the core alone, for who paints by itself, and which build to choose.
 22. [In Rust](rust.md): two crates, one of them safe, that compile the library by themselves.
 23. [In an app of Swift](swift.md): a package for macOS, iOS and Linux.
-24. [What is stable](stable.md): what may change, and how you know.
+24. [In an app of Go](go.md): a package that `go get` installs.
+25. [What is stable](stable.md): what may change, and how you know.
 
 `include/blinky.h` says everything about each function, and these pages only the way through them. The code of all the
 pages but the first, the two of the web and the ones of other languages starts with [app.h](app.h), which has the allocator and four small helpers. Two whole

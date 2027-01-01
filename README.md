@@ -151,6 +151,8 @@ app.root_module.addImport("blinky", blinky.module("blinky_all"));
 **With Swift** 6, `.package(url: "https://github.com/Osmait/blinky", branch: "main")` and its product `Blinky`, which has classes over
 the C ([how](docs/guide/swift.md)).
 
+**With Go**, `go get github.com/Osmait/blinky/go/blinky@main` ([how](docs/guide/go.md)).
+
 **In a web page** it is a module of WebAssembly with its JavaScript: [In a web page](docs/guide/web.md).
 
 | Where | What is known |
