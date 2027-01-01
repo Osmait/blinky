@@ -416,13 +416,14 @@ void tidy_dependency_check(tidy_report *report, const char *path, const char *in
 }
 
 // The language of a package is only in its places: Rust by ADR 0022, Swift by ADR 0023, Go by
-// ADR 0024 and Python by ADR 0025. What is in `tests/lsp/projects/` is not of ours: a test gives it
-// to the language server of that language.
+// ADR 0024, Python by ADR 0025, and Kotlin with Java by ADR 0026. What is in `tests/lsp/projects/`
+// is not of ours: a test gives it to the language server of that language.
 static const char *const package_places[][2] = {{"rust/", ".rs"},
     {"tests/lsp/projects/rust/", ".rs"}, {"swift/", ".swift"}, {"examples/swift/", ".swift"},
     {"tests/swift/", ".swift"}, {"sources.go", ".go"}, {"go/", ".go"}, {"examples/go/", ".go"},
     {"tests/lsp/projects/go/", ".go"}, {"python/", ".py"}, {"python/", ".pyi"},
-    {"examples/python/", ".py"}};
+    {"examples/python/", ".py"}, {"kotlin/", ".kt"}, {"kotlin/", ".kts"}, {"kotlin/", ".java"},
+    {"examples/kotlin/", ".kt"}};
 
 typedef enum package_place { PACKAGE_NONE, PACKAGE_RIGHT, PACKAGE_WRONG } package_place;
 

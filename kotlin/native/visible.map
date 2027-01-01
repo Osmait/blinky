@@ -1,0 +1,5 @@
+# What the library shows: how the JVM starts it. It gives the rest to the JVM by itself.
+{
+  global: JNI_OnLoad;
+  local: *;
+};

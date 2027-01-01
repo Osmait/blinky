@@ -15,3 +15,5 @@
 __pycache__/
 /python/src/blinky/_native.*.so
 /python/src/blinky/_native.pyd
+# What Gradle leaves.
+.gradle/

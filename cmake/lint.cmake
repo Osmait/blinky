@@ -13,6 +13,7 @@ file(GLOB_RECURSE formatted CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/*.[ch]"
   "${PROJECT_SOURCE_DIR}/examples/*.[ch]" "${PROJECT_SOURCE_DIR}/web/*.[ch]"
   "${PROJECT_SOURCE_DIR}/bridge/*.[ch]" "${PROJECT_SOURCE_DIR}/swift/*.[ch]"
   "${PROJECT_SOURCE_DIR}/go/*.[ch]" "${PROJECT_SOURCE_DIR}/python/*.[ch]"
+  "${PROJECT_SOURCE_DIR}/kotlin/native/*.[ch]"
   "${PROJECT_SOURCE_DIR}/docs/guide/*.h"
   "${PROJECT_SOURCE_DIR}/bench/*.[ch]")
 # The packages that Zig leaves in an example are of others.
@@ -52,6 +53,9 @@ function(blinky_lint path)
 endfunction()
 file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/lint")
 blinky_python_find()
+blinky_java_find()
+set(java_flags "-I${PROJECT_SOURCE_DIR}" -isystem "${java_home}/include"
+  -isystem "${java_home}/include/linux")
 foreach(file IN LISTS formatted)
   file(RELATIVE_PATH path "${PROJECT_SOURCE_DIR}" "${file}")
   if(path MATCHES "^((modules|tests)/treesitter/.*|bench/treesitter)\\.c$")
@@ -74,6 +78,13 @@ foreach(file IN LISTS formatted)
     # The headers of Python are of others. Without them nobody reads these.
     if(python_headers)
       blinky_lint("${path}" ${lint_flags} "-I${PROJECT_SOURCE_DIR}" -isystem "${python_headers}")
+    endif()
+    continue()
+  endif()
+  if(path MATCHES "^kotlin/.*\\.c$")
+    # Nor `jni.h` is ours.
+    if(java_home)
+      blinky_lint("${path}" ${lint_flags} ${java_flags})
     endif()
     continue()
   endif()

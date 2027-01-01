@@ -4,6 +4,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- `kotlin/` is a package for Kotlin and Java, in the JVM from Java 11 on: Gradle takes it from the repository and compiles it with CMake
+  ([how](docs/guide/kotlin.md)). A place counts what `String` counts, a frame is a copy, and what an app may do wrong is an exception. `Raw`
+  has all the functions of the headers. The build for Android is there too, and nobody has tried it yet.
 - `python/` is a package for Python 3.11 or later: `pip install "blinky-editor @ git+https://github.com/Osmait/blinky#subdirectory=python"` compiles it with
   the C compiler that is there, and nothing else ([how](docs/guide/python.md)). A place counts what `str` counts, a frame is a copy, and
   what an app may do wrong is an exception. `blinky.raw` has all the functions of the headers.

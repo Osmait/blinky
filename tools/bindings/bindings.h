@@ -37,6 +37,7 @@ typedef struct bind_item {
     const char *comment; // Lines that end in `\n`, without the bars. It may be empty.
     bind_kind kind;
     uint32_t fields_count;
+    uint32_t header; // Which one of the ones that were read, from zero.
     char name[BIND_NAME_MAX];
     bind_variable answer;
     bind_variable fields[BIND_FIELDS_MAX]; // Or arguments.
@@ -45,6 +46,23 @@ typedef struct bind_item {
 /// Adds what a header declares after the items that there are already, whose names it may use, and
 /// answers how many there are. The items live until the end of the program.
 uint32_t bind_read(const char *header, bind_item *items, uint32_t count, uint32_t items_max);
+
+bool bind_is_same(const char *a, const char *b);
+/// By its name, or it ends the program.
+const bind_item *bind_item_of(const bind_item *items, uint32_t count, const char *name);
+
+/// Numbers that go together, which an app says by their name.
+typedef struct bind_list {
+    const char *prefix;
+    const char *name;
+    const char *comment;
+    bool is_flags;
+} bind_list;
+
+extern const bind_list bind_lists[];
+extern const uint32_t bind_lists_count;
+/// The name of a number in a list, or NULL if it is not of that one.
+const char *bind_list_name(const bind_list *list, const bind_item *item);
 
 /// A file that is being written.
 typedef struct bind_output {
@@ -60,3 +78,12 @@ void bind_add_number(bind_output *self, int64_t number);
 void bind_python_raw(bind_output *self, const bind_item *items, uint32_t count);
 /// `python/src/blinky/_names.py`: the lists of numbers that an app says by their name.
 void bind_python_names(bind_output *self, const bind_item *items, uint32_t count);
+
+/// `Names.kt`: the same lists, as enums.
+void bind_kotlin_names(bind_output *self, const bind_item *items, uint32_t count);
+/// `Raw.kt`: the numbers and the functions, with addresses.
+void bind_kotlin_raw(bind_output *self, const bind_item *items, uint32_t count);
+/// `RawStructs.kt`: where each field is, by its place in the table of `raw.c`.
+void bind_kotlin_structs(bind_output *self, const bind_item *items, uint32_t count);
+/// `kotlin/native/raw.c`: what JNI needs for both.
+void bind_kotlin_native(bind_output *self, const bind_item *items, uint32_t count);

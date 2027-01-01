@@ -158,6 +158,17 @@ the C ([how](docs/guide/swift.md)).
 pip install "blinky-editor @ git+https://github.com/Osmait/blinky#subdirectory=python"
 ```
 
+**With Kotlin or Java**, in the JVM: [In Kotlin and Java](docs/guide/kotlin.md). In `settings.gradle.kts`:
+
+```kotlin
+sourceControl {
+    gitRepository(uri("https://github.com/Osmait/blinky.git")) {
+        producesModule("io.github.osmait:blinky")
+        rootDir = "kotlin"
+    }
+}
+```
+
 **In a web page** it is a module of WebAssembly with its JavaScript: [In a web page](docs/guide/web.md).
 
 | Where | What is known |

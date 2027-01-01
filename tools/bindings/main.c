@@ -16,6 +16,7 @@
 
 #define PATH_SIZE_BYTES_MAX 4096U
 #define ITEMS_MAX 2048U
+#define KOTLIN "kotlin/src/main/kotlin/io/github/osmait/blinky/"
 
 _Noreturn void bind_stop(const char *reason, const char *detail) {
     (void)fprintf(stderr, "bindings: %s: %.*s\n", reason, (int)strcspn(detail, "\n"), detail);
@@ -100,6 +101,27 @@ int main(int argument_count, char **arguments) {
             "\"\"\"Written by `tools/bindings` from `include/blinky.h`. Do not edit it.\"\"\"\n\n"
             "from enum import IntEnum, IntFlag\n",
             bind_python_names},
+        {KOTLIN "Names.kt",
+            "// Written by `tools/bindings` from `include/blinky.h`. Do not edit it.\n"
+            "package io.github.osmait.blinky\n",
+            bind_kotlin_names},
+        {KOTLIN "Raw.kt",
+            "// Written by `tools/bindings` from `include/`. Do not edit it.\n"
+            "@file:Suppress(\"ktlint\")\n\npackage io.github.osmait.blinky\n\n",
+            bind_kotlin_raw},
+        {KOTLIN "RawStructs.kt",
+            "// Written by `tools/bindings` from `include/`. Do not edit it.\n"
+            "@file:Suppress(\"ktlint\", \"ClassName\")\n\npackage io.github.osmait.blinky\n",
+            bind_kotlin_structs},
+        {"kotlin/native/raw.c",
+            "// Written by `tools/bindings` from `include/`. Do not edit it.\n"
+            "// clang-format off\n"
+            "#include \"native.h\"\n#include \"raw.h\"\n\n#define BLK_UNSTABLE\n#include "
+            "<blinky.h>\n"
+            "#include <blinky_large.h>\n#include <blinky_lsp.h>\n#include <blinky_together.h>\n"
+            "#include <blinky_vim.h>\n\n#include <jni.h>\n\n#include <stddef.h>\n"
+            "#include <stdint.h>\n\n",
+            bind_kotlin_native},
     };
     static bind_item items[ITEMS_MAX];
     static bind_output output;
@@ -113,7 +135,9 @@ int main(int argument_count, char **arguments) {
     for (size_t index = 0; index < sizeof(headers) / sizeof(headers[0]); index += 1) {
         const char *header = file_read(root, headers[index]);
         if (header == NULL) bind_stop("cannot read", headers[index]);
+        const uint32_t before = count;
         count = bind_read(header, items, count, ITEMS_MAX);
+        for (uint32_t item = before; item < count; item += 1) items[item].header = (uint32_t)index;
     }
     if (given == 3) {
         const char *header = file_read(".", arguments[first + 2]);

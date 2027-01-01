@@ -35,10 +35,10 @@ Checks: >
   -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
   -portability-avoid-pragma-once
 WarningsAsErrors: '*'
-HeaderFilterRegex: '/(bridge|python|src|modules/large|modules/lsp|modules/together|modules/treesitter|web|examples|tests|tools|include)/'
+HeaderFilterRegex: '/(bridge|kotlin|python|src|modules/large|modules/lsp|modules/together|modules/treesitter|web|examples|tests|tools|include)/'
 ExcludeHeaderFilterRegex: '/modules/treesitter/(names|config)\.h$'
 CheckOptions:
-  misc-include-cleaner.IgnoreHeaders: 'asm-generic/.*;sys/poll\.h;MacOSX[0-9.]*\.sdk/usr/include/.*;python3\.[0-9]+/.*'
+  misc-include-cleaner.IgnoreHeaders: 'asm-generic/.*;sys/poll\.h;MacOSX[0-9.]*\.sdk/usr/include/.*;python3\.[0-9]+/.*;.*/jni_md\.h'
   bugprone-unused-return-value.CheckedReturnTypes: '^bk_result$'
   readability-braces-around-statements.ShortStatementLines: '2'
   readability-function-size.LineThreshold: '70'

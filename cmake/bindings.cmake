@@ -4,7 +4,8 @@
 if(CMAKE_SYSTEM_NAME STREQUAL "Generic")
   return()
 endif()
-blinky_program(bindings tools/bindings/main.c tools/bindings/python.c tools/bindings/read.c)
+blinky_program(bindings tools/bindings/main.c tools/bindings/kotlin.c tools/bindings/lists.c
+  tools/bindings/python.c tools/bindings/read.c)
 target_include_directories(bindings PRIVATE tools/bindings)
 set(bindings_folders "${PROJECT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}")
 add_custom_target(bindings_write COMMAND bindings ${bindings_folders} VERBATIM)

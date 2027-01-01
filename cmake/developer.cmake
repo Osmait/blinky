@@ -32,6 +32,27 @@ if sys.version_info >= (3, 11): print(sysconfig.get_path('include'), end='')"
   set(python_headers "${headers}" PARENT_SCOPE)
 endfunction()
 
+# A JDK of 11 or later, for `kotlin/`: `java_home` is empty if there is none.
+function(blinky_java_find)
+  find_program(BLK_JAVAC javac HINTS ENV JAVA_HOME PATH_SUFFIXES bin)
+  set(home "")
+  if(BLK_JAVAC)
+    file(REAL_PATH "${BLK_JAVAC}" home)
+    cmake_path(GET home PARENT_PATH home)
+    cmake_path(GET home PARENT_PATH home)
+    set(version "")
+    if(EXISTS "${home}/release" AND EXISTS "${home}/include/jni.h")
+      file(STRINGS "${home}/release" version REGEX "^JAVA_VERSION=")
+    endif()
+    # Java 8 says `1.8`.
+    string(REGEX MATCH "[0-9]+" version "${version}")
+    if(NOT version OR version LESS 11)
+      set(home "")
+    endif()
+  endif()
+  set(java_home "${home}" PARENT_SCOPE)
+endfunction()
+
 # The library of the sanitizer for addresses, which has to be there before a program of others that
 # loads ours.
 function(blinky_sanitizer_runtime result)

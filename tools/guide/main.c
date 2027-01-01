@@ -19,8 +19,8 @@
 #define LINE_BYTES_MAX 512U
 
 // Of any other one there is no test, and it is probably a mistake.
-static const char *const languages[] = {
-    "c", "js", "output", "cmake", "sh", "html", "zig", "go", "rust", "swift", "python", "toml"};
+static const char *const languages[] = {"c", "js", "output", "cmake", "sh", "html", "zig", "go",
+    "rust", "swift", "python", "kotlin", "java", "kts", "toml"};
 
 static _Noreturn void stop(const char *page, uint32_t line, const char *reason) {
     (void)fprintf(stderr, "%s:%u: %s\n", page, (unsigned)line, reason);

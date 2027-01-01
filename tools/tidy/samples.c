@@ -109,6 +109,10 @@ static const sample samples_of_places[] = {
     {NULL, "python/src/a.py", ""},
     {NULL, "python/src/a.pyi", ""},
     {NULL, "examples/python/a.py", ""},
+    {NULL, "kotlin/src/a.kt", ""},
+    {NULL, "kotlin/build.gradle.kts", ""},
+    {NULL, "kotlin/src/test/java/A.java", ""},
+    {NULL, "examples/kotlin/a.kt", ""},
     {NULL, "tests/samples/recursion.c", ""},
     {NULL, "tests/outside/main.c", ""},
     {"dead_file", "tests/a.c", ""},
@@ -142,6 +146,12 @@ static const sample samples_of_places[] = {
     {"script_language", "src/a.pyi", ""},
     {"script_language", "python/a.sh", ""},
     {"script_language", "python/a.js", ""},
+    {"script_language", "python/a.kt", ""},
+    {"script_language", "examples/a.kt", ""},
+    {"script_language", "tests/a.java", ""},
+    {"script_language", "build.gradle.kts", ""},
+    {"script_language", "kotlin/a.py", ""},
+    {"script_language", "kotlin/a.sh", ""},
 };
 
 static const sample samples_of_dependencies[] = {

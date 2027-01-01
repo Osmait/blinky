@@ -377,6 +377,7 @@ if(BLK_DEVELOPER)
   include(cmake/bridge.cmake)
   include(cmake/bindings.cmake)
   include(cmake/python.cmake)
+  include(cmake/kotlin.cmake)
   # One build is enough, and this is the one that sees who touches what it may not.
   if(BLK_SANITIZERS MATCHES "address" AND NOT BLK_SANITIZERS MATCHES "fuzzer")
     include(cmake/grown.cmake)
