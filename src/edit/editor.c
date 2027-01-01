@@ -192,7 +192,7 @@ void bk_editor_letters_look(bk_editor *editor, uint32_t index, bk_selection sele
                                : bk_editor_spot_whole(editor, selection.anchor);
     const bool is_whole = bk_spot_is_same(place, selection.place) &&
                           bk_spot_is_same(anchor, selection.anchor);
-    editor->cursors.is_gone[index] = is_whole ? 0U : 1U;
+    editor->cursors.is_gone[index] = (uint8_t)(is_whole ? 0U : 1U);
 }
 
 bk_selection bk_editor_letters_keep(

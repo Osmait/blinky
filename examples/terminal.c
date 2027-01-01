@@ -3060,7 +3060,7 @@ static bool drag_tick(app *self) {
     int64_t right = 0;
     drag_ways(self, &down, &right);
     // As many parts of the screen to a side as down, which are more columns than rows.
-    const int64_t columns = self->columns / drag_rows_each_second(self);
+    const int64_t columns = (int64_t)(self->columns / drag_rows_each_second(self));
     if (!screen_move(self, down, right * (columns > 1 ? columns : 1))) return false;
     drag_select(self);
     return true;
