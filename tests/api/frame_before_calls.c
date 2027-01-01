@@ -401,9 +401,11 @@ static void folds_press_do(before_app *self, const before_choice *choice, before
     before_did(answer, blk_folds_press_do(self->folds, &press));
 }
 
-// An app that goes to a place opens the fold that has it.
+// An app that goes to a place opens the fold that has it. By chance alone there is hardly ever one.
 static void folds_reveal(before_app *self, const before_choice *choice, before_answer *answer) {
     folds_ready(self);
+    const blk_folds_command all = {.size = sizeof(all), .kind = BLK_FOLDS_DO_FOLD_ALL};
+    if (choice->of[1] % 4U != 0) (void)blk_folds_do(self->folds, &all);
     const uint64_t place = before_place(self, choice->of[0]);
     const blk_selection one = {.anchor = place, .cursor = place};
     const blk_result selected = blk_editor_select(self->world.editor, &one, 1, NULL);
