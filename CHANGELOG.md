@@ -2049,6 +2049,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   `blk_vim_escape`, `blk_vim_wait_end`, `blk_vim_map`, `blk_vim_unmap`, `blk_vim_option_get` and `blk_folds_restore`.
 - **Vim**: a key that would write while something else is writing, as a BLK_FINDING_REPLACE_ALL in steps, says "Something else is writing in
   the text". It said "Too many changes for one step of undo".
+- The header and the guide say what a `\r` at the end of a text does in a document of `\r\n`: where a line ends it is half of the break
+  that is there, and nothing is written, as in Monaco. An app of a terminal, where Enter is a `\r`, gives a `\n`.
 
 ## 0.8: language servers
 

@@ -308,7 +308,8 @@ static bool line_ends_at(const bk_document *document, const edit_line_end *done,
 }
 
 // What an edit writes. A `\r` before the end of a line is half of its `\r\n`, as servers of the LSP
-// send it, and not one more line.
+// send it, and not one more line. Monaco does it with every edit, also of who types, and at the end
+// of the text, where there is no other half: the sessions `lines breaks` of `cursor.jsonl`.
 static uint64_t edit_text_bytes(
     const bk_document *document, const blk_edit *edit, const edit_line_end *done) {
     BK_ASSERT(edit->text != NULL || edit->text_bytes == 0);

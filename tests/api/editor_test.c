@@ -891,6 +891,62 @@ static blk_snippet_state state_of(const world *self) {
     return state;
 }
 
+// As the header says of `blk_document_edit`: where a line ends in a document of Windows, a `\r` at
+// the end of what goes in is half of the break that is there. Monaco does it with every edit, also
+// of who types, and with the keyboard each letter goes in alone. A snippet writes the break of the
+// document, and is not one of them.
+static void a_return_where_a_line_ends(void) {
+    static const struct {
+        const char *text;
+        uint64_t at;
+        const char *given;
+        const char *with_lf;
+        const char *with_crlf;
+        const char *with_keys; // Also with `\r\n`.
+        const char *with_snippet;
+    } rows[] = {
+        {"a", 1, "one\r", "aone\n", "aone", "aone", "aone\n"},
+        {"a\nb", 1, "one\r", "aone\n\nb", "aone\nb", "aone\nb", "aone\n\nb"},
+        {"a\nb", 1, "one\rtwo\r", "aone\ntwo\n\nb", "aone\ntwo\nb", "aonetwo\nb", "aone\ntwo\n\nb"},
+        {"a\nb", 1, "\r", "a\n\nb", "a\nb", "a\nb", "a\n\nb"},
+        {"a\nb", 0, "one\r", "one\na\nb", "one\na\nb", "one\na\nb", "one\na\nb"},
+        {"a\nb", 1, "one\n", "aone\n\nb", "aone\n\nb", "aone\n\nb", "aone\n\nb"},
+        {"a\nb", 1, "one\r\n", "aone\n\nb", "aone\n\nb", "aone\n\nb", "aone\n\nb"},
+    };
+    enum { TYPES, PRESSES, PASTES, EDITS, EDITS_TEXT, SNIPPET, WAYS };
+    const uint32_t rows_count = sizeof(rows) / sizeof(rows[0]);
+    for (uint32_t index = 0; index < rows_count * 2U * WAYS; index += 1) {
+        const uint32_t row = index / (WAYS * 2U);
+        const uint32_t way = index % WAYS;
+        const bool is_windows = index / WAYS % 2U == 1;
+        const char *given = rows[row].given;
+        world self;
+        world_open(&self, rows[row].text);
+        if (is_windows) {
+            const uint32_t newline = BLK_NEWLINE_CRLF;
+            TEST_CHECK(blk_document_newline_set(self.document, newline, 0, NULL) == BLK_OK);
+        }
+        const blk_selection place = {.anchor = rows[row].at, .cursor = rows[row].at};
+        TEST_CHECK(blk_editor_select(self.editor, &place, 1, NULL) == BLK_OK);
+        const blk_edit edit = {.start = rows[row].at,
+            .end = rows[row].at,
+            .text = letters(given),
+            .text_bytes = strlen(given)};
+        const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+        const blk_snippet snippet = snippet_of(given);
+        if (way == TYPES) (void)run_with(&self, BLK_DO_TYPE, 0, given);
+        if (way == PRESSES) (void)run_with(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, given);
+        if (way == PASTES) (void)run_with(&self, BLK_DO_PASTE, 0, given);
+        if (way == EDITS) (void)blk_editor_edit(self.editor, &edit, 1, NULL);
+        if (way == EDITS_TEXT) (void)blk_document_edit(self.document, &command, NULL);
+        if (way == SNIPPET) (void)blk_editor_snippet(self.editor, &snippet, NULL);
+        const char *expected = is_windows ? rows[row].with_crlf : rows[row].with_lf;
+        if (is_windows && way == PRESSES) expected = rows[row].with_keys;
+        text_is(&self, way == SNIPPET ? rows[row].with_snippet : expected);
+        world_close(&self);
+    }
+}
+
 static void a_snippet_goes_in(void) {
     world self;
     world_open(&self, "()");
@@ -1860,6 +1916,7 @@ int main(void) {
         TEST_CASE(what_was_asked_before_a_paste_waits),
         TEST_CASE(a_sequence_ends_with_its_editor),
         TEST_CASE(occurrences_and_find),
+        TEST_CASE(a_return_where_a_line_ends),
         TEST_CASE(a_snippet_goes_in),
         TEST_CASE(a_transform_is_in_no_step_of_the_app),
         TEST_CASE(a_transform_goes_with_what_was_typed),

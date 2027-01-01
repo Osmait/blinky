@@ -38,6 +38,9 @@ static void command_do(const app *self, uint32_t kind, uint32_t flags, const cha
 A letter is `BLK_DO_TYPE` with `BLK_HOW_KEYBOARD`, which is what closes brackets and indents after Enter. Enter is a `\n`
 that is typed, and Tab is `BLK_DO_TAB`. A word that is typed is one step of undo.
 
+**In a terminal**, Enter and each line break of a paste come as `\r`. Change each one for a `\n` before you give the text. In a
+file of Windows, a `\r` that goes in at the end of a line is taken as half of the `\r\n` that is there, and nothing is written.
+
 With an editor, undo is `BLK_DO_UNDO` and `BLK_DO_REDO`, and not `blk_document_undo`: the editor also gives back the
 cursors and selections, if it has the keyboard. Say that with `blk_editor_focus_set`.
 
