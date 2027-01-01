@@ -79,8 +79,12 @@ static void typing_keep(bk_editor *editor) {
     const bk_moves moves = {.reader = &reader, .tab_size = 1};
     for (uint32_t index = 0; index < cursors->count; index += 1) {
         const bk_executor *executor = &editor->executor;
-        if (index < executor->commands_count && executor->commands[index].count > 0) continue;
+        const bool has_command = index < executor->commands_count;
+        if (has_command && executor->commands[index].count > 0) continue;
         bk_selection kept = bk_cursor_selection(&cursors->cursors[index]);
+        const bool is_carried = has_command && executor->commands[index].is_follower;
+        bk_editor_letters_look(
+            editor, index, is_carried ? executor->commands[index].tracked : kept);
         kept.anchor.column = bk_moves_units(&moves, kept.anchor);
         kept.place.column = bk_moves_units(&moves, kept.place);
         cursors->next[index] = bk_cursor_of(kept);
@@ -123,6 +127,9 @@ bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind) {
             after.anchor = bk_editor_spot_of_units(editor, after.anchor);
             after.place = bk_editor_spot_of_units(editor, after.place);
         }
+        // Without edits of its own, where it is may be another text by now.
+        const bool has_edits = has_command && editor->executor.commands[index].count > 0;
+        if (!has_edits) after = bk_editor_letters_keep(editor, index, after);
         bk_cursors_next_add(cursors, bk_cursor_of(after));
     }
     if (is_mine) {

@@ -49,6 +49,7 @@
 #include "text/change.h"
 #include "text/document.h"
 #include "text/edit.h"
+#include "text/graphemes.h"
 #include "text/positions.h"
 #include "text/reader.h"
 
@@ -168,6 +169,41 @@ bk_spot bk_editor_spot_valid(const bk_editor *editor, bk_spot spot) {
     while (!bk_reader_is_place(&reader, (uint64_t)start + spot.column)) spot.column -= 1;
     BK_ASSERT(spot.column < bytes);
     return spot;
+}
+
+bk_spot bk_editor_spot_whole(const bk_editor *editor, bk_spot spot) {
+    BK_ASSERT(editor->document != NULL);
+    if (spot.column == 0) return spot;
+    const bk_reader reader = bk_document_reader(editor->document);
+    const uint32_t line = bk_line_start(&reader, spot.line).of[BK_SUM_BYTES];
+    const uint32_t start = bk_grapheme_start_near(&reader, (bk_byte){line + spot.column}).at;
+    BK_ASSERT(start >= line); // A line break is always a letter by itself.
+    BK_ASSERT(start - line <= spot.column);
+    spot.column = start - line;
+    return spot;
+}
+
+void bk_editor_letters_look(bk_editor *editor, uint32_t index, bk_selection selection) {
+    BK_ASSERT(index < editor->cursors.count);
+    BK_ASSERT(editor->cursors.is_gone != NULL);
+    const bk_spot place = bk_editor_spot_whole(editor, selection.place);
+    const bk_spot anchor = bk_selection_is_empty(&selection)
+                               ? place
+                               : bk_editor_spot_whole(editor, selection.anchor);
+    const bool is_whole = bk_spot_is_same(place, selection.place) &&
+                          bk_spot_is_same(anchor, selection.anchor);
+    editor->cursors.is_gone[index] = is_whole ? 0U : 1U;
+}
+
+bk_selection bk_editor_letters_keep(
+    const bk_editor *editor, uint32_t index, bk_selection selection) {
+    BK_ASSERT(index < editor->cursors.count);
+    BK_ASSERT(editor->cursors.is_gone[index] <= 1U);
+    if (editor->cursors.is_gone[index] != 0) return selection;
+    const bool is_empty = bk_selection_is_empty(&selection);
+    selection.place = bk_editor_spot_whole(editor, selection.place);
+    selection.anchor = is_empty ? selection.place : bk_editor_spot_whole(editor, selection.anchor);
+    return selection;
 }
 
 bk_spot bk_editor_spot_of_units(const bk_editor *editor, bk_spot spot) {
@@ -297,6 +333,7 @@ static bk_spot editor_row_spot(const bk_moves *moves, bk_do_kind kind, bk_spot p
         const uint32_t units = bk_moves_units(
             moves, (bk_spot){.line = place.line, .column = bytes});
         spot.column = bk_moves_column_of_units(moves, place.line, (units / 2U) + (units % 2U));
+        spot = bk_moves_whole_spot(moves, spot);
     } else if (kind == BK_DO_ROW_END || kind == BK_DO_LINE_END) {
         spot.column = bytes;
     } else if (kind == BK_DO_ROW_LAST_TEXT) {

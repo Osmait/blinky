@@ -123,6 +123,9 @@ function session(seed) {
 			const jump = (many || Math.round(view.getLineLength(p.lineNumber) / 2)) - 1, content = view.getLineContent(p.lineNumber);
 			return jump > 0 && /^[\udc00-\udfff\p{M}\p{Emoji_Modifier}\u200d]/u.test(content.slice(Math.max(0, p.column - 1 + side * jump)));
 		});
+		// A letter may have several code points, and the center may be between two of them.
+		const isCenterInside = () => view.getCursorStates().some(({ viewState: { position: p } }) =>
+			/^[\p{M}\p{Emoji_Modifier}\u200d]/u.test(view.getLineContent(p.lineNumber).slice(p.column - 1)));
 		for (let turn = 0; turn < 30; turn++) {
 			const kept = recorded.steps.length;
 			const name = pick(bag);
@@ -174,7 +177,7 @@ function session(seed) {
 				// It fails when it asks for a line that does not exist.
 				try { navigation[name].runCoreEditorCommand(view, args); } catch { recorded.steps.length = kept; ended(step); return; }
 			}
-			if (isBroken()) { recorded.steps.length = kept; ended(step); return; }
+			if (isBroken() || (step[1] === 'wrappedLineColumnCenter' && isCenterInside())) { recorded.steps.length = kept; ended(step); return; }
 			recorded.steps.push(step);
 			if (model.getValue() !== now) { now = model.getValue(); recorded.steps.push(['text', now]); }
 			// Which lines are hidden after an edit is not the same here: `docs/DIVERGENCES.md`. And Monaco may keep the area

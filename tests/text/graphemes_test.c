@@ -57,6 +57,9 @@ static void places_check(const bk_document *document, const char *text) {
             last = byte;
         }
         TEST_CHECK(bk_grapheme_start(&reader, (bk_byte){byte}).at == last);
+        TEST_CHECK(bk_grapheme_start_near(&reader, (bk_byte){byte}).at == last);
+        TEST_CHECK(bk_grapheme_before_near(&reader, (bk_byte){byte}).at ==
+                   bk_grapheme_before(&reader, (bk_byte){byte}).at);
         const uint32_t expected = starts[byte] ? last_before : last;
         TEST_CHECK(bk_grapheme_before(&reader, (bk_byte){byte}).at == expected);
         // The same for a text that is not of a document.
@@ -114,6 +117,13 @@ static void a_text_made_on_purpose_has_a_limit(void) {
         const uint32_t after = bk_grapheme_after(&reader, (bk_byte){0}).at;
         TEST_CHECK(after > 0);
         TEST_CHECK(after <= BK_GRAPHEME_LOOK_BYTES_MAX + 4U);
+        // Near its start the place inside of a letter goes there, and far from it nobody knows.
+        TEST_CHECK(bk_grapheme_start_near(&reader, (bk_byte){4}).at == 0);
+        TEST_CHECK(bk_grapheme_start_near(&reader, (bk_byte){BK_GRAPHEME_NEAR_BYTES - 4U}).at <
+                   BK_GRAPHEME_NEAR_BYTES - 4U);
+        TEST_CHECK(bk_grapheme_start_near(&reader, (bk_byte){400004}).at == 400004);
+        const uint32_t near = bk_grapheme_before_near(&reader, (bk_byte){400000}).at;
+        TEST_CHECK(part == 0 ? near == 399992 : near < 400000);
         TEST_CHECK(bk_document_destroy(document) == BK_OK);
     }
 }

@@ -183,6 +183,7 @@ SORT_LINES: a cursor goes away
 SORT_LINES down: a cursor goes away
 TRANSPOSE: a cursor goes away
 TRANSPOSE: the order of the cursors
+CARET_LEFT: the order of the cursors
 TRANSPOSE_LETTERS: a cursor goes away
 TRANSPOSE_LETTERS: the order of the cursors
 BLOCK_COMMENT: a cursor goes away
@@ -209,3 +210,9 @@ BRACKET_REMOVE: the order of the cursors
 [one command writes in all the text, and the other cursors keep the places that they had]
 INDENTATION_TO_SPACES: a cursor goes away
 INDENTATION_TO_TABS: a cursor goes away
+
+[Backspace takes the last part of a letter, an accent or the second half of a flag, as `getLeftDeleteOffset`]
+DELETE_LEFT: a letter that is cut
+
+[what is found is the text that is looked for, also an `e` without its accent]
+MOVE_NEXT_MATCH: a cursor inside of a letter

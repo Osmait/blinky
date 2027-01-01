@@ -439,6 +439,40 @@ static const many_case many_cases[] = {
         {{0, 0}, {4, 4}, {8, 8}}, {{0, 0}, {8, 8}, {12, 12}}, false},
 };
 
+#define FLAG "\xF0\x9F\x87\xA9\xF0\x9F\x87\xB4" // Two code points, of two units of UTF-16 each.
+#define ACUTE "e\xCC\x81"
+#define THAI "\xE0\xB8\x99\xE0\xB9\x89\xE0\xB8\xB3" // One letter of three code points.
+
+// A letter of several code points goes whole, and no cursor ends inside of one (#838).
+static const many_case letter_cases[] = {
+    {"a" FLAG "b", FLAG "ab", BK_DO_TRANSPOSE, 1, 1, {{1, 1}}, {{9, 9}}, false},
+    {"a" ACUTE "z", "az" ACUTE, BK_DO_TRANSPOSE, 1, 1, {{4, 4}}, {{5, 5}}, false},
+    {ACUTE "\na", "\n" ACUTE "a", BK_DO_TRANSPOSE, 1, 1, {{3, 3}}, {{4, 4}}, false},
+    {"a" FLAG "b", FLAG "ab", BK_DO_TRANSPOSE_LETTERS, 1, 1, {{1, 1}}, {{9, 9}}, false},
+    {"a" FLAG "b", FLAG "ab", BK_DO_CARET_RIGHT, 1, 1, {{0, 1}}, {{8, 9}}, false},
+    {"a" FLAG "b", "ab" FLAG, BK_DO_CARET_LEFT, 1, 1, {{9, 10}}, {{1, 2}}, false},
+    // The column of a cursor is in the middle of a letter of the line where it goes.
+    {"ab\n" FLAG " c", FLAG " c", BK_DO_DELETE_LINES, 1, 1, {{2, 2}}, {{0, 0}}, false},
+    {"ab\n" THAI, THAI, BK_DO_DELETE_LINES, 1, 1, {{1, 1}}, {{0, 0}}, false},
+    {"ab\n" FLAG " c", "ab\n" FLAG " c", BK_DO_ADD_TO_BOTTOM, 1, 2, {{2, 2}}, {{2, 2}, {3, 3}},
+        false},
+    {FLAG " c\nab", FLAG " c\nab", BK_DO_ADD_TO_TOP, 1, 2, {{13, 13}}, {{13, 13}, {0, 0}}, false},
+    // The first line has nowhere to go, and another one comes in its place.
+    {"ab\n" FLAG " c", FLAG " c\nab", BK_DO_MOVE_LINES, 2, 2, {{2, 2}, {12, 12}}, {{0, 0}, {9, 9}},
+        false},
+    // And so may be half of a line.
+    {"ab" FLAG "cd", "ab" FLAG "cd", BK_DO_ROW_CENTER, 1, 1, {{0, 0}}, {{2, 2}}, false},
+    {"ab" FLAG "cd", "ab" FLAG "cd", BK_DO_RIGHT_HALF, 1, 1, {{0, 0}}, {{10, 10}}, false},
+    // One letter that is three in capitals, with two marks over it.
+    {"\xCE\x90"
+     "a",
+        "\xCE\x99\xCC\x88\xCC\x81"
+        "A",
+        BK_DO_CASE, 1, 1, {{2, 2}}, {{0, 0}}, false},
+    // One that an app puts inside of a letter stays, where nothing moves it.
+    {FLAG "\n", FLAG "\n", BK_DO_ADD_TO_BOTTOM, 1, 2, {{4, 4}}, {{4, 4}, {9, 9}}, false},
+};
+
 static bk_selection many_selection(const bk_reader *reader, const uint32_t bytes[2]) {
     return (bk_selection){
         .anchor = bk_spot_at(reader, bytes[0]), .place = bk_spot_at(reader, bytes[1])};
@@ -476,6 +510,12 @@ static void many_run(const many_case *one) {
 static void several_selections_change_their_own_lines(void) {
     for (uint32_t at = 0; at < sizeof(many_cases) / sizeof(many_cases[0]); at += 1) {
         many_run(&many_cases[at]);
+    }
+}
+
+static void a_letter_of_several_code_points_goes_whole(void) {
+    for (size_t at = 0; at < sizeof(letter_cases) / sizeof(letter_cases[0]); at += 1) {
+        many_run(&letter_cases[at]);
     }
 }
 
@@ -747,6 +787,7 @@ int main(void) {
         TEST_CASE(one_selection_is_sorted_once),
         TEST_CASE(letters_and_edges),
         TEST_CASE(several_selections_change_their_own_lines),
+        TEST_CASE(a_letter_of_several_code_points_goes_whole),
         TEST_CASE(any_order_of_the_selections_does_the_same),
         TEST_CASE(a_line_is_copied_once),
         TEST_CASE(a_line_is_duplicated_once),

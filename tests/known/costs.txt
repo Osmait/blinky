@@ -141,16 +141,12 @@ TAB | a line of blanks | many from the end | action
 TAB | a line of blanks | many | action
 TRANSPOSE | a line of a word | many by turns | action
 TRANSPOSE | a line of blanks | many by turns | action
-TRANSPOSE | a line of flags | many by turns | action
 TRANSPOSE | a line of pairs | many by turns | action
 TRANSPOSE | a line of words | many by turns | action
 TRANSPOSE | code | many by turns | action
 TRANSPOSE | lines of blanks | many by turns | action
 TRANSPOSE | three lines of blanks | many by turns | action
 TRANSPOSE | three lines of words | many by turns | action
-TRANSPOSE_LETTERS | a line of flags | many by turns | action
-TRANSPOSE_LETTERS | a line of flags | many from the end | action
-TRANSPOSE_LETTERS | a line of flags | many | action
 UP selecting | three lines of blanks | many by turns | action
 UP selecting | three lines of blanks | many from the end | action
 UP selecting | three lines of blanks | many selections | action

@@ -24,6 +24,8 @@
 #define UNDO_MAX 8U
 #define APP_TAG 7U
 #define NAME_MAX 128U
+#define CHANGES_MAX 64U
+#define LETTERS_MAX 20U // Of a text that is made of them, with at most 11 bytes each.
 
 typedef enum every_rule {
     RULE_CURSORS, // No cursor goes away, unless the text between it and another one did.
@@ -37,12 +39,17 @@ typedef enum every_rule {
     RULE_ORDER_FAR,
     RULE_ALONE_FAR,
     RULE_STEP, // What it writes after an edit of the app is not in the step of undo of the app.
+    // A letter as a person sees it may have several code points. With each cursor between two of
+    // them, the command leaves each one between two, and no edit starts or ends inside of one.
+    RULE_INSIDE,
+    RULE_CUT,
     RULES,
 } every_rule;
 
 static const char *const rule_names[RULES] = {"a cursor goes away", "the order of the cursors",
     "two cursors in a line", "undo and redo", "a cursor that is alone", "a far cursor goes away",
-    "the order of far cursors", "a far cursor that is alone", "the step of the app"};
+    "the order of far cursors", "a far cursor that is alone", "the step of the app",
+    "a cursor inside of a letter", "a letter that is cut"};
 
 typedef struct every_case {
     uint8_t text[TEXT_MAX];
@@ -62,6 +69,8 @@ typedef struct every_end {
     blk_result done;
     bool is_edited;
     uint32_t apart; // How many of the cursors have some text between them, after it.
+    bool is_inside; // See RULE_INSIDE and RULE_CUT.
+    bool is_cut;
 } every_end;
 
 static bool is_place(const every_case *self, uint32_t at) {
@@ -213,17 +222,94 @@ static bool undo_is_right(command_world *self, const every_end *end) {
     return command_seen_is_text(&now, &end->after) && is_same_set(&now, &end->after);
 }
 
+/// Which places of a text are between two letters, as a person sees them.
+typedef struct every_letters {
+    bool is_between[COMMAND_TEXT_BYTES + 1U];
+} every_letters;
+
+static void letters_see(const command_world *self, every_letters *letters) {
+    const blk_text *text = blk_document_text(self->document);
+    const uint64_t end = blk_text_end(text).byte;
+    *letters = (every_letters){.is_between = {true}};
+    uint64_t at = 0;
+    while (at < end) {
+        uint64_t next = 0;
+        TEST_CHECK(blk_text_grapheme_after(text, at, &next) == BLK_OK);
+        TEST_CHECK(next > at && next <= COMMAND_TEXT_BYTES);
+        letters->is_between[next] = true;
+        at = next;
+    }
+}
+
+static bool letters_have(const every_letters *letters, const command_seen *seen) {
+    bool is_right = true;
+    for (uint32_t at = 0; at < seen->selections_count; at += 1) {
+        const blk_selection one = seen->selections[at];
+        is_right = is_right && letters->is_between[one.anchor] && letters->is_between[one.cursor];
+    }
+    return is_right;
+}
+
+/// An accent that is not over a letter, as one after a blank. There what is written before it joins
+/// it, and for who looks for words it is a letter by itself: nobody writes one, so these two rules
+/// are not of such a text.
+static bool has_mark_alone(const command_seen *seen) {
+    for (uint64_t at = 0; at + 1U < seen->text_bytes; at += 1) {
+        const bool is_mark = seen->text[at] == 0xCCU && seen->text[at + 1U] == 0x81U;
+        const uint8_t before = at == 0 ? 0 : seen->text[at - 1U];
+        if (is_mark && (before < 'a' || before > 'z')) return true;
+    }
+    return false;
+}
+
+/// Whether a place of the change `at` is inside of a letter of the text before the command. Each
+/// change has the places of its own moment, after the ones before it. One in what the same command
+/// wrote is not of that text.
+static bool cuts_before(
+    const every_letters *before, const blk_change *changes, uint32_t at, uint64_t place) {
+    while (at > 0) {
+        at -= 1;
+        const blk_change *one = &changes[at];
+        if (place <= one->start.byte) continue;
+        if (place < one->end_new.byte) return false;
+        place = place - one->end_new.byte + one->end_old.byte;
+    }
+    return !before->is_between[place];
+}
+
+static void letters_check(const command_world *self, const every_letters *before, every_end *end) {
+    if (!letters_have(before, &end->before)) return;
+    static every_letters after;
+    letters_see(self, &after);
+    end->is_inside = !letters_have(&after, &end->after);
+    if (!end->is_edited || blk_document_changes_since(self->document) != end->before.version)
+        return;
+    blk_change changes[CHANGES_MAX];
+    const uint32_t count = blk_document_changes(self->document, changes, CHANGES_MAX);
+    for (uint32_t at = 0; at < count && at < CHANGES_MAX; at += 1) {
+        end->is_cut = end->is_cut || cuts_before(before, changes, at, changes[at].start.byte) ||
+                      cuts_before(before, changes, at, changes[at].end_old.byte);
+    }
+}
+
 /// The command over the cursors, in the order that is given. False if it leaves more than what is
 /// seen, or if it needed something first that did not go.
 static bool case_run(const every_case *self, const sweep_command *command,
     const blk_selection *selections, uint32_t count, every_end *end, bool *undo_is_good) {
+    *end = (every_end){.is_inside = false};
     command_world world;
     const blk_piece text = {.text = self->text, .text_bytes = self->text_bytes};
     TEST_CHECK(command_world_open(&world, text, self->language, ROOM_LIMITS, 0));
     TEST_CHECK(blk_editor_select(world.editor, selections, count, NULL) == BLK_OK);
+    // The cursors that the case has come back with some commands, as the ones of undo.
+    command_world_see(&world, &end->before);
+    static every_letters letters;
+    letters_see(&world, &letters);
+    const bool has_letters = letters_have(&letters, &end->before) && !has_mark_alone(&end->before);
     bool is_good = command_world_prepare(&world, command->kind) && is_fitting(&world);
     if (is_good) {
         command_world_see(&world, &end->before);
+        if (undo_is_good != NULL) letters_see(&world, &letters);
         blk_anchor anchors[COMMAND_CURSORS];
         const uint32_t cursors = end->before.selections_count;
         for (uint32_t at = 0; at < cursors; at += 1) {
@@ -242,6 +328,7 @@ static bool case_run(const every_case *self, const sweep_command *command,
         TEST_CHECK(
             !is_good || end->done == BLK_OK || command_seen_is_same(&end->before, &end->after));
         if (undo_is_good != NULL) {
+            if (is_good && has_letters) letters_check(&world, &letters, end);
             *undo_is_good = !end->is_edited || undo_is_right(&world, end);
         }
     }
@@ -332,6 +419,37 @@ static bool step_is_right(const every_case *self, const sweep_command *command) 
     return is_right;
 }
 
+/// A text where every second letter has several code points, and cursors only between two letters:
+/// for the rules of letters, which chance alone hardly ever gets to.
+static void letters_make(every_case *self, test_random *random) {
+    static const char *const letters[] = {"a", "b", "A", " ", "\t", "(", ".", "\xC3\x9F",
+        "\xC4\xB0", "\n", "\n", "\n", "e\xCC\x81", "\xF0\x9F\x87\xA9\xF0\x9F\x87\xB4",
+        "\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD", "\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7",
+        "\xE0\xB8\x99\xE0\xB9\x89\xE0\xB8\xB3", "\xE1\x84\x92\xE1\x85\xA1\xE1\x86\xAB"};
+    const uint32_t kinds = sizeof(letters) / sizeof(letters[0]);
+    *self = (every_case){.language = test_random_next(random) % 2U};
+    const uint32_t wanted = 1U + (test_random_next(random) % 3U);
+    const uint32_t count = 1U + (test_random_next(random) % LETTERS_MAX);
+    uint64_t places[LETTERS_MAX + 1U] = {0};
+    for (uint32_t at = 0; at < count; at += 1) {
+        const char *letter = letters[test_random_next(random) % kinds];
+        const uint32_t bytes = (uint32_t)strlen(letter);
+        (void)memcpy(&self->text[self->text_bytes], letter, bytes);
+        self->text_bytes += bytes;
+        places[at + 1U] = self->text_bytes;
+    }
+    uint32_t from = 0;
+    while (self->count < wanted && from <= count) {
+        const uint32_t first = from + (test_random_next(random) % (count - from + 1U));
+        uint32_t last = first + (test_random_next(random) % 3U);
+        if (last > count || test_random_next(random) % 2U == 0) last = first;
+        self->selections[self->count] = (blk_selection){
+            .anchor = places[first], .cursor = places[last]};
+        self->count += 1;
+        from = last + 1U;
+    }
+}
+
 static bool is_asked_for(const char *name) {
     const char *asked = getenv("BLINKY_EVERY_COMMAND");
     return asked != NULL && strcmp(asked, name) == 0;
@@ -390,6 +508,8 @@ static void case_check(
     const bool is_edited = end.is_edited;
     if (!undo_is_good) rule_broken(self, command, &end, RULE_UNDO, is_broken);
     if (!step_is_right(self, command)) rule_broken(self, command, &end, RULE_STEP, is_broken);
+    if (end.is_inside) rule_broken(self, command, &end, RULE_INSIDE, is_broken);
+    if (end.is_cut) rule_broken(self, command, &end, RULE_CUT, is_broken);
     if (end.done == BLK_OK) {
         if (is_edited && end.after.selections_count < end.apart) {
             rule_broken(
@@ -404,6 +524,20 @@ static void case_check(
         if (self->count > 1 && !is_edited && !alone_is_right(self, command, &end)) {
             rule_broken(self, command, &end, self->is_far ? RULE_ALONE_FAR : RULE_ALONE, is_broken);
         }
+    }
+}
+
+static void letters_rounds(
+    const sweep_command *command, uint32_t rounds, uint64_t seed, bool *is_broken) {
+    test_random random = {.state = seed};
+    for (uint32_t round = 0; round < rounds; round += 1) {
+        every_case one;
+        letters_make(&one, &random);
+        every_end end;
+        bool is_undone = false;
+        if (!case_run(&one, command, one.selections, one.count, &end, &is_undone)) continue;
+        if (end.is_inside) rule_broken(&one, command, &end, RULE_INSIDE, is_broken);
+        if (end.is_cut) rule_broken(&one, command, &end, RULE_CUT, is_broken);
     }
 }
 
@@ -527,6 +661,7 @@ static uint32_t commands_check(const every_asked *asked) {
             case_make(&one, &random);
             case_check(&one, command, &random, is_broken);
         }
+        if (is_mine) letters_rounds(command, asked->rounds, ~random.state, is_broken);
         for (uint32_t rule = 0; rule < RULES; rule += 1) {
             char name[NAME_MAX];
             name_make(name, command, (every_rule)rule);

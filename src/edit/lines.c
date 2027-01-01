@@ -20,6 +20,7 @@
 #include "rules/names.h"
 #include "text/document.h"
 #include "text/edit.h"
+#include "text/graphemes.h"
 #include "text/letters.h"
 #include "text/positions.h"
 #include "text/reader.h"
@@ -313,7 +314,9 @@ void bk_lines_edits_start(bk_editor *editor) {
     bk_document_group_close(editor->document);
     bk_executor_start(&editor->executor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        bk_executor_command(&editor->executor, lines_cursor(editor, index), BK_AFTER_END);
+        const bk_selection selection = lines_cursor(editor, index);
+        bk_executor_command(&editor->executor, selection, BK_AFTER_END);
+        bk_editor_letters_look(editor, index, selection);
     }
     bk_cursors_next_start(&editor->cursors);
 }
@@ -329,6 +332,9 @@ static void lines_valid_next(bk_editor *editor, bool is_units) {
                                     : bk_editor_spot_valid(editor, selection.anchor);
         selection.place = is_units ? bk_editor_spot_of_units(editor, selection.place)
                                    : bk_editor_spot_valid(editor, selection.place);
+        // A column of another line.
+        if (is_units) selection.anchor = bk_editor_spot_whole(editor, selection.anchor);
+        if (is_units) selection.place = bk_editor_spot_whole(editor, selection.place);
         cursors->next[index] = bk_cursor_of(selection);
     }
 }
@@ -352,7 +358,9 @@ bk_done bk_lines_edits_end(bk_editor *editor, bool is_units) {
     if (cursors->next_count == 0) {
         is_units = false;
         for (uint32_t index = 0; index < cursors->count; index += 1) {
-            bk_cursors_next_add(cursors, bk_cursor_of(bk_editor_followed(editor, &reader, index)));
+            const bk_selection followed = bk_editor_followed(editor, &reader, index);
+            const bk_selection whole = bk_editor_letters_keep(editor, index, followed);
+            bk_cursors_next_add(cursors, bk_cursor_of(whole));
         }
     }
     BK_ASSERT(cursors->next_count <= cursors->count_max);
@@ -1573,42 +1581,32 @@ static bk_done lines_join(bk_editor *editor, const bk_moves *moves) {
 
 // Moving letters ---------------------------------------------------------------------------------
 
-// Writes the letters from `from` to `to` of the text in the opposite order. Answers their bytes.
-static uint32_t lines_reversed(const bk_moves *moves, uint64_t from, uint64_t to, uint8_t *text) {
-    BK_ASSERT(from <= to);
-    BK_ASSERT(to - from <= 8U);
-    uint8_t letters[8];
-    const uint32_t bytes = (uint32_t)(to - from);
-    lines_copy(moves, from, to, letters);
-    uint32_t at = 0;
-    while (at < bytes) {
-        const uint32_t size = bk_utf8_letter_bytes(&letters[at], bytes - at);
-        for (uint32_t index = 0; index < size; index += 1)
-            text[bytes - at - size + index] = letters[at + index];
-        at += size;
-    }
-    return bytes;
+// The spot one letter to the left, without reading a whole line of flags for each cursor.
+static bk_spot lines_left_spot(const bk_moves *moves, bk_spot spot) {
+    if (spot.column == 0) return bk_moves_left_spot(moves, spot);
+    const uint32_t start = (uint32_t)lines_start(moves, spot.line.at);
+    const bk_byte place = {start + spot.column};
+    const uint32_t before = bk_grapheme_before_near(moves->reader, place).at;
+    BK_ASSERT(before >= start); // A line break is always a letter by itself.
+    BK_ASSERT(before < place.at);
+    return lines_spot(spot.line.at, before - start);
 }
 
-// The spot one letter to the left on its line, as one unit of UTF-16 is for Monaco.
-static bk_spot lines_letter_left(const bk_moves *moves, bk_spot spot) {
-    BK_ASSERT(spot.column > 0);
-    const uint64_t byte = bk_spot_byte(moves->reader, spot);
-    bk_letters letters = bk_letters_open(moves->reader, (bk_byte){(uint32_t)byte});
-    uint32_t point = 0;
-    (void)bk_letters_back(&letters, &point);
-    BK_ASSERT(letters.place.at < byte);
-    return lines_spot(spot.line.at, spot.column - (uint32_t)(byte - letters.place.at));
-}
-
-static bk_spot lines_letter_right(const bk_moves *moves, bk_spot spot) {
-    BK_ASSERT(spot.column < lines_bytes(moves, spot.line.at));
-    const uint64_t byte = bk_spot_byte(moves->reader, spot);
-    bk_letters letters = bk_letters_open(moves->reader, (bk_byte){(uint32_t)byte});
-    uint32_t point = 0;
-    (void)bk_letters_next(&letters, &point);
-    BK_ASSERT(letters.place.at > byte);
-    return lines_spot(spot.line.at, spot.column + (uint32_t)(letters.place.at - byte));
+// What is from `begin` to `middle` and what is from there to `end` change places. A letter may have
+// several code points, as a flag or one with its accent, and they go together.
+static void lines_exchange(
+    bk_editor *editor, const bk_moves *moves, bk_spot begin, bk_spot middle, bk_spot end) {
+    const uint64_t from = bk_spot_byte(moves->reader, begin);
+    const uint64_t between = bk_spot_byte(moves->reader, middle);
+    const uint64_t to = bk_spot_byte(moves->reader, end);
+    BK_ASSERT(from <= between);
+    BK_ASSERT(between <= to);
+    BK_ASSERT(from < to);
+    uint8_t *text = bk_executor_text(&editor->executor, (uint32_t)(to - from));
+    if (text == NULL) return;
+    lines_copy(moves, between, to, text);
+    lines_copy(moves, from, between, &text[to - between]);
+    lines_add(editor, moves, lines_range(begin, end), text, (uint32_t)(to - from));
 }
 
 // `TransposeAction` for an empty selection at `spot`: the letters around it change places, or
@@ -1617,22 +1615,16 @@ static void lines_transpose_one(
     bk_editor *editor, const bk_moves *moves, bk_spot spot, bk_selection before) {
     BK_ASSERT(spot.line.at < lines_count(moves));
     const uint32_t bytes = lines_bytes(moves, spot.line.at);
-    const bk_spot from = spot.column > 0 ? lines_letter_left(moves, spot) : spot;
+    const bk_spot from = spot.column > 0 ? lines_left_spot(moves, spot) : spot;
     bk_spot to = lines_spot(spot.line.at + 1U, 0);
     if (spot.column < bytes) {
-        to = lines_letter_right(moves, spot);
+        to = bk_moves_right_spot(moves, spot);
         bk_executor_command(&editor->executor, before, BK_AFTER_TRACKED);
         bk_executor_track(&editor->executor, lines_range(to, to));
     } else {
         bk_executor_command(&editor->executor, before, BK_AFTER_END);
     }
-    const uint64_t start = bk_spot_byte(moves->reader, from);
-    const uint64_t end = bk_spot_byte(moves->reader, to);
-    BK_ASSERT(end > start);
-    uint8_t *text = bk_executor_text(&editor->executor, (uint32_t)(end - start));
-    if (text == NULL) return;
-    const uint32_t written = lines_reversed(moves, start, end, text);
-    lines_add(editor, moves, lines_range(from, to), text, written);
+    lines_exchange(editor, moves, from, spot, to);
 }
 
 // The letters at the sides of `spot` change places, or the last two of its line.
@@ -1641,18 +1633,10 @@ static void lines_transpose_letters(
     BK_ASSERT(spot.line.at < lines_count(moves));
     const bool is_end = spot.column == lines_bytes(moves, spot.line.at);
     const bk_spot end = is_end ? spot : bk_moves_right_spot(moves, spot);
-    const bk_spot middle = bk_moves_left_spot(moves, end);
-    const bk_spot begin = bk_moves_left_spot(moves, middle);
+    const bk_spot middle = lines_left_spot(moves, end);
+    const bk_spot begin = lines_left_spot(moves, middle);
     bk_executor_command(&editor->executor, before, BK_AFTER_END);
-    const uint64_t from = bk_spot_byte(moves->reader, begin);
-    const uint64_t between = bk_spot_byte(moves->reader, middle);
-    const uint64_t to = bk_spot_byte(moves->reader, end);
-    BK_ASSERT(from < to);
-    uint8_t *text = bk_executor_text(&editor->executor, (uint32_t)(to - from));
-    if (text == NULL) return;
-    lines_copy(moves, between, to, text);
-    lines_copy(moves, from, between, &text[to - between]);
-    lines_add(editor, moves, lines_range(begin, end), text, (uint32_t)(to - from));
+    lines_exchange(editor, moves, begin, middle, end);
 }
 
 // Whether there are not two letters to change at this cursor.
@@ -1705,8 +1689,8 @@ static void lines_caret_one(
     if (first.line.at != last.line.at || bk_selection_is_empty(&selection)) return;
     if (is_left && first.column == 0) return;
     if (!is_left && last.column == lines_bytes(moves, last.line.at)) return;
-    const bk_spot from = is_left ? lines_letter_left(moves, first) : last;
-    const bk_spot to = is_left ? first : lines_letter_right(moves, last);
+    const bk_spot from = is_left ? lines_left_spot(moves, first) : last;
+    const bk_spot to = is_left ? first : bk_moves_right_spot(moves, last);
     BK_ASSERT(from.line.at == to.line.at);
     const uint32_t width = to.column - from.column;
     BK_ASSERT(width > 0);

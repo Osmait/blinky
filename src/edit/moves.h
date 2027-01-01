@@ -60,6 +60,9 @@ uint32_t bk_moves_line_count(const bk_moves *moves);
 /// the command runs again.
 bool bk_moves_is_line(const bk_moves *moves, bk_line line);
 
+/// The start of the letter that a spot is in, as a person sees letters, for one that was counted.
+bk_spot bk_moves_whole_spot(const bk_moves *moves, bk_spot spot);
+
 /// The letters of a line, from one of its bytes. Their place counts from `bk_moves_base`.
 bk_letters bk_moves_letters(const bk_moves *moves, bk_spot spot);
 uint32_t bk_moves_base(const bk_moves *moves, bk_line line);

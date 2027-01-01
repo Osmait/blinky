@@ -576,8 +576,22 @@ void bk_editor_rows_set(bk_editor *editor, const bk_rows *rows);
 /// middle of a letter to its start.
 bk_spot bk_editor_spot_valid(const bk_editor *editor, bk_spot spot);
 
-/// The same for a spot whose column is in units of UTF-16, as Monaco keeps one of a line that may
-/// be another one by then.
+/// The start of the letter that a spot of the text is in, as a person sees letters: one may have
+/// several code points, as a flag. For a column that was counted, or that was of another line: a
+/// cursor inside of a letter would break it with what is typed next. In a letter of more than
+/// BK_GRAPHEME_NEAR_BYTES it is the same spot.
+bk_spot bk_editor_spot_whole(const bk_editor *editor, bk_spot spot);
+
+/// The same for a selection that a command carries to what may be another text, the one number
+/// `index`. Before it edits, `bk_editor_letters_look` sees whether its ends are between two
+/// letters, and after it `bk_editor_letters_keep` leaves them so. One that an app had put inside of
+/// a letter stays as it is.
+void bk_editor_letters_look(bk_editor *editor, uint32_t index, bk_selection selection);
+bk_selection bk_editor_letters_keep(
+    const bk_editor *editor, uint32_t index, bk_selection selection);
+
+/// As `bk_editor_spot_valid`, for a spot whose column is in units of UTF-16, as Monaco keeps one of
+/// a line that may be another one by then.
 bk_spot bk_editor_spot_of_units(const bk_editor *editor, bk_spot spot);
 
 /// Before the editor goes: it gives back to its document the anchors of its cursors and of the

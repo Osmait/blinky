@@ -2034,6 +2034,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The headers say each answer that a function gives, as `BLK_BUSY` of `blk_folds_reveal` after an edit: 45 functions had one that their
   comment did not say. The answers are the ones of before. In the guide, the page of the places ends the steps of the folds before it opens
   one. With the code of before an app that went to a line just after an edit **ended**.
+- `BLK_DO_TRANSPOSE`, `BLK_DO_CARET_LEFT` and `BLK_DO_CARET_RIGHT` move a letter of several code points whole. They **broke** it: a flag was
+  two letters after them, and an accent went to the letter beside it. And `BLK_DO_DELETE_LINES`, `BLK_DO_ADD_TO_BOTTOM`, `BLK_DO_ADD_TO_TOP`,
+  `BLK_DO_MOVE_LINES`, `BLK_DO_SORT_LINES`, `BLK_DO_CASE`, `BLK_DO_ROW_CENTER` and `BLK_DO_RIGHT_HALF` do not leave a cursor inside of one,
+  where the next key broke it.
 
 ## 0.8: language servers
 

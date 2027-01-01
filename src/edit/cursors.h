@@ -13,7 +13,9 @@ typedef struct bk_cursors {
     bk_cursor *cursors; // The first `count` are the cursors now.
     bk_cursor *next;    // Where a command writes the cursors that it makes, before taking them.
     uint32_t *order;    // Room to sort them.
-    uint8_t *is_gone;   // Room to mark the ones that joined another.
+    // Room to mark the ones that joined another, or, while a command runs, the ones that were not
+    // between two letters before it.
+    uint8_t *is_gone;
     uint32_t count;
     uint32_t next_count;
     uint32_t next_dropped; // Cursors that did not fit in `next`.

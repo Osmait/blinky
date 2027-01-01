@@ -332,6 +332,15 @@ bk_spot bk_moves_left_spot(const bk_moves *moves, bk_spot spot) {
     return (bk_spot){.line = spot.line, .column = before > base ? before - base : 0};
 }
 
+bk_spot bk_moves_whole_spot(const bk_moves *moves, bk_spot spot) {
+    BK_ASSERT(moves_is_spot(moves, spot));
+    const bk_letters letters = bk_moves_letters(moves, spot);
+    const uint32_t start = bk_grapheme_start_at(&letters).at;
+    const uint32_t base = bk_moves_base(moves, spot.line);
+    BK_ASSERT(start <= base + spot.column);
+    return (bk_spot){.line = spot.line, .column = start > base ? start - base : 0};
+}
+
 // Where the spaces that end at a byte of the indentation start: after a tab, or at the start of the
 // line. A stop of a tab is there, so the ones after it are told by the spaces alone.
 static uint32_t moves_spaces_before(const bk_moves *moves, bk_line line, uint32_t end) {
@@ -466,6 +475,8 @@ static bk_spot moves_jump(const bk_moves *moves, bk_spot spot, uint32_t units, b
     if (goal > (int64_t)UINT32_MAX) goal = UINT32_MAX;
     BK_ASSERT(goal >= 0);
     spot.column = bk_moves_column_of_units(moves, spot.line, (uint32_t)goal);
+    // Going left ends at the start of a letter from any place inside of it.
+    if (!is_left) spot = bk_moves_whole_spot(moves, spot);
     return moves_stop(moves, spot, affinity);
 }
 

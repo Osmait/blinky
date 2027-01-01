@@ -54,18 +54,23 @@ static void lines_ends(bk_cursors *cursors, const bk_moves *moves) {
 static void lines_to_end(bk_cursors *cursors, const bk_moves *moves, bool is_up) {
     const bk_selection main = bk_cursor_selection(&cursors->cursors[0]);
     const bk_spot first = bk_selection_first(&main);
+    const bk_spot last = bk_selection_last(&main);
     const uint32_t start = bk_moves_units(moves, first);
-    const uint32_t end = bk_moves_units(moves, bk_selection_last(&main));
+    const uint32_t end = bk_moves_units(moves, last);
     const uint32_t lines = bk_moves_line_count(moves);
     BK_ASSERT(first.line.at < lines);
     BK_ASSERT(cursors->next_count == 0);
     const uint32_t count = lines_fit(cursors, is_up ? first.line.at + 1U : lines - first.line.at);
     for (uint32_t step = 0; step < count; step += 1) {
         const bk_line line = {is_up ? first.line.at - step : first.line.at + step};
-        const uint32_t anchor = bk_moves_column_of_units(moves, line, start);
-        const uint32_t place = bk_moves_column_of_units(moves, line, end);
-        const bk_selection selection = {
-            .anchor = {.line = line, .column = anchor}, .place = {.line = line, .column = place}};
+        bk_selection selection = {
+            .anchor = {.line = line, .column = bk_moves_column_of_units(moves, line, start)},
+            .place = {.line = line, .column = bk_moves_column_of_units(moves, line, end)}};
+        // In another line those columns may be inside of a letter.
+        if (step > 0 || first.line.at < last.line.at) {
+            selection.anchor = bk_moves_whole_spot(moves, selection.anchor);
+            selection.place = bk_moves_whole_spot(moves, selection.place);
+        }
         bk_cursors_next_add(cursors, bk_cursor_of(selection));
     }
 }
