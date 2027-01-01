@@ -131,6 +131,8 @@ static const struct {
     {"what a person typed after a text of an input method went in the middle of it",
         "x0 vim_proposal:0",
         HAS_NO_PLACE("a text over an argument is not strange, and it is right by now")},
+    {"the next blank line was looked for after the last row, for ever (#835)",
+        "xf07534 edit:be6c4c41d9c0 resize:6a8a28804790", GETS_TO(ROWS_FEWER)},
     {"an app could not say the options of a window while a command waited in another one (#828)",
         "xaa24129438e50aa7 vim_keys:1 vim_set:0", GETS_TO(VIM_OPTIONS_WHILE_WAITING)},
     {"what is typed after an edit of the app went in its step of undo (#797)",

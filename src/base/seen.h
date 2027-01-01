@@ -35,6 +35,7 @@
     EACH(FOLDS_DROPPED) /* more folds to follow than what an edit may look at */ \
     EACH(LETTERS_MOVED) /* a document that moves its text, and nobody changed it */ \
     EACH(RULER_BEHIND) /* a ruler for an editor that did not follow its text yet */ \
+    EACH(ROWS_FEWER) /* fewer rows than when a key started to go over them */ \
     EACH(HINT_ROWS_SHOWN) /* the screen goes to a place with rows of a hint at its side */ \
     EACH(SHOWN_AGAIN) /* the widths were forgotten to have room, after something was shown */ \
     EACH(PROPOSALS_BEHIND) /* proposals for an editor that did not follow its text yet */ \

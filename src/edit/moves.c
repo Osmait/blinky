@@ -1,6 +1,7 @@
 #include "edit/moves.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 #include "base/units.h"
 #include "edit/columns.h"
 #include "edit/counted.h"
@@ -645,13 +646,15 @@ static bool moves_block_has(const bk_moves_block *block, uint32_t line) {
 // The first line from `line` on, up or down, that is not blank, or that is: `is_blank` is of the
 // ones to go over. The last line on that side if there is none, and nobody looks at that one.
 static uint32_t moves_past(const bk_moves *moves, uint32_t line, bool is_down, bool is_blank) {
-    const uint32_t last = is_down ? moves_last_line(moves).at : 0;
+    uint32_t last = is_down ? moves_last_line(moves).at : 0;
     const uint32_t from = line;
     const uint32_t kind = is_blank ? 1U : 0U;
     bk_moves_blocks blocks = {.of = {{.first = 0}}};
     if (moves->blocks != NULL) blocks = *moves->blocks;
     const bk_moves_block known = blocks.of[kind];
-    while (line != last) {
+    // A cursor may be after the last row too, if the one before it measured some. Then the command
+    // runs again.
+    while (is_down ? line < last : line > last) {
         if (moves_block_has(&known, line)) {
             line = known.first == 0 ? 0 : known.first - 1U;
             if (is_down) line = known.end < last ? known.end : last;
@@ -666,8 +669,11 @@ static uint32_t moves_past(const bk_moves *moves, uint32_t line, bool is_down, b
             break;
         }
         line = is_down ? line + 1U : line - 1U;
+        // Looking at a row may measure it, and then there may be fewer of them than before.
+        if (is_down && moves->rows != NULL) last = moves_last_line(moves).at;
     }
     BK_ASSERT(is_down ? line >= from : line <= from);
+    if (is_down && line > last) BK_SEEN(ROWS_FEWER);
     if (moves->blocks == NULL) return line;
     moves->blocks->stops[1U - kind] = blocks.stops[1U - kind];
     if (line == from) return line;

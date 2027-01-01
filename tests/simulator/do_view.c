@@ -79,30 +79,6 @@ void sim_do_scroll(sim *self) {
         SIM_BIT(BLK_NEEDS_WIDTHS));
 }
 
-static void view_resize(sim *self, sim_editor *editor) {
-    const blk_view_settings settings = sim_view_narrow(self, editor);
-    const blk_result done = blk_view_settings_set(editor->view, &settings);
-    if (done == BLK_OK) editor->settings = settings;
-    sim_did(self, "blk_view_settings_set", done, 0);
-}
-
-/// A window that somebody makes wider or narrower, away from the start of the text. What comes next
-/// does not wait for its frame, so most lines have other rows and only a guess says how many.
-void sim_do_resize(sim *self) {
-    sim_editor *editor = view_any(self);
-    if (editor == NULL) return;
-    view_resize(self, editor);
-    if (self->has_ended) return;
-    const uint64_t top = sim_choose(self, view_lines(editor) * 40U);
-    sim_did(self, "blk_view_scroll_set", blk_view_scroll_set(editor->view, top, 0),
-        SIM_BIT(BLK_NEEDS_WIDTHS));
-    if (self->has_ended) return;
-    self->is_unpainted = true;
-    view_resize(self, editor);
-    // Such as the edit that somebody had asked for.
-    if (!self->has_ended && sim_choose(self, 2) == 0) sim_next_edit_come(self, editor);
-}
-
 /// A click, a word or an area of the mouse, by its pixels.
 void sim_do_click(sim *self) {
     static const uint32_t kinds[] = {BLK_DO_MOVE_TO, BLK_DO_WORD_SELECT, BLK_DO_LINE_SELECT,
@@ -329,6 +305,59 @@ void sim_do_fold(sim *self) {
         .lines = &line};
     sim_say(self, "  editor %u: fold command %u at line %u", editor->number, command.kind, line);
     sim_did(self, "blk_folds_do", blk_folds_do(editor->folds, &command), FOLD_ALLOWED);
+}
+
+static void view_resize(sim *self, sim_editor *editor) {
+    const blk_view_settings settings = sim_view_narrow(self, editor);
+    const blk_result done = blk_view_settings_set(editor->view, &settings);
+    if (done == BLK_OK) editor->settings = settings;
+    sim_did(self, "blk_view_settings_set", done, 0);
+}
+
+/// A key that goes over rows which nobody measured, with a cursor more. It measures them as it
+/// goes, and then there may be fewer than when it started, and that cursor after the last one.
+static void view_walk(sim *self, sim_editor *editor) {
+    static const uint32_t kinds[] = {BLK_DO_BLANK_AFTER, BLK_DO_DOWN, BLK_DO_BLANK_AFTER, BLK_DO_UP,
+        BLK_DO_BLANK_BEFORE, BLK_DO_COLUMN_DOWN, BLK_DO_COLUMN_UP, BLK_DO_BOTTOM};
+    const uint32_t kind = kinds[sim_choose(self, sizeof(kinds) / sizeof(kinds[0]))];
+    const uint64_t end = editor->of->model.text_bytes;
+    const blk_editor_command add = {.size = sizeof(add),
+        .kind = BLK_DO_CREATE_CURSOR,
+        .place = sim_choose(self, 2) == 0 ? end : sim_place(self, editor->of)};
+    (void)sim_command(self, editor, &add);
+    if (self->has_ended) return;
+    const blk_editor_command walk = {.size = sizeof(walk),
+        .kind = kind,
+        .count = sim_choose(self, 4),
+        .flags = sim_choose(self, 4) == 3 ? BLK_HOW_PAGED : 0U};
+    sim_say(self, "  editor %u: command %u", editor->number, kind);
+    (void)sim_command(self, editor, &walk);
+}
+
+/// A window that somebody makes wider or narrower, away from the start of the text. What comes next
+/// does not wait for its frame, so most lines have other rows and only a guess says how many.
+void sim_do_resize(sim *self) {
+    sim_editor *editor = view_any(self);
+    if (editor == NULL) return;
+    view_resize(self, editor);
+    if (self->has_ended) return;
+    const uint64_t top = sim_choose(self, view_lines(editor) * 40U);
+    sim_did(self, "blk_view_scroll_set", blk_view_scroll_set(editor->view, top, 0),
+        SIM_BIT(BLK_NEEDS_WIDTHS));
+    if (self->has_ended) return;
+    self->is_unpainted = true;
+    view_resize(self, editor);
+    // Such as the edit that somebody had asked for.
+    if (!self->has_ended && sim_choose(self, 2) == 0) sim_next_edit_come(self, editor);
+    if (self->has_ended || sim_choose(self, 2) == 0) return;
+    if (editor->folds != NULL && sim_choose(self, 2) == 0) {
+        const blk_folds_command all = {.size = sizeof(all), .kind = BLK_FOLDS_DO_FOLD_ALL};
+        fold_end(self, editor);
+        sim_did(self, "blk_folds_do", blk_folds_do(editor->folds, &all), FOLD_ALLOWED);
+    }
+    view_walk(self, editor);
+    if (!self->has_ended) view_resize(self, editor);
+    if (!self->has_ended) view_walk(self, editor);
 }
 
 /// The app keeps the folds, gives others, or changes how they are.

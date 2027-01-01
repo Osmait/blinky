@@ -39,8 +39,7 @@ static uint32_t steps_run(blk_folds *folds) {
     return state;
 }
 
-static void world_open(folds_world *self, const char *of, uint32_t flags) {
-    view_world_open(&self->world, of, NULL);
+static void world_folds_open(folds_world *self, uint32_t flags) {
     const blk_document_indents_options indents = {.size = sizeof(indents),
         .language = BLK_LANGUAGE_UNKNOWN,
         .allocator = app_allocator(&self->world.memory),
@@ -51,6 +50,11 @@ static void world_open(folds_world *self, const char *of, uint32_t flags) {
     TEST_CHECK(blk_folds_create(&options, &self->folds) == BLK_INVALID);
     TEST_CHECK(blk_editor_indents_set(self->world.editor, self->indents) == BLK_OK);
     TEST_CHECK(blk_folds_create(&options, &self->folds) == BLK_OK);
+}
+
+static void world_open(folds_world *self, const char *of, uint32_t flags) {
+    view_world_open(&self->world, of, NULL);
+    world_folds_open(self, flags);
 }
 
 static void world_close(folds_world *self) {
@@ -599,6 +603,39 @@ static void two_sizes_of_a_tab(void) {
     world_close(&self);
 }
 
+// Nobody has measured the rows after a line, and their number is a guess. What walks over them
+// measures them as it goes, and they may become fewer than when it started (#835).
+static void rows_that_become_fewer_while_a_command_walks(void) {
+    static folds_world self;
+    static const char of[] = "word\nword {\n\tword word (1) word\n}\n\n\t\te\n";
+    blk_view_settings settings = view_world_settings();
+    settings.wrap = BLK_WRAP_ON;
+    settings.width = 20U * (uint32_t)WORLD_COLUMN;
+    view_world_open(&self.world, of, &settings);
+    world_folds_open(&self, 0);
+    (void)steps_run(self.folds);
+    const uint32_t line = 1;
+    const blk_folds_command fold_it = {
+        .size = sizeof(fold_it), .kind = BLK_FOLDS_DO_TOGGLE, .lines = &line, .lines_count = 1};
+    TEST_CHECK(blk_folds_do(self.folds, &fold_it) == BLK_OK);
+    settings.width = 3U * (uint32_t)WORLD_COLUMN;
+    settings.height = (uint32_t)WORLD_ROW;
+    TEST_CHECK(blk_view_settings_set(self.world.view, &settings) == BLK_OK);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_DOWN, NULL) == BLK_OK);
+    settings.width = 12U * (uint32_t)WORLD_COLUMN;
+    TEST_CHECK(blk_view_settings_set(self.world.view, &settings) == BLK_OK);
+    const uint64_t end = sizeof(of) - 1U;
+    const blk_editor_command add = {
+        .size = sizeof(add), .kind = BLK_DO_CREATE_CURSOR, .place = end};
+    TEST_CHECK(blk_editor_do(self.world.editor, &add, NULL) == BLK_OK);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_BLANK_AFTER, NULL) == BLK_OK);
+    blk_selection found[2];
+    TEST_CHECK(blk_editor_selections(self.world.editor, found, 2) == 2);
+    // The blank line after the brace, and the last one, where there is none after it.
+    TEST_CHECK(found[0].cursor == 34 && found[1].cursor == end);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_folds_goes_out_of_the_view),
@@ -617,6 +654,7 @@ int main(void) {
         TEST_CASE(the_app_and_the_folds_hide_apart),
         TEST_CASE(the_order_of_the_cursors_says_nothing),
         TEST_CASE(two_sizes_of_a_tab),
+        TEST_CASE(rows_that_become_fewer_while_a_command_walks),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

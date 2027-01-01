@@ -2004,6 +2004,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   move the cursor to a wrong place.
 - The edits that a language server gives for another file, as a rename does, are old if that file was closed and opened again
   after the question. They looked good, and went into another text.
+- `BLK_DO_BLANK_AFTER` with several cursors ends, where lines wrap. It **never returned** if the rows became fewer while it looked for a
+  blank one, as after the width of the view changed twice without a frame between them.
 
 ## 0.8: language servers
 
