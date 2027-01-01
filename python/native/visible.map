@@ -1,0 +1,5 @@
+# What the extension shows: how Python starts it, and the functions of the headers for `blinky.raw`.
+{
+  global: PyInit__native; blk_*;
+  local: *;
+};

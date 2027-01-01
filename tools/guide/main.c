@@ -20,7 +20,7 @@
 
 // Of any other one there is no test, and it is probably a mistake.
 static const char *const languages[] = {
-    "c", "js", "output", "cmake", "sh", "html", "zig", "go", "rust", "swift", "toml"};
+    "c", "js", "output", "cmake", "sh", "html", "zig", "go", "rust", "swift", "python", "toml"};
 
 static _Noreturn void stop(const char *page, uint32_t line, const char *reason) {
     (void)fprintf(stderr, "%s:%u: %s\n", page, (unsigned)line, reason);

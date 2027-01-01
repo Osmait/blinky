@@ -28,9 +28,11 @@ compares what it prints with what the page says.
 22. [In Rust](rust.md): two crates, one of them safe, that compile the library by themselves.
 23. [In an app of Swift](swift.md): a package for macOS, iOS and Linux.
 24. [In an app of Go](go.md): a package that `go get` installs.
-25. [What is stable](stable.md): what may change, and how you know.
+25. [In Python](python.md): the package, and what it looks after.
+26. [What is stable](stable.md): what may change, and how you know.
 
 `include/blinky.h` says everything about each function, and these pages only the way through them. The code of all the
 pages but the first, the two of the web and the ones of other languages starts with [app.h](app.h), which has the allocator and four small helpers. Two whole
 apps are in `examples/`: an editor in a terminal, in C, and one in a window, in Zig. `examples/together.c` is small: two
-people who type at once over a bad network. `examples/large.c` opens a file of any size in a terminal.
+people who type at once over a bad network. `examples/large.c` opens a file of any size in a terminal, and
+`examples/python/` has an editor in a terminal in a hundred lines.

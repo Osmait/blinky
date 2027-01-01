@@ -106,6 +106,9 @@ static const sample samples_of_places[] = {
     {NULL, "go/blinky/a.go", ""},
     {NULL, "examples/go/raw/a.go", ""},
     {NULL, "tests/lsp/projects/go/a.go", ""},
+    {NULL, "python/src/a.py", ""},
+    {NULL, "python/src/a.pyi", ""},
+    {NULL, "examples/python/a.py", ""},
     {NULL, "tests/samples/recursion.c", ""},
     {NULL, "tests/outside/main.c", ""},
     {"dead_file", "tests/a.c", ""},
@@ -134,6 +137,11 @@ static const sample samples_of_places[] = {
     {"script_language", "go/a.swift", ""},
     {"script_language", "go/a.sh", ""},
     {"dead_file", "go/blinky/a.c", ""},
+    {"script_language", "tools/a.py", ""},
+    {"script_language", "examples/a.py", ""},
+    {"script_language", "src/a.pyi", ""},
+    {"script_language", "python/a.sh", ""},
+    {"script_language", "python/a.js", ""},
 };
 
 static const sample samples_of_dependencies[] = {

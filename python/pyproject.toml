@@ -1,0 +1,26 @@
+[build-system]
+requires = [] # Only a C compiler: `backend/blinky_build.py` does the rest.
+build-backend = "blinky_build"
+backend-path = ["backend"]
+
+[project]
+name = "blinky-editor"
+dynamic = ["version"] # The one of `blinky.h`.
+description = "The core of a code editor: it gives frames, and your app draws them"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+keywords = ["editor", "code-editor", "text-editor", "syntax-highlighting"]
+classifiers = [
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Text Editors",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/Osmait/blinky"

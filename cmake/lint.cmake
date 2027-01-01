@@ -12,7 +12,7 @@ file(GLOB_RECURSE formatted CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/*.[ch]"
   "${PROJECT_SOURCE_DIR}/tests/*.[ch]" "${PROJECT_SOURCE_DIR}/tools/*.[ch]"
   "${PROJECT_SOURCE_DIR}/examples/*.[ch]" "${PROJECT_SOURCE_DIR}/web/*.[ch]"
   "${PROJECT_SOURCE_DIR}/bridge/*.[ch]" "${PROJECT_SOURCE_DIR}/swift/*.[ch]"
-  "${PROJECT_SOURCE_DIR}/go/*.[ch]"
+  "${PROJECT_SOURCE_DIR}/go/*.[ch]" "${PROJECT_SOURCE_DIR}/python/*.[ch]"
   "${PROJECT_SOURCE_DIR}/docs/guide/*.h"
   "${PROJECT_SOURCE_DIR}/bench/*.[ch]")
 # The packages that Zig leaves in an example are of others.
@@ -23,7 +23,8 @@ add_test(NAME format COMMAND ${CLANG_FORMAT} --dry-run --Werror ${formatted})
 
 set(lint_flags -std=c11 "-I${PROJECT_SOURCE_DIR}/include" "-I${PROJECT_SOURCE_DIR}/src"
   "-I${PROJECT_SOURCE_DIR}/grammars" "-I${PROJECT_SOURCE_DIR}/tests"
-  "-I${PROJECT_SOURCE_DIR}/tools/tidy" "-I${PROJECT_SOURCE_DIR}/tools/promise" "-I${PROJECT_SOURCE_DIR}/tools/json" -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE
+  "-I${PROJECT_SOURCE_DIR}/tools/tidy" "-I${PROJECT_SOURCE_DIR}/tools/promise"
+  "-I${PROJECT_SOURCE_DIR}/tools/bindings" "-I${PROJECT_SOURCE_DIR}/tools/json" -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE
   "-DTEST_UNICODE_FOLDER=\"${unicode_folder}\"" "-DTEST_PARITY_FOLDER=\"${parity_folder}\""
   "-DTEST_SOURCE_FOLDER=\"${PROJECT_SOURCE_DIR}\"" "-DTEST_UNICODE_TESTS=\"${unicode_tests_folder}\"")
 if(APPLE)
@@ -50,6 +51,7 @@ function(blinky_lint path)
   set_property(GLOBAL APPEND PROPERTY BLINKY_LINTED "${stamp}")
 endfunction()
 file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/lint")
+blinky_python_find()
 foreach(file IN LISTS formatted)
   file(RELATIVE_PATH path "${PROJECT_SOURCE_DIR}" "${file}")
   if(path MATCHES "^((modules|tests)/treesitter/.*|bench/treesitter)\\.c$")
@@ -66,6 +68,13 @@ foreach(file IN LISTS formatted)
     # What only a module has.
     blinky_lint("${path}" ${lint_flags}
       "-I${PROJECT_SOURCE_DIR}" --target=wasm32-unknown-unknown -ffreestanding -mbulk-memory)
+    continue()
+  endif()
+  if(path MATCHES "^python/.*\\.c$")
+    # The headers of Python are of others. Without them nobody reads these.
+    if(python_headers)
+      blinky_lint("${path}" ${lint_flags} "-I${PROJECT_SOURCE_DIR}" -isystem "${python_headers}")
+    endif()
     continue()
   endif()
   # Its files are linted where they are.

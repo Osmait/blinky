@@ -16,6 +16,38 @@ add_custom_target(libraries DEPENDS blinky blinky_grammars blinky_large blinky_l
 
 include(cmake/programs.cmake)
 
+# The Python of the system, if it is 3.11 or later and has its headers: `python_headers` is empty if
+# not.
+function(blinky_python_find)
+  find_program(BLK_PYTHON python3)
+  set(headers "")
+  if(BLK_PYTHON)
+    execute_process(COMMAND "${BLK_PYTHON}" -I -c "import sys, sysconfig
+if sys.version_info >= (3, 11): print(sysconfig.get_path('include'), end='')"
+      OUTPUT_VARIABLE headers ERROR_QUIET)
+    if(NOT EXISTS "${headers}/Python.h")
+      set(headers "")
+    endif()
+  endif()
+  set(python_headers "${headers}" PARENT_SCOPE)
+endfunction()
+
+# The library of the sanitizer for addresses, which has to be there before a program of others that
+# loads ours.
+function(blinky_sanitizer_runtime result)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+    set(name "libclang_rt.asan-${CMAKE_SYSTEM_PROCESSOR}.so")
+  else()
+    set(name libasan.so)
+  endif()
+  execute_process(COMMAND ${CMAKE_C_COMPILER} "-print-file-name=${name}"
+    OUTPUT_VARIABLE path OUTPUT_STRIP_TRAILING_WHITESPACE)
+  if(NOT EXISTS "${path}")
+    message(FATAL_ERROR "The library of the sanitizer is not at ${path}")
+  endif()
+  set(${result} "${path}" PARENT_SCOPE)
+endfunction()
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Generic")
   # There is no system to run a test on. What is checked is the library itself.
 elseif(BLK_SANITIZERS MATCHES "fuzzer")

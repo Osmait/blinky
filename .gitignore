@@ -11,3 +11,7 @@
 # What Zig leaves beside the `build.zig` of an example.
 /examples/*/zig-pkg/
 /examples/*/.zig-cache/
+# What Python leaves: its own, and an extension that was installed with `pip install --editable`.
+__pycache__/
+/python/src/blinky/_native.*.so
+/python/src/blinky/_native.pyd

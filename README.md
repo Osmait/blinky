@@ -152,6 +152,11 @@ app.root_module.addImport("blinky", blinky.module("blinky_all"));
 the C ([how](docs/guide/swift.md)).
 
 **With Go**, `go get github.com/Osmait/blinky/go/blinky@main` ([how](docs/guide/go.md)).
+**With Python** 3.11 or later: [In Python](docs/guide/python.md).
+
+```sh
+pip install "blinky-editor @ git+https://github.com/Osmait/blinky#subdirectory=python"
+```
 
 **In a web page** it is a module of WebAssembly with its JavaScript: [In a web page](docs/guide/web.md).
 

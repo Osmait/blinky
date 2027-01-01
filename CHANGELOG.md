@@ -4,6 +4,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- `python/` is a package for Python 3.11 or later: `pip install "blinky-editor @ git+https://github.com/Osmait/blinky#subdirectory=python"` compiles it with
+  the C compiler that is there, and nothing else ([how](docs/guide/python.md)). A place counts what `str` counts, a frame is a copy, and
+  what an app may do wrong is an exception. `blinky.raw` has all the functions of the headers.
 - There is a package for Swift, for macOS, iOS and Linux: `import Blinky` has a document, an editor, its view and the box to find, as classes that need no
   care with memory nor threads ([how](docs/guide/swift.md)). `CBlinky` is the header as it is, and the modules are products of their own.
 - There is a package for Go, with cgo: `go get github.com/Osmait/blinky/go/blinky` has a document, an editor, its view and the box to find. A frame is a copy, two

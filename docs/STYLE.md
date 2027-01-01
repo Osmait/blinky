@@ -28,7 +28,7 @@ Each rule has a sample that breaks it, in `tools/tidy/samples.c` or `tests/sampl
 | Each `.c` file is built, and each one of the core has its test | `dead_file`, `missing_test` |
 | Each function in a header of the core or of a module is called by one of them or by `include/`, and not only by a test | `uncalled`, from `cmake/check_uncalled.cmake` |
 | `TODO(#12)`, with its issue | `todo_issue` |
-| No scripts: tools are written in C, and the build in CMake. Only `oracle/`, `web/`, `examples/web/`, `tests/web/` and `site/` have JavaScript ([0015](adr/0015-javascript-for-the-web.md)). Each package has its language: `rust/` has Rust ([0022](adr/0022-crates-for-rust.md)); `swift/`, `examples/swift/` and `tests/swift/` have Swift ([0023](adr/0023-a-package-for-swift.md)); `sources.go`, `go/` and `examples/go/` have Go ([0024](adr/0024-a-package-for-go.md)) | `script_language` |
+| No scripts: tools are written in C, and the build in CMake. Only `oracle/`, `web/`, `examples/web/`, `tests/web/` and `site/` have JavaScript ([0015](adr/0015-javascript-for-the-web.md)). Each package has its language: `rust/` has Rust ([0022](adr/0022-crates-for-rust.md)); `swift/`, `examples/swift/` and `tests/swift/` have Swift ([0023](adr/0023-a-package-for-swift.md)); `sources.go`, `go/` and `examples/go/` have Go ([0024](adr/0024-a-package-for-go.md)); `python/` and `examples/python/` have Python ([0025](adr/0025-a-package-for-python.md)) | `script_language` |
 | The actions of CI are pinned to a commit | `workflow_pinned` |
 | Nothing is downloaded while building [T12] | `dependency_fetched` |
 | Each folder of `third_party` has a row in `THIRD_PARTY_NOTICES.md` [T12] | `dependency_unlisted` |

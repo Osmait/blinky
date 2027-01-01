@@ -415,13 +415,14 @@ void tidy_dependency_check(tidy_report *report, const char *path, const char *in
     if (strstr(inventory, row) == NULL) tidy_report_add(report, "dependency_unlisted", path, 0);
 }
 
-// The language of a package is only in its places: Rust by ADR 0022, Swift by ADR 0023 and Go by
-// ADR 0024. What is in `tests/lsp/projects/` is not of ours: a test gives it to the language server
-// of that language.
+// The language of a package is only in its places: Rust by ADR 0022, Swift by ADR 0023, Go by
+// ADR 0024 and Python by ADR 0025. What is in `tests/lsp/projects/` is not of ours: a test gives it
+// to the language server of that language.
 static const char *const package_places[][2] = {{"rust/", ".rs"},
     {"tests/lsp/projects/rust/", ".rs"}, {"swift/", ".swift"}, {"examples/swift/", ".swift"},
     {"tests/swift/", ".swift"}, {"sources.go", ".go"}, {"go/", ".go"}, {"examples/go/", ".go"},
-    {"tests/lsp/projects/go/", ".go"}};
+    {"tests/lsp/projects/go/", ".go"}, {"python/", ".py"}, {"python/", ".pyi"},
+    {"examples/python/", ".py"}};
 
 typedef enum package_place { PACKAGE_NONE, PACKAGE_RIGHT, PACKAGE_WRONG } package_place;
 
@@ -452,7 +453,7 @@ static bool script_is_allowed(const char *path) {
 }
 
 static void check_script(tidy_report *report, const char *path) {
-    static const char *const endings[] = {".js", ".mjs", ".pl", ".py", ".sh", ".ts"};
+    static const char *const endings[] = {".js", ".mjs", ".pl", ".sh", ".ts"};
     const package_place place = package_place_of(path);
     if (place == PACKAGE_WRONG) tidy_report_add(report, "script_language", path, 0);
     if (place != PACKAGE_NONE || script_is_allowed(path)) return;
