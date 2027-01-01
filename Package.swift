@@ -1,15 +1,19 @@
 // swift-tools-version: 6.0
 // The package for Swift. It is in the root because SwiftPM installs from the address of a repository
 // only what has its manifest there. The rest of it is in `swift/`. ADR 0023.
+import Foundation
 import PackageDescription
 
 // These add numbers with a point, where the last bit decides. `swift/CBlinky/exact.c` has them.
 let exact = ["features/diff_table.c", "features/diff_join.c", "language/tints.c",
     "language/tint_forms.c", "language/tint_write.c"]
 
-// The crates for Rust have links to `src/` and `modules/`. SwiftPM goes after them, finds the sources
-// there and not in their place, and builds a library that is empty.
-let links = ["rust"]
+// The crates for Rust have links to `src/` and `modules/`, and a test of theirs leaves more of them in
+// `build/`. SwiftPM goes after them. If the disk gives it that folder first, it finds the sources
+// there and not in their place, and builds a library that is empty. Who installs the package has no
+// `build/`, and to leave out what is not there is a warning.
+let hasBuild = FileManager.default.fileExists(atPath: Context.packageDirectory + "/build")
+let links = hasBuild ? ["rust", "build"] : ["rust"]
 
 // A module of `modules/` as it is in C, for who needs it. It brings nothing if nobody asks for it.
 func module(_ name: String, _ folder: String) -> Target {

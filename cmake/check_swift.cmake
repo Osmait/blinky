@@ -62,6 +62,25 @@ endif()
 set(package --package-path "${ROOT}" --scratch-path "${FOLDER}/build" --cache-path
   "${FOLDER}/cache" --jobs 2 ${flags})
 
+# Other tests leave links to the sources in `build/`, as `rust_package`. SwiftPM may go there before it
+# goes to `src/`, as the disk gives the folders in any order, and then the library is empty. So this
+# looks at what each target leaves out, and not at whether it went well today.
+if(EXISTS "${ROOT}/build")
+  execute_process(COMMAND "${SWIFT}" package --package-path "${ROOT}" --scratch-path
+    "${FOLDER}/build" --cache-path "${FOLDER}/cache" dump-package OUTPUT_VARIABLE manifest
+    COMMAND_ERROR_IS_FATAL ANY)
+  string(JSON count LENGTH "${manifest}" targets)
+  math(EXPR last "${count} - 1")
+  foreach(index RANGE ${last})
+    string(JSON name GET "${manifest}" targets ${index} name)
+    string(JSON path ERROR_VARIABLE none GET "${manifest}" targets ${index} path)
+    string(JSON left_out GET "${manifest}" targets ${index} exclude)
+    if(path STREQUAL "." AND NOT left_out MATCHES "\"build\"")
+      message(FATAL_ERROR "The target ${name} of Package.swift does not leave out `build/`")
+    endif()
+  endforeach()
+endif()
+
 execute_process(COMMAND "${SWIFT}" build --build-tests ${package} RESULT_VARIABLE result
   OUTPUT_VARIABLE output ERROR_VARIABLE output)
 if(NOT result EQUAL 0)
