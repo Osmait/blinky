@@ -109,9 +109,9 @@ blinky_test(known_test tests/known_test.c tests/known.c)
 blinky_program(every_command_test tests/api/every_command_test.c tests/api/command_world.c
   tests/growth/sweep_commands.c tests/known.c tests/odd.c tests/test.c tests/text/app.c)
 target_link_libraries(every_command_test PRIVATE blinky_grammars)
-foreach(part RANGE 7)
+foreach(part RANGE 15)
   add_test(NAME every_command_test_${part}
-    COMMAND every_command_test "${PROJECT_SOURCE_DIR}/tests/known/commands.txt" ${part} 8)
+    COMMAND every_command_test "${PROJECT_SOURCE_DIR}/tests/known/commands.txt" ${part} 16)
   set_tests_properties(every_command_test_${part} PROPERTIES TIMEOUT 60
     ENVIRONMENT "${sanitizer_environment}")
 endforeach()
