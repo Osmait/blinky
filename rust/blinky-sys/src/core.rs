@@ -3622,6 +3622,7 @@ extern "C" {
     /// Puts them back in order, if their lines are still the same ones. No cursor moves.
     /// `has_folded_imports` is what the information said when they were saved. BLK_LIMIT_REACHED if some
     /// had no room, and BLK_BUSY, and nothing changes, while a command of the editor is open.
+    /// BLK_NOTHING_TO_DO if there is none to put back, as with a count of zero.
     pub fn blk_folds_restore(folds: *mut blk_folds, saved: *const blk_fold_saved, count: u32, has_folded_imports: u32) -> blk_result;
 }
 /// A range as a language server gives it: lines, and units of UTF-16 of each one.

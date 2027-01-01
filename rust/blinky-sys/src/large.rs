@@ -310,6 +310,7 @@ extern "C" {
     /// **Reads**. The first match from `from` on, or the last one that starts before it.
     /// BLK_NOTHING_TO_DO if there is none up to the end of the file, or to its start: who wants to go
     /// around asks again from the other end. After BLK_LARGE_WAITS `found` says up to where it got.
+    /// BLK_LIMIT_REACHED if what it looks for, or the letters that separate words, are too long.
     pub fn blk_large_find_next(find: *mut blk_large_find, options: *const blk_large_find_options, found: *mut blk_large_found) -> blk_result;
 }
 #[repr(C)]
